@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "selection_room"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}

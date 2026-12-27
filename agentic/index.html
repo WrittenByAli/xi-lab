@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XI-Lab Selection Room</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="assistant.css">
+<script type="module" src="app.js"></script>
+<script type="module" src="site.js"></script>
+</head>
+<body>
+<header><h1>XI-Lab <span>Selection Room</span></h1><p>Men's T20 team selection, tested by simulation.</p></header>
+<main>
+  <div class="controls">
+    <label>Your team <select id="team"></select></label>
+    <label>Opponent <select id="opponent"></select></label>
+    <label>Pitch <select id="pitch"></select></label>
+    <label>Toss <select id="toss"><option value="undecided">Undecided</option><option value="bat">We bat first</option><option value="bowl">We bowl first</option></select></label>
+    <button type="button" id="pick">Pick XI</button>
+  </div>
+  <p id="page-status" role="status"></p>
+  <div class="board">
+    <section aria-labelledby="xi-title">
+      <h2 id="xi-title">The XI</h2>
+      <p id="xi-empty">No XI yet.</p>
+      <ol id="xi"></ol>
+      <p id="chance"></p>
+      <p class="small">An estimate from simulation. Back-tests are often close to a coin flip. Not betting advice.</p>
+      <button type="button" id="publish" disabled>Publish XI</button>
+      <p id="published" role="status"></p>
+    </section>
+    <section aria-labelledby="swap-title">
+      <h2 id="swap-title">Challenge the selection</h2>
+      <div id="swap" hidden>
+        <label>Out <select id="swap-out"></select></label>
+        <label>In <select id="swap-in"></select></label>
+        <button type="button" id="test-swap">Test swap</button>
+        <button type="button" id="apply-swap" class="quiet">Make swap</button>
+      </div>
+      <p id="swap-result" role="status"></p>
+      <h2>Public log</h2>
+      <ul id="log"></ul>
+    </section>
+  </div>
+  <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+  <h2 id="assistant-heading">Selection meeting</h2>
+  <p>Say who you are playing and on what pitch. Two agents pick the XI and argue about it.</p>
+  <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens.</p>
+  <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+  <div id="agent-app">
+    <div data-ns-slot="header"></div>
+    <div class="assistant-panels">
+      <div data-ns-slot="chat"></div>
+      <div data-ns-slot="agents"></div>
+    </div>
+    <div data-ns-slot="settings"></div>
+  </div>
+</section>
+
+</main>
+<footer>Match data: <a href="https://cricsheet.org">Cricsheet</a>, ODC-BY licence.</footer>
+</body>
+</html>

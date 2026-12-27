@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "selection_room",
+      "front_man": "selector",
+      "aliases": [
+        "selection_room",
+        "selector"
+      ],
+      "url": "selection_room"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

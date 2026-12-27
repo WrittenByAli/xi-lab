@@ -1,0 +1,80 @@
+{
+  "brand": "XI-Lab Selection Room",
+  "networks": [
+    {
+      "name": "selection_room",
+      "front_man": "selector",
+      "hocon": "./selection_room.network.json",
+      "description": "Pick a cricket XI with agents that simulate the match, argue for who missed out and publish only when you confirm.",
+      "tags": [
+        "agentified-website"
+      ],
+      "sample_queries": [
+        "Pick Pakistan's XI against India on a spin friendly pitch",
+        "Who is the unluckiest player to miss out? Test it.",
+        "Publish this XI",
+        "Can you tell me who to bet on?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "selection_room",
+    "front_man": "selector",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#146c43"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "selection_room",
+        "front_man": "selector",
+        "aliases": [
+          "selection_room",
+          "selector"
+        ],
+        "url": "selection_room"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_selection_state",
+      "set_match_context",
+      "pick_xi",
+      "test_swap",
+      "apply_swap",
+      "publish_xi"
+    ]
+  }
+}
