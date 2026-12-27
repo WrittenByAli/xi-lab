@@ -1,0 +1,327 @@
+{
+  "t20_female": {
+    "n_matches_pre_holdout": 2558,
+    "n_labelled_pre_holdout": 2504,
+    "validation": {
+      "team_elo_raw": {
+        "per_fold": {
+          "2023": {
+            "n": 360,
+            "accuracy": 0.6056,
+            "log_loss": 0.66675,
+            "brier": 0.23705
+          },
+          "2024": {
+            "n": 430,
+            "accuracy": 0.6256,
+            "log_loss": 0.66108,
+            "brier": 0.23442
+          },
+          "2025": {
+            "n": 502,
+            "accuracy": 0.6514,
+            "log_loss": 0.65128,
+            "brier": 0.22957
+          }
+        },
+        "mean_accuracy": 0.62753,
+        "mean_log_loss": 0.6597,
+        "mean_brier": 0.23368
+      },
+      "pre_toss": {
+        "per_fold": {
+          "2023": {
+            "n": 360,
+            "accuracy": 0.6861,
+            "log_loss": 0.61068,
+            "brier": 0.21016
+          },
+          "2024": {
+            "n": 430,
+            "accuracy": 0.7512,
+            "log_loss": 0.53056,
+            "brier": 0.176
+          },
+          "2025": {
+            "n": 502,
+            "accuracy": 0.755,
+            "log_loss": 0.48699,
+            "brier": 0.16143
+          }
+        },
+        "mean_accuracy": 0.73077,
+        "mean_log_loss": 0.54274,
+        "mean_brier": 0.18253
+      },
+      "post_toss": {
+        "per_fold": {
+          "2023": {
+            "n": 360,
+            "accuracy": 0.6833,
+            "log_loss": 0.60915,
+            "brier": 0.20971
+          },
+          "2024": {
+            "n": 430,
+            "accuracy": 0.7419,
+            "log_loss": 0.529,
+            "brier": 0.17542
+          },
+          "2025": {
+            "n": 502,
+            "accuracy": 0.761,
+            "log_loss": 0.48879,
+            "brier": 0.16157
+          }
+        },
+        "mean_accuracy": 0.72873,
+        "mean_log_loss": 0.54231,
+        "mean_brier": 0.18223
+      }
+    }
+  },
+  "odi_male": {
+    "n_matches_pre_holdout": 2507,
+    "n_labelled_pre_holdout": 2386,
+    "validation": {
+      "team_elo_raw": {
+        "per_fold": {
+          "2023": {
+            "n": 188,
+            "accuracy": 0.5904,
+            "log_loss": 0.65521,
+            "brier": 0.23139
+          },
+          "2024": {
+            "n": 84,
+            "accuracy": 0.4881,
+            "log_loss": 0.71007,
+            "brier": 0.25766
+          },
+          "2025": {
+            "n": 107,
+            "accuracy": 0.6729,
+            "log_loss": 0.64514,
+            "brier": 0.22686
+          }
+        },
+        "mean_accuracy": 0.5838,
+        "mean_log_loss": 0.67014,
+        "mean_brier": 0.23864
+      },
+      "pre_toss": {
+        "per_fold": {
+          "2023": {
+            "n": 188,
+            "accuracy": 0.6915,
+            "log_loss": 0.60233,
+            "brier": 0.20704
+          },
+          "2024": {
+            "n": 84,
+            "accuracy": 0.5238,
+            "log_loss": 0.72434,
+            "brier": 0.26424
+          },
+          "2025": {
+            "n": 107,
+            "accuracy": 0.6262,
+            "log_loss": 0.65535,
+            "brier": 0.23164
+          }
+        },
+        "mean_accuracy": 0.61383,
+        "mean_log_loss": 0.66067,
+        "mean_brier": 0.23431
+      },
+      "post_toss": {
+        "per_fold": {
+          "2023": {
+            "n": 188,
+            "accuracy": 0.6915,
+            "log_loss": 0.60261,
+            "brier": 0.20709
+          },
+          "2024": {
+            "n": 84,
+            "accuracy": 0.5476,
+            "log_loss": 0.71324,
+            "brier": 0.25904
+          },
+          "2025": {
+            "n": 107,
+            "accuracy": 0.6542,
+            "log_loss": 0.65623,
+            "brier": 0.232
+          }
+        },
+        "mean_accuracy": 0.6311,
+        "mean_log_loss": 0.65736,
+        "mean_brier": 0.23271
+      }
+    }
+  },
+  "odi_female": {
+    "n_matches_pre_holdout": 572,
+    "n_labelled_pre_holdout": 550,
+    "validation": {
+      "team_elo_raw": {
+        "per_fold": {
+          "2023": {
+            "n": 45,
+            "accuracy": 0.6667,
+            "log_loss": 0.59929,
+            "brier": 0.20707
+          },
+          "2024": {
+            "n": 67,
+            "accuracy": 0.5821,
+            "log_loss": 0.60945,
+            "brier": 0.21093
+          },
+          "2025": {
+            "n": 88,
+            "accuracy": 0.625,
+            "log_loss": 0.61964,
+            "brier": 0.21537
+          }
+        },
+        "mean_accuracy": 0.6246,
+        "mean_log_loss": 0.60946,
+        "mean_brier": 0.21112
+      },
+      "pre_toss": {
+        "per_fold": {
+          "2023": {
+            "n": 45,
+            "accuracy": 0.6444,
+            "log_loss": 0.73864,
+            "brier": 0.2503
+          },
+          "2024": {
+            "n": 67,
+            "accuracy": 0.7313,
+            "log_loss": 0.57599,
+            "brier": 0.19606
+          },
+          "2025": {
+            "n": 88,
+            "accuracy": 0.7386,
+            "log_loss": 0.53737,
+            "brier": 0.17902
+          }
+        },
+        "mean_accuracy": 0.70477,
+        "mean_log_loss": 0.61733,
+        "mean_brier": 0.20846
+      },
+      "post_toss": {
+        "per_fold": {
+          "2023": {
+            "n": 45,
+            "accuracy": 0.6444,
+            "log_loss": 0.70909,
+            "brier": 0.24458
+          },
+          "2024": {
+            "n": 67,
+            "accuracy": 0.7164,
+            "log_loss": 0.57346,
+            "brier": 0.19476
+          },
+          "2025": {
+            "n": 88,
+            "accuracy": 0.7386,
+            "log_loss": 0.53684,
+            "brier": 0.17918
+          }
+        },
+        "mean_accuracy": 0.6998,
+        "mean_log_loss": 0.60646,
+        "mean_brier": 0.20617
+      }
+    }
+  },
+  "test_male": {
+    "n_matches_pre_holdout": 876,
+    "n_labelled_pre_holdout": 708,
+    "draw_or_unlabelled_rate_pre_holdout": 0.1918,
+    "validation": {
+      "team_elo_raw": {
+        "per_fold": {
+          "2023": {
+            "n": 27,
+            "accuracy": 0.5926,
+            "log_loss": 0.65453,
+            "brier": 0.23143
+          },
+          "2024": {
+            "n": 48,
+            "accuracy": 0.6458,
+            "log_loss": 0.63154,
+            "brier": 0.22095
+          },
+          "2025": {
+            "n": 37,
+            "accuracy": 0.7027,
+            "log_loss": 0.55229,
+            "brier": 0.18461
+          }
+        },
+        "mean_accuracy": 0.64703,
+        "mean_log_loss": 0.61279,
+        "mean_brier": 0.21233
+      },
+      "pre_toss": {
+        "per_fold": {
+          "2023": {
+            "n": 27,
+            "accuracy": 0.6296,
+            "log_loss": 0.70362,
+            "brier": 0.2529
+          },
+          "2024": {
+            "n": 48,
+            "accuracy": 0.6042,
+            "log_loss": 0.74997,
+            "brier": 0.25424
+          },
+          "2025": {
+            "n": 37,
+            "accuracy": 0.7027,
+            "log_loss": 0.56688,
+            "brier": 0.18921
+          }
+        },
+        "mean_accuracy": 0.6455,
+        "mean_log_loss": 0.67349,
+        "mean_brier": 0.23212
+      },
+      "post_toss": {
+        "per_fold": {
+          "2023": {
+            "n": 27,
+            "accuracy": 0.5556,
+            "log_loss": 0.682,
+            "brier": 0.2501
+          },
+          "2024": {
+            "n": 48,
+            "accuracy": 0.6667,
+            "log_loss": 0.69864,
+            "brier": 0.2416
+          },
+          "2025": {
+            "n": 37,
+            "accuracy": 0.7297,
+            "log_loss": 0.57062,
+            "brier": 0.19186
+          }
+        },
+        "mean_accuracy": 0.65067,
+        "mean_log_loss": 0.65042,
+        "mean_brier": 0.22785
+      }
+    }
+  }
+}

@@ -1,11 +1,22 @@
+# Fly.io API app. Not deployed by CI; `fly deploy` from a machine that has
+# the artifacts in data/ (the `bundled` target bakes them into the image).
+# See docs/DEPLOYMENT.md.
 app = "xi-lab"
 primary_region = "lhr"
 
 [build]
   dockerfile = "backend/Dockerfile"
+  build-target = "bundled"
 
 [env]
   PYTHONPATH = "/app"
+  WEB_CONCURRENCY = "1"
+  # Fly's proxy sets X-Forwarded-For; trust it so client IPs are real.
+  FORWARDED_ALLOW_IPS = "*"
+  # The frontend is a separate origin on Fly: put its URL here.
+  CORS_ORIGINS = ""
+  RATE_LIMIT_PER_MINUTE = "60"
+  ENABLE_DOCS = "false"
 
 [http_service]
   internal_port = 8000
@@ -15,15 +26,26 @@ primary_region = "lhr"
   min_machines_running = 0
 
   [http_service.concurrency]
+    # Endpoints are CPU-bound (simulation); a single worker can't usefully
+    # run many at once, so keep the per-machine queue short.
     type = "requests"
-    hard_limit = 100
-    soft_limit = 80
+    hard_limit = 20
+    soft_limit = 10
+
+  [[http_service.checks]]
+    grace_period = "60s"
+    interval = "30s"
+    method = "GET"
+    path = "/ready"
+    timeout = "5s"
 
 [[vm]]
-  memory = "1gb"
+  # Measured: ~0.55 GB RSS after artifacts load, ~0.86 GB peak working set
+  # under the benchmark; 1 GB leaves little headroom, so 2 GB.
+  memory = "2gb"
   cpu_kind = "shared"
   cpus = 1
 
-[[statics]]
-  guest_path = "/app/data/reference"
-  url_prefix = "/data"
+# The previous [[statics]] block published /app/data/reference at /data
+# (the full player reference table) to the internet; it's not used by the
+# app, so it was removed.

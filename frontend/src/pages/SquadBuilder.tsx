@@ -157,7 +157,12 @@ export default function SquadBuilder() {
       const oppXI = opp.players.slice(0, 11).map(squadPlayerToPlayerIn)
       if (oppXI.length < 11) throw new Error(`${opponentTeam} has fewer than 11 players in the data.`)
       const optimalXI = optimalIds.map((id) => byId.get(id)).filter((p): p is PlayerIn => !!p)
-      const r = await api.compare(xi, optimalXI, oppXI, format, gender, { venue, pitchCondition })
+      const r = await api.compare(xi, optimalXI, oppXI, format, gender, {
+        venue,
+        pitchCondition,
+        team1Name: squadName,
+        team2Name: opponentTeam,
+      })
       setTest(r)
     } catch (e) {
       setTestError(apiErrorText(e, 'The comparison could not be run.'))
@@ -280,7 +285,6 @@ export default function SquadBuilder() {
                         onClick={() => addToField(p.player_id)}
                         disabled={xiIds.length >= 11}
                         className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer disabled:cursor-not-allowed"
-                        aria-label={`Put ${p.name} on the field`}
                         title={xiIds.length >= 11 ? 'The XI is full: take someone off first' : 'Put on the field'}
                       >
                         <PlayerToken player={p} size={34} />
@@ -291,14 +295,15 @@ export default function SquadBuilder() {
                           </span>
                         </span>
                         {isUnrated(p) ? (
-                          <span className="shrink-0 text-[11px] text-ink-4" title="No rating snapshot in this format">Unrated</span>
+                          <span className="shrink-0 text-[11px] text-ink-3" title="No rating snapshot in this format">Unrated</span>
                         ) : (
                           <span className="stat shrink-0 text-right text-[11px] leading-tight text-ink-3">
                             <span className="block" title="Batting rating">{p.bat_rating.toFixed(1)}</span>
                             <span className="block" title="Bowling rating, higher is better">{p.bowl_rating.toFixed(1)}</span>
                           </span>
                         )}
-                        <Plus className="h-4 w-4 shrink-0 text-ink-4 group-hover:text-oxblood" />
+                        <Plus aria-hidden className="h-4 w-4 shrink-0 text-ink-4 group-hover:text-oxblood" />
+                        <span className="sr-only">, put {p.name} on the field</span>
                       </button>
                       <button
                         type="button"
@@ -329,9 +334,23 @@ export default function SquadBuilder() {
                 </div>
                 <div className="flex items-baseline gap-3">
                   <span className="font-display text-[52px] leading-none tnum">
-                    {result ? <CountUp value={result.win_prob * 100} format={(v) => `${v.toFixed(1)}%`} /> : <span className="text-ink-4">—</span>}
+                    {result ? (
+                      result.win_prob_kind === 'rating_score' ? (
+                        <CountUp value={result.win_prob * 100} format={(v) => v.toFixed(0)} />
+                      ) : (
+                        <CountUp value={result.win_prob * 100} format={(v) => `${v.toFixed(1)}%`} />
+                      )
+                    ) : (
+                      <span className="text-ink-4">—</span>
+                    )}
                   </span>
-                  <span className="text-[13px] text-ink-3">{result ? 'simulated win chance of the optimal XI' : 'win chance appears after optimising'}</span>
+                  <span className="text-[13px] text-ink-3">
+                    {!result
+                      ? 'win chance appears after optimising'
+                      : result.win_prob_kind === 'rating_score'
+                        ? 'rating score out of 100, not a win chance: choose an opponent to simulate one'
+                        : 'simulated win chance of the optimal XI'}
+                  </span>
                 </div>
                 {singleSwap != null && (
                   <div className={clsx('mt-1 text-[13px] tnum', singleSwap >= 0 ? 'text-pitch' : 'text-oxblood')}>
@@ -459,7 +478,7 @@ export default function SquadBuilder() {
                         transition={{ delay: i * 0.03, duration: 0.3 }}
                         className="flex items-center gap-3 py-1"
                       >
-                        <span className="stat w-5 text-right text-[11px] text-ink-4">{i + 1}</span>
+                        <span className="stat w-5 text-right text-[11px] text-ink-3">{i + 1}</span>
                         <span className="flex-1 truncate text-[13px] text-ink">{p?.name ?? id}</span>
                         {p && <Badge variant={roleBadgeVariant(p.is_keeper ? 'keeper' : p.role)}>{p.is_keeper ? 'WK' : roleLabel(p.role)}</Badge>}
                       </motion.li>

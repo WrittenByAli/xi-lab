@@ -1,0 +1,115 @@
+{
+  "format": "odi",
+  "gender": "female",
+  "feature_config_name": "fc_hl180_k4",
+  "feature_config": {
+    "half_life_days": 180.0,
+    "player_k": 4.0,
+    "team_k": 8.0,
+    "newcomer_offset": -30.0,
+    "shrink_balls": 120.0,
+    "shrink_outs": 4.0,
+    "form_half_life_matches": 8.0,
+    "elo_scale": 400.0
+  },
+  "models": {
+    "pre_toss": {
+      "kind": "logit",
+      "features": [
+        "d_p_elo_mean",
+        "d_p_elo_top6",
+        "d_bat_rpb",
+        "d_bat_avg",
+        "d_bat_index",
+        "d_bowl_cpb",
+        "d_bowl_wpb",
+        "d_exp_log_matches",
+        "d_n_newcomers",
+        "d_bowl_depth",
+        "d_t_elo",
+        "d_city_share",
+        "d_venue_share",
+        "d_team_log_matches",
+        "h2h"
+      ],
+      "C": 1.0,
+      "platt": true
+    },
+    "post_toss": {
+      "kind": "logit",
+      "features": [
+        "d_p_elo_mean",
+        "d_p_elo_top6",
+        "d_bat_rpb",
+        "d_bat_avg",
+        "d_bat_index",
+        "d_bowl_cpb",
+        "d_bowl_wpb",
+        "d_exp_log_matches",
+        "d_n_newcomers",
+        "d_bowl_depth",
+        "d_t_elo",
+        "d_city_share",
+        "d_venue_share",
+        "d_team_log_matches",
+        "h2h",
+        "bat_first_a"
+      ],
+      "C": 1.0,
+      "platt": true
+    }
+  },
+  "selection_basis": "transferred unchanged from the frozen T20-men choice",
+  "validation_metrics": {
+    "pre_toss": {
+      "per_fold": {
+        "2023": {
+          "n": 45,
+          "accuracy": 0.6444,
+          "log_loss": 0.73864,
+          "brier": 0.2503
+        },
+        "2024": {
+          "n": 67,
+          "accuracy": 0.7313,
+          "log_loss": 0.57599,
+          "brier": 0.19606
+        },
+        "2025": {
+          "n": 88,
+          "accuracy": 0.7386,
+          "log_loss": 0.53737,
+          "brier": 0.17902
+        }
+      },
+      "mean_accuracy": 0.70477,
+      "mean_log_loss": 0.61733,
+      "mean_brier": 0.20846
+    },
+    "post_toss": {
+      "per_fold": {
+        "2023": {
+          "n": 45,
+          "accuracy": 0.6444,
+          "log_loss": 0.70909,
+          "brier": 0.24458
+        },
+        "2024": {
+          "n": 67,
+          "accuracy": 0.7164,
+          "log_loss": 0.57346,
+          "brier": 0.19476
+        },
+        "2025": {
+          "n": 88,
+          "accuracy": 0.7386,
+          "log_loss": 0.53684,
+          "brier": 0.17918
+        }
+      },
+      "mean_accuracy": 0.6998,
+      "mean_log_loss": 0.60646,
+      "mean_brier": 0.20617
+    }
+  }
+}

@@ -7,7 +7,19 @@ Two-stage approach:
 
 Metrics: Brier score, log loss, calibration curve, accuracy, Kelly ROI.
 
-Output: data/processed/metrics/backtest.json
+Output: data/processed/metrics/backtest_legacy_{fmt}_{gender}.json
+
+SUPERSEDED (audit, 2026-12). This is the ORIGINAL baseline, kept only so it
+can be reproduced (57.8% / Brier 0.2411 on 2024-01-01 onwards). Known defects,
+documented in docs/DATA_LEAKAGE_AUDIT.md:
+  * team features come from lineups.parquet, i.e. who batted/bowled — post-match
+    information (lineup size alone predicts the result 67% of the time);
+  * ties are scored as team-2 wins (`winner == team1` else 0);
+  * fitted on one year (2023) and _select_l2 was chosen by looking at test results;
+  * not antisymmetric (intercept + Cricsheet team order, where team1 batted first
+    in 89% of matches).
+It no longer writes the files the UI reads (backtest_{fmt}_{gender}.json);
+those now come from ml/experiments/write_ui_metrics.py (frozen-holdout results).
 """
 
 from __future__ import annotations
@@ -431,11 +443,9 @@ def main():
 
     out_dir = ROOT / "data" / "processed" / "metrics"
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / f"backtest_{args.format}_{args.gender}.json"
+    # Legacy name: must not overwrite the frozen-holdout metrics the UI serves.
+    out_path = out_dir / f"backtest_legacy_{args.format}_{args.gender}.json"
     out_path.write_text(json.dumps(metrics, indent=2))
-    # Back-compat: unqualified filename used by results.py's fallback lookup.
-    if args.gender == "male":
-        (out_dir / f"backtest_{args.format}.json").write_text(json.dumps(metrics, indent=2))
     print(f"\nMetrics written to {out_path}")
 
 

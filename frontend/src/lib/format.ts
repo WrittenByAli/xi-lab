@@ -9,7 +9,9 @@ export function num(v: number | null | undefined, digits = 1): string {
 }
 
 export function signed(v: number, digits = 1, suffix = ''): string {
+  // Values that round to zero print as an unsigned zero, never "-0.0".
   const s = v.toFixed(digits)
+  if (Number(s) === 0) return `${(0).toFixed(digits)}${suffix}`
   return `${v > 0 ? '+' : ''}${s}${suffix}`
 }
 

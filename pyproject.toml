@@ -59,6 +59,14 @@ exclude = ["ml/notebooks"]
 select = ["E", "F", "I", "N", "W", "UP", "B", "SIM", "TID"]
 ignore = ["E501"]
 
+[tool.ruff.lint.per-file-ignores]
+# Matrix names (X, X_train, ...) follow the scikit-learn convention.
+"ml/models/match/*" = ["N803", "N806"]
+# B023: helper closures there are called inside the same loop iteration.
+"ml/experiments/*" = ["N803", "N806", "B023"]
+"tests/ml/*" = ["N803", "N806"]
+"tests/leakage/*" = ["N803", "N806"]
+
 [tool.ruff.lint.isort]
 known-first-party = ["ml", "backend"]
 

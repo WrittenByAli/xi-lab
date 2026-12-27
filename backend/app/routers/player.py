@@ -2,28 +2,30 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Path, Query
 
 from backend.app.schemas.models import PlayerProfile
-from backend.app.services.selection import get_player_profile, load_player_meta
+from backend.app.services.selection import _safe_str, get_player_profile, load_player_meta
 
 router = APIRouter()
 
 
 @router.get("/search")
 def search_players(
-    q: str = Query(..., min_length=2),
-    limit: int = Query(20, le=100),
+    q: str = Query(..., min_length=2, max_length=100),
+    limit: int = Query(20, ge=1, le=100),
 ):
     meta = load_player_meta()
-    mask = meta["name"].str.contains(q, case=False, na=False)
+    # regex=False: `q` is user input. As a regex, "((" raised re.error (500)
+    # and a crafted pattern could backtrack catastrophically.
+    mask = meta["name"].str.contains(q, case=False, na=False, regex=False)
     results = meta[mask].head(limit)
     return [
         {
             "player_id": row["player_id"],
             "name": row["name"],
-            "bat_hand": row.get("bat_hand"),
-            "bowl_type": row.get("bowl_type"),
+            "bat_hand": _safe_str(row.get("bat_hand")),
+            "bowl_type": _safe_str(row.get("bowl_type")),
             "is_keeper": bool(row.get("is_keeper", False)),
         }
         for _, row in results.iterrows()
@@ -32,7 +34,7 @@ def search_players(
 
 @router.get("/{player_id}", response_model=PlayerProfile)
 def get_player(
-    player_id: str,
+    player_id: str = Path(..., min_length=1, max_length=100),
     format: str = Query("t20", pattern="^(t20|odi|test)$"),
     gender: str = Query("male", pattern="^(male|female)$"),
 ):

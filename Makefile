@@ -1,4 +1,4 @@
-.PHONY: all smoke test lint format install dvc-pull download parse features train train-ability train-ball train-policies simulate-validate backtest serve serve-frontend serve-docker clean
+.PHONY: all smoke test test-unit test-leakage test-simulator test-api lint format install dvc-pull download parse features train train-ability train-ball train-policies simulate-validate backtest serve serve-prod serve-frontend serve-docker docker-build docker-build-bundled audit clean
 
 # ── Reproduce the full pipeline ──────────────────────────────────────────────
 all:
@@ -20,6 +20,9 @@ test-leakage:
 
 test-simulator:
 	pytest tests/simulator/ -v
+
+test-api:
+	pytest tests/api/ -v
 
 # ── Lint + format ─────────────────────────────────────────────────────────────
 lint:
@@ -96,14 +99,30 @@ backtest:
 	python -m ml.evaluate.backtest --format test --gender female
 
 # ── Serving ───────────────────────────────────────────────────────────────────
+# Dev server: loopback only (was 0.0.0.0, i.e. exposed to the LAN with --reload).
 serve:
-	uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000
+	uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
+
+# Production-style local run: no reload, JSON logs, docs off.
+serve-prod:
+	ENABLE_DOCS=false uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --workers 1 --proxy-headers --no-server-header --no-access-log
 
 serve-frontend:
 	cd frontend && npx vite --port 3000
 
 serve-docker:
 	docker compose up
+
+docker-build:
+	docker build -f backend/Dockerfile --target runtime -t xi-lab-api:local .
+
+# Bakes data/processed + line-up tables into the image (needs them locally).
+docker-build-bundled:
+	docker build -f backend/Dockerfile --target bundled -t xi-lab-api:bundled .
+
+audit:
+	pip-audit -r backend/requirements.txt
+	cd frontend && npm audit --omit=dev
 
 # ── Clean ─────────────────────────────────────────────────────────────────────
 clean:

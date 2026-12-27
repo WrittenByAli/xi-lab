@@ -15,6 +15,7 @@ import { api } from '../lib/api'
 import type { PitchCondition, PlayerIn, SimulateResponse, TossDecision } from '../lib/api'
 import { addPlayerWithProfile } from '../lib/players'
 import { FORMATS, FORMAT_LABEL, mcInterval } from '../lib/format'
+import { modelVerdict } from '../lib/verdict'
 
 const FORMAT_OPTIONS = FORMATS.map((f) => ({ value: f, label: FORMAT_LABEL[f] }))
 const N_SIMS = 5000
@@ -52,6 +53,10 @@ export default function Simulator() {
     setResult(null)
   }, [format, gender])
 
+  // A changed side or condition makes the last result stale; without this the
+  // old probabilities stayed on screen under the new team's name.
+  useEffect(() => setResult(null), [team1, team2, venue, pitchCondition, tossDecision])
+
   const ready = team1.length === 11 && team2.length === 11
   const label1 = name1 ?? 'Team 1'
   const label2 = name2 ?? 'Team 2'
@@ -61,7 +66,14 @@ export default function Simulator() {
     setLoading(true)
     setError('')
     try {
-      const r = await api.simulate(team1, team2, format, gender, { venue, pitchCondition, tossDecision }, N_SIMS)
+      const r = await api.simulate(
+        team1,
+        team2,
+        format,
+        gender,
+        { venue, pitchCondition, tossDecision, team1Name: name1, team2Name: name2 },
+        N_SIMS,
+      )
       setResult(r)
       setRuns((prev) =>
         [
@@ -92,8 +104,14 @@ export default function Simulator() {
 
   const ci1 = result ? mcInterval(result.team1_win_prob, N_SIMS) : null
   const ci2 = result ? mcInterval(result.team2_win_prob, N_SIMS) : null
-  const favourite = result ? (result.team1_win_prob >= result.team2_win_prob ? label1 : label2) : null
-  const gap = result ? Math.abs(result.team1_win_prob - result.team2_win_prob) : 0
+  // Headline: the calibrated match-outcome model when one exists (it beat the
+  // simulator on held-out matches: docs/MODEL_EVALUATION.md); otherwise the
+  // simulated split. The simulated distribution is always shown below.
+  const model = result?.model ?? null
+  const p1 = model ? model.team1_win_prob : (result?.team1_win_prob ?? 0)
+  const p2 = model ? model.team2_win_prob : (result?.team2_win_prob ?? 0)
+  const favourite = result ? (p1 >= p2 ? label1 : label2) : null
+  const gap = Math.abs(p1 - p2)
 
   return (
     <div>
@@ -194,22 +212,69 @@ export default function Simulator() {
               {/* Match headline */}
               <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div className="min-w-0">
-                  <div className="eyebrow mb-2">Simulated match · {FORMAT_LABEL[format]}</div>
+                  <div className="eyebrow mb-2">{model ? 'Calibrated forecast' : 'Simulated match'} · {FORMAT_LABEL[format]}</div>
                   <h2 className="font-display text-[34px] leading-[1.02] sm:text-[52px] break-words">
                     {label1} <span className="italic text-ink-3 text-[0.6em]">vs</span> {label2}
                   </h2>
                 </div>
                 <div className="shrink-0 sm:text-right">
                   <div className="font-display text-[56px] leading-none text-oxblood tnum sm:text-[72px]">
-                    <CountUp value={Math.max(result.team1_win_prob, result.team2_win_prob) * 100} format={(v) => v.toFixed(0)} />
+                    <CountUp value={Math.max(p1, p2) * 100} format={(v) => v.toFixed(0)} />
                   </div>
                   <div className="eyebrow mt-1 text-oxblood">{gap < 0.04 ? 'Toss-up' : `${favourite} favoured`}</div>
                 </div>
               </div>
 
+              {model && (
+                <div className="mb-10 border-t-2 border-ink pt-6" data-testid="model-forecast">
+                  <div className="eyebrow mb-4">Win chance · calibrated match model</div>
+                  {(() => {
+                    const v = modelVerdict(model.confident_pick, model.team1_win_prob, label1, label2)
+                    return (
+                      <div
+                        className={`mb-5 rounded-[3px] border px-4 py-3 ${v.kind === 'pick' ? 'border-pitch/40 bg-pitch-soft' : 'border-rule bg-paper-2/60'}`}
+                        data-testid="model-verdict"
+                        data-kind={v.kind}
+                      >
+                        <div className="eyebrow text-ink-3">Model's call</div>
+                        <div className="mt-1 font-display text-[24px] leading-tight sm:text-[28px]">{v.headline}</div>
+                        <p className="mt-1 text-[12px] leading-relaxed text-ink-3">{v.detail}</p>
+                      </div>
+                    )
+                  })()}
+                  <div className="grid grid-cols-2 gap-4">
+                    {[
+                      { l: label1, p: model.team1_win_prob, c: 'bg-team-a', align: '' },
+                      { l: label2, p: model.team2_win_prob, c: 'bg-team-b', align: 'text-right' },
+                    ].map(({ l, p, c, align }) => (
+                      <div key={l} className={align}>
+                        <div className={`eyebrow flex items-center gap-2 ${align ? 'justify-end' : ''}`}>
+                          {!align && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${c}`} />}
+                          <span className="truncate">{l}</span>
+                          {align && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${c}`} />}
+                        </div>
+                        <span className="mt-2 block font-display text-[40px] leading-none tnum sm:text-[56px]" data-testid="model-prob">
+                          {Math.round(p * 100)}%
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-5">
+                    <ProbabilitySplit a={model.team1_win_prob} b={model.team2_win_prob} tie={0} labelA={label1} labelB={label2} height="h-3" />
+                  </div>
+                  <p className="mt-3 text-[12px] leading-relaxed text-ink-3">
+                    {model.moment === 'post_toss' ? 'Uses who bats first. ' : 'Before the toss. '}
+                    Fitted only on matches before each prediction and scored on unseen 2026 matches, where it picked the
+                    winner about 62% of the time. Treat it as an estimate, not a certainty.
+                    {model.n_unknown_players > 0 && ` ${model.n_unknown_players} player(s) have no match history and are rated as debutants.`}
+                    {model.data_through && ` Data through ${model.data_through}.`}
+                  </p>
+                </div>
+              )}
+
               {/* Win probability */}
               <div className="border-t-2 border-ink pt-6">
-                <div className="eyebrow mb-6">Outcome distribution · {N_SIMS.toLocaleString()} simulations</div>
+                <div className="eyebrow mb-6">Simulated outcome distribution · {N_SIMS.toLocaleString()} simulations</div>
                 <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2 sm:gap-4">
                   <div>
                     <div className="eyebrow flex items-center gap-2">
@@ -242,14 +307,15 @@ export default function Simulator() {
                 <p className="mx-auto mt-5 max-w-2xl text-center font-display text-[20px] leading-snug text-ink-2 sm:text-[22px]">
                   {gap < 0.04
                     ? 'Too close to call: the two sides win about as often as each other.'
-                    : `${favourite} win ${((Math.max(result.team1_win_prob, result.team2_win_prob)) * 100).toFixed(0)} times in a hundred.`}
+                    : `${favourite} win about ${(Math.max(p1, p2) * 100).toFixed(0)} times in a hundred.`}
                 </p>
                 <p className="mt-2 text-center text-[11px] text-ink-3">
                   The 95% ranges reflect simulation noise only, not uncertainty in the model itself.
+                  {model && ' The simulator is used for the score ranges; its own win split is less reliable than the calibrated forecast above.'}
                 </p>
-                {gap >= 0.04 && Math.max(result.team1_win_prob, result.team2_win_prob) < 0.65 && (
+                {gap >= 0.04 && Math.max(p1, p2) < 0.65 && (
                   <Notice tone="caution" title="Upset risk" className="mx-auto mt-5 max-w-2xl">
-                    {favourite === label1 ? label2 : label1} still win {(Math.min(result.team1_win_prob, result.team2_win_prob) * 100).toFixed(0)} of every 100 simulations. A lead this size is easily overturned on the day.
+                    {favourite === label1 ? label2 : label1} still win about {(Math.min(p1, p2) * 100).toFixed(0)} of every 100. A lead this size is easily overturned on the day.
                   </Notice>
                 )}
               </div>
@@ -337,7 +403,7 @@ export default function Simulator() {
             <h3 className="font-display text-[24px] leading-none">This session</h3>
             <span className="text-[11px] text-ink-3">Your last {runs.length} runs, newest first</span>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Runs this session">
             <table className="w-full min-w-[560px] text-[13px] tnum">
               <thead>
                 <tr className="text-left text-[11px] uppercase tracking-[0.1em] text-ink-3">
@@ -356,8 +422,8 @@ export default function Simulator() {
                     </td>
                     <td>{FORMAT_LABEL[r.format]}</td>
                     <td className="text-ink-3">{r.pitch}</td>
-                    <td className="text-right">{(r.res.team1_win_prob * 100).toFixed(1)}%</td>
-                    <td className="text-right">{(r.res.team2_win_prob * 100).toFixed(1)}%</td>
+                    <td className="text-right">{((r.res.model?.team1_win_prob ?? r.res.team1_win_prob) * 100).toFixed(1)}%</td>
+                    <td className="text-right">{((r.res.model?.team2_win_prob ?? r.res.team2_win_prob) * 100).toFixed(1)}%</td>
                   </tr>
                 ))}
               </tbody>

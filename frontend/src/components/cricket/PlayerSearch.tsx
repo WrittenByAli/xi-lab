@@ -101,7 +101,7 @@ export default function PlayerSearch({
                 <li key={p.player_id} role="option" aria-selected={i === active}>
                   <button
                     type="button"
-                    onMouseEnter={() => setActive(i)}
+                    onMouseMove={(e) => (e.movementX || e.movementY) && active !== i && setActive(i)}
                     onClick={() => pick(p)}
                     className="relative flex w-full items-center gap-3 px-3.5 py-2 text-left cursor-pointer"
                   >

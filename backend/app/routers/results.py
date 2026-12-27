@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import APIRouter, Query
 
 from backend.app.schemas.models import BacktestMetrics
+from backend.app.services import artifacts
 
 router = APIRouter()
 
@@ -18,17 +19,34 @@ METRICS_DIR = ROOT / "data" / "processed" / "metrics"
 _GENDER_PATTERN = "^(male|female)$"
 
 
-def _read_scoped(name: str, fmt: str, gender: str) -> dict | None:
-    """Read data/processed/metrics/{name}_{fmt}_{gender}.json, falling back
-    to the unqualified {name}.json (the "last run" copy every training
-    script also writes) when the specific combination isn't available.
-    """
-    path = METRICS_DIR / f"{name}_{fmt}_{gender}.json"
-    if not path.exists():
-        path = METRICS_DIR / f"{name}.json"
+def _read_json(path: Path) -> dict | None:
+    def load(p: Path) -> dict:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("metrics file is not an object")
+        return data
+
     if not path.exists():
         return None
-    return json.loads(path.read_text())
+    return artifacts.cached_file(("metrics", str(path)), path, load, "Model metrics")
+
+
+def _read_scoped(name: str, fmt: str, gender: str) -> dict | None:
+    """Read data/processed/metrics/{name}_{fmt}_{gender}.json.
+
+    The unqualified {name}.json ("last run" copy every training script also
+    writes) is only used when it declares the same format and gender.
+    Previously it was used unconditionally as a fallback, so e.g.
+    /results/ball?format=odi and /results/all?gender=female served the
+    T20 men's metrics labelled as ODI / women's.
+    """
+    data = _read_json(METRICS_DIR / f"{name}_{fmt}_{gender}.json")
+    if data is not None:
+        return data
+    data = _read_json(METRICS_DIR / f"{name}.json")
+    if data is not None and data.get("format") == fmt and data.get("gender") == gender:
+        return data
+    return None
 
 
 @router.get("", response_model=BacktestMetrics)
@@ -39,7 +57,10 @@ def get_backtest_results(
     data = _read_scoped("backtest", format, gender)
     if data is None:
         return BacktestMetrics(format=format, test_matches=0)
-    return BacktestMetrics(**data)
+    known = {k: v for k, v in data.items() if k in BacktestMetrics.model_fields}
+    known.setdefault("format", format)
+    known.setdefault("test_matches", 0)
+    return BacktestMetrics(**known)
 
 
 @router.get("/ability")

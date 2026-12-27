@@ -1,8 +1,9 @@
-import { useEffect, useId, useState } from 'react'
+import { useId } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { api } from '../../lib/api'
 import Select from '../ui/Select'
-import type { Gender, PitchCondition, TossDecision, TeamSummary, Venue } from '../../lib/api'
+import type { Gender, PitchCondition, TossDecision } from '../../lib/api'
 
 export const PITCH_OPTIONS: { value: PitchCondition; label: string; hint: string }[] = [
   { value: 'auto', label: 'Auto (venue history)', hint: "Uses the ground's own learned scoring and wicket tendency, with no manual override." },
@@ -64,17 +65,11 @@ export default function MatchContextPanel({
   className,
 }: Props) {
   const uid = useId()
-  const [teams, setTeams] = useState<TeamSummary[]>([])
-  const [venues, setVenues] = useState<Venue[]>([])
-
-  useEffect(() => {
-    if (!showOpponent) return
-    api.listTeams(format, gender, 200).then(setTeams).catch(() => setTeams([]))
-  }, [format, gender, showOpponent])
-
-  useEffect(() => {
-    api.getVenues(format, gender).then(setVenues).catch(() => setVenues([]))
-  }, [format, gender])
+  // Cached and shared through React Query (same keys as the Players page and
+  // TeamLoader), instead of a fresh fetch on every mount of every page.
+  const teams =
+    useQuery({ queryKey: ['teams', format, gender, 200], queryFn: () => api.listTeams(format, gender, 200), enabled: showOpponent }).data ?? []
+  const venues = useQuery({ queryKey: ['venues', format, gender], queryFn: () => api.getVenues(format, gender) }).data ?? []
 
   const selectedPitch = PITCH_OPTIONS.find((p) => p.value === pitchCondition)
   const cols = 2 + (showOpponent ? 1 : 0) + (showToss ? 1 : 0)

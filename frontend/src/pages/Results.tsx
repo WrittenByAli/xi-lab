@@ -11,7 +11,7 @@ import Notice, { EmptyState, apiErrorText } from '../components/ui/Notice'
 import { CountUp, Reveal } from '../components/ui/motion'
 import { CalibrationChart, RankedBars, TableToggle } from '../components/charts/Charts'
 import { api } from '../lib/api'
-import type { PredictionRecord } from '../lib/api'
+import type { ConfidentPicksSummary, PredictionRecord } from '../lib/api'
 import { useGender } from '../lib/genderContext'
 import { FORMATS, FORMAT_LABEL, formatDate } from '../lib/format'
 
@@ -77,6 +77,44 @@ function Tile({
         {value == null ? <span className="text-ink-4">—</span> : <CountUp value={value} format={fmt} />}
       </div>
       <div className={clsx('mt-2 text-[12px]', good == null ? 'text-ink-3' : good ? 'text-pitch' : 'text-oxblood')}>{baseline ?? help}</div>
+    </div>
+  )
+}
+
+function FirmCalls({ cp, format }: { cp: ConfidentPicksSummary | null; format: string }) {
+  const h = cp?.holdout_2026
+  if (!cp || cp.cutoff == null || !h) {
+    return (
+      <Notice tone="info" className="mt-6" title={`No firm calls for ${FORMAT_LABEL[format]}`}>
+        The model names a winner only when it can show those calls are right at least 80% of the time. There are too few recent{' '}
+        {FORMAT_LABEL[format]} matches to show that, so it gives probabilities only.
+      </Notice>
+    )
+  }
+  const pc = (v: number) => `${(v * 100).toFixed(1)}%`
+  return (
+    <div className="mt-6 grid gap-5 rounded-[4px] border-2 border-ink bg-card p-5 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-8 sm:p-6" data-testid="confident-picks">
+      <div>
+        <div className="eyebrow">Firm calls · accuracy</div>
+        <div className="mt-2 font-display text-[56px] leading-none tnum text-pitch sm:text-[72px]">
+          <CountUp value={h.accuracy * 100} format={(v) => `${v.toFixed(1)}%`} />
+        </div>
+        <div className="mt-2 text-[12px] text-ink-3 tnum">
+          95% CI {pc(h.accuracy_ci95[0])}–{pc(h.accuracy_ci95[1])}
+        </div>
+      </div>
+      <div className="text-[13px] leading-relaxed text-ink-2">
+        <p>
+          The model names a winner only when it is at least <b className="tnum">{Math.round(cp.cutoff * 100)}%</b> sure. On the unseen 2026
+          matches that happened in <b className="tnum">{h.n.toLocaleString()}</b> of {h.n_holdout.toLocaleString()} ({Math.round(h.coverage * 100)}%), and
+          it was right in <b className="tnum">{pc(h.accuracy)}</b> of them. Across every match it was right {pc(h.all_matches_accuracy)} of the time; the rest
+          are shown as too close to call.
+        </p>
+        <p className="mt-2 text-[12px] text-ink-3">
+          The cut-off was chosen on 2023–25 matches only: the lowest one where 2025's firm calls were at least 80% right even at the bottom of their 95%
+          interval. It was then scored once on 2026.
+        </p>
+      </div>
     </div>
   )
 }
@@ -148,9 +186,9 @@ export default function Results() {
               <Skeleton key={i} className="h-32" />
             ))}
           </div>
-        ) : !trained ? (
+        ) : metrics.isError ? null : !trained ? (
           <Notice tone="info" title={`No ${FORMAT_LABEL[format]} backtest yet`}>
-            There is no backtest file for {gender === 'female' ? "women's" : "men's"} {FORMAT_LABEL[format]}. Train this format and run <code className="stat text-[12px]">ml/evaluate/backtest.py --format {format} --gender {gender}</code> to fill this page.
+            There is no evaluation file for {gender === 'female' ? "women's" : "men's"} {FORMAT_LABEL[format]}. See <code className="stat text-[12px]">docs/EXPERIMENTS.md</code> for how the match model is trained and scored.
           </Notice>
         ) : (
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -159,7 +197,13 @@ export default function Results() {
               label="Accuracy"
               value={m!.accuracy != null ? m!.accuracy * 100 : null}
               fmt={(v) => `${v.toFixed(1)}%`}
-              baseline={m!.accuracy != null ? `${((m!.accuracy - 0.5) * 100).toFixed(1)} pts over a coin toss` : undefined}
+              baseline={
+                m!.accuracy == null
+                  ? undefined
+                  : m!.accuracy_ci95
+                    ? `${((m!.accuracy - 0.5) * 100).toFixed(1)} pts over a coin toss · 95% CI ${(m!.accuracy_ci95[0] * 100).toFixed(1)}–${(m!.accuracy_ci95[1] * 100).toFixed(1)}%`
+                    : `${((m!.accuracy - 0.5) * 100).toFixed(1)} pts over a coin toss`
+              }
               good={m!.accuracy != null ? m!.accuracy > 0.5 : null}
               help="Share of matches where the favourite won"
             />
@@ -179,17 +223,86 @@ export default function Results() {
               good={m!.log_loss != null ? m!.log_loss < 0.6931 : null}
               help="Penalises confident misses; lower is better"
             />
+            {/* Kelly ROI was removed: it assumed even-money odds, so it measured nothing real. */}
             <Tile
-              label="Kelly ROI"
-              value={m!.kelly_roi != null ? m!.kelly_roi * 100 : null}
-              fmt={(v) => `${v.toFixed(2)}%`}
-              baseline="Back-test against the model's own fair odds; not betting advice"
-              good={null}
-              help="Simulated return"
+              label="Balanced accuracy"
+              value={m!.balanced_accuracy != null ? m!.balanced_accuracy * 100 : null}
+              fmt={(v) => `${v.toFixed(1)}%`}
+              baseline={m!.ece != null ? `Calibration error (ECE) ${m!.ece.toFixed(3)}` : undefined}
+              good={m!.balanced_accuracy != null ? m!.balanced_accuracy > 0.5 : null}
+              help="Mean of per-class recall"
             />
           </div>
         )}
+        {trained && (m!.test_period || m!.model_version) && (
+          <p className="mt-3 text-[12px] leading-relaxed text-ink-3">
+            {m!.test_period && <>Test period: {m!.test_period}. </>}
+            {m!.model_version && <>Model {m!.model_version}. </>}
+            Scored once, after the model was frozen. Not betting advice.
+          </p>
+        )}
+        {trained && m!.confident_picks !== undefined && <FirmCalls cp={m!.confident_picks} format={format} />}
       </section>
+
+      {trained && (m!.subsets || m!.confidence_table) && (
+        <section className="mt-8 grid gap-6 lg:grid-cols-2" aria-label="Where the model works">
+          {m!.subsets && (
+            <div className="min-w-0 rounded-[4px] border border-rule bg-card p-5">
+              <h2 className="font-display text-[22px] leading-none">By competition</h2>
+              <p className="mb-3 mt-1 text-[12px] text-ink-3">Accuracy on the same held-out matches, split by type. Small groups are noisy.</p>
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Accuracy by competition">
+                <table className="w-full text-[12px] tnum">
+                  <thead>
+                    <tr className="border-b border-rule text-left text-ink-3">
+                      <th className="py-1.5 font-medium">Subset</th>
+                      <th className="text-right font-medium">Matches</th>
+                      <th className="text-right font-medium">Accuracy</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(m!.subsets)
+                      .filter(([, v]) => v && typeof v.accuracy === 'number' && v.n >= 20)
+                      .sort((a, b) => b[1].n - a[1].n)
+                      .map(([k, v]) => (
+                        <tr key={k} className="border-b border-rule/60">
+                          <td className="py-1.5">{k.replace(/_/g, ' ')}</td>
+                          <td className="text-right">{v.n.toLocaleString()}</td>
+                          <td className="text-right">{(v.accuracy * 100).toFixed(1)}%</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+          {m!.confidence_table && (
+            <div className="min-w-0 rounded-[4px] border border-rule bg-card p-5">
+              <h2 className="font-display text-[22px] leading-none">By confidence</h2>
+              <p className="mb-3 mt-1 text-[12px] text-ink-3">Accuracy when the favourite's probability is at least the threshold, and how many matches that covers.</p>
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Accuracy by confidence">
+                <table className="w-full text-[12px] tnum">
+                  <thead>
+                    <tr className="border-b border-rule text-left text-ink-3">
+                      <th className="py-1.5 font-medium">At least</th>
+                      <th className="text-right font-medium">Coverage</th>
+                      <th className="text-right font-medium">Accuracy</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {m!.confidence_table.map((c) => (
+                      <tr key={c.min_confidence} className="border-b border-rule/60">
+                        <td className="py-1.5">{(c.min_confidence * 100).toFixed(0)}%</td>
+                        <td className="text-right">{(c.coverage * 100).toFixed(0)}% · {c.n.toLocaleString()}</td>
+                        <td className="text-right">{(c.accuracy * 100).toFixed(1)}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Calibration + feature impact */}
       {trained && (
@@ -296,7 +409,7 @@ export default function Results() {
               <span className="stat text-ink">{ballTest?.n_samples?.toLocaleString() ?? '—'}</span> balls.
             </p>
             {ballTest?.per_class ? (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Per-outcome scores">
                 <table className="w-full min-w-[420px] text-[12px] tnum">
                   <thead>
                     <tr className="border-b border-ink text-left text-[11px] uppercase tracking-[0.1em] text-ink-3">
@@ -391,7 +504,7 @@ export default function Results() {
                 value={outcome}
                 onChange={setOutcome}
               />
-              <div className="overflow-x-auto rounded-[4px] border border-rule">
+              <div className="overflow-x-auto rounded-[4px] border border-rule" tabIndex={0} role="region" aria-label="Prediction log table">
                 <table className="w-full min-w-[560px] text-[13px] tnum">
                   <thead className="bg-paper-2">
                     <tr className="text-left text-[11px] uppercase tracking-[0.1em] text-ink-3">

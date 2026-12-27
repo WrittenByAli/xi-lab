@@ -1,5 +1,8 @@
 name: Publish match prediction
 
+# Prerequisite: a DVC remote must be configured for `dvc pull` to fetch the
+# trained models (this repository currently has none; see docs/DEPLOYMENT.md).
+
 on:
   workflow_dispatch:
     inputs:
@@ -10,11 +13,13 @@ on:
         description: "Opponent name, same convention as team"
         required: true
       venue:
-        description: "Venue canonical name"
+        description: "Venue id (as listed by GET /teams/venues)"
         required: true
       format:
-        description: "Format: t20 | odi | test"
+        description: "Format"
         required: true
+        type: choice
+        options: [t20, odi, test]
         default: t20
       match_date:
         description: "Match date YYYY-MM-DD"
@@ -23,22 +28,51 @@ on:
         description: "Comma-separated player IDs (Cricsheet batter/bowler names) from squad announcement"
         required: true
       toss_decision:
-        description: "Toss decision if known: bat | bowl (leave blank if undecided)"
+        description: "Toss decision from the team's side, if known"
         required: false
+        type: choice
+        options: ["", bat, bowl]
+        default: ""
       pitch_condition:
-        description: "Pitch condition: auto | dry | green | flat | dusty"
+        description: "Pitch condition"
         required: false
+        type: choice
+        options: [auto, balanced, batting_friendly, bowling_friendly, spin_friendly, seam_friendly]
         default: auto
+
+permissions:
+  contents: write   # commit the prediction, push a tag, create a release
 
 jobs:
   predict:
     runs-on: ubuntu-latest
+    # Inputs are passed through env vars, never interpolated into the shell
+    # script: `${{ github.event.inputs.x }}` inside `run:` is substituted
+    # before the shell parses it, so a crafted input could run commands.
+    env:
+      TEAM: ${{ github.event.inputs.team }}
+      OPPONENT: ${{ github.event.inputs.opponent }}
+      VENUE: ${{ github.event.inputs.venue }}
+      FORMAT: ${{ github.event.inputs.format }}
+      MATCH_DATE: ${{ github.event.inputs.match_date }}
+      SQUAD: ${{ github.event.inputs.squad }}
+      TOSS: ${{ github.event.inputs.toss_decision }}
+      PITCH: ${{ github.event.inputs.pitch_condition }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
+      - name: Validate inputs
+        run: |
+          set -euo pipefail
+          [[ "$MATCH_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "bad match_date"; exit 1; }
+          for v in "$TEAM" "$OPPONENT"; do
+            [[ "$v" =~ ^[A-Za-z0-9\ .\'-]{1,60}$ ]] || { echo "bad team name: $v"; exit 1; }
+          done
+          SLUG="$(echo "${TEAM}_vs_${OPPONENT}_${MATCH_DATE}" | tr -c 'A-Za-z0-9_.-' '_')"
+          echo "SLUG=$SLUG" >> "$GITHUB_ENV"
       - name: Install deps
         run: pip install -e ".[dev]"
       - name: Pull models
@@ -47,31 +81,28 @@ jobs:
           GDRIVE_CREDENTIALS_DATA: ${{ secrets.GDRIVE_CREDENTIALS_DATA }}
       - name: Run optimizer and write prediction JSON
         run: |
-          python ml/optimize/publish.py \
-            --team "${{ github.event.inputs.team }}" \
-            --opponent "${{ github.event.inputs.opponent }}" \
-            --venue "${{ github.event.inputs.venue }}" \
-            --format "${{ github.event.inputs.format }}" \
-            --date "${{ github.event.inputs.match_date }}" \
-            --squad "${{ github.event.inputs.squad }}" \
-            ${{ github.event.inputs.toss_decision != '' && format('--toss-decision {0}', github.event.inputs.toss_decision) || '' }} \
-            --pitch-condition "${{ github.event.inputs.pitch_condition }}" \
-            --out live/predictions/${{ github.event.inputs.team }}_vs_${{ github.event.inputs.opponent }}_${{ github.event.inputs.match_date }}.json
+          set -euo pipefail
+          args=(--team "$TEAM" --opponent "$OPPONENT" --venue "$VENUE" --format "$FORMAT"
+                --date "$MATCH_DATE" --squad "$SQUAD" --pitch-condition "${PITCH:-auto}"
+                --out "live/predictions/${SLUG}.json")
+          if [ -n "$TOSS" ]; then args+=(--toss-decision "$TOSS"); fi
+          python ml/optimize/publish.py "${args[@]}"
       - name: Commit and tag prediction
         run: |
+          set -euo pipefail
           git config user.name "xi-lab-bot"
           git config user.email "bot@xi-lab"
-          git add live/predictions/
-          git commit -m "prediction: ${{ github.event.inputs.team }} vs ${{ github.event.inputs.opponent }} ${{ github.event.inputs.match_date }}"
-          TAG="prediction/${{ github.event.inputs.team }}_vs_${{ github.event.inputs.opponent }}_${{ github.event.inputs.match_date }}"
-          git tag "$TAG"
+          git add "live/predictions/${SLUG}.json"
+          git commit -m "prediction: ${SLUG}"
+          git tag "prediction/${SLUG}"
           git push origin HEAD --tags
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: "prediction/${{ github.event.inputs.team }}_vs_${{ github.event.inputs.opponent }}_${{ github.event.inputs.match_date }}"
-          name: "${{ github.event.inputs.team }} vs ${{ github.event.inputs.opponent }} — ${{ github.event.inputs.match_date }}"
-          files: live/predictions/*.json
+          tag_name: prediction/${{ env.SLUG }}
+          name: ${{ env.SLUG }}
+          # Only this match's file (it used to attach every prediction ever made).
+          files: live/predictions/${{ env.SLUG }}.json
           body: |
             Pre-toss XI recommendation published before match.
             Model hash included in prediction JSON.

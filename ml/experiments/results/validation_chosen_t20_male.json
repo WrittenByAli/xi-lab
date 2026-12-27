@@ -1,0 +1,310 @@
+{
+  "pre_toss": {
+    "n": 2946,
+    "accuracy": 0.6531,
+    "brier": 0.21459,
+    "log_loss": 0.61475,
+    "ece": 0.0298,
+    "precision": 0.6267,
+    "recall": 0.674,
+    "balanced_accuracy": 0.654,
+    "macro_f1": 0.6531,
+    "weighted_f1": 0.6532,
+    "confusion_matrix": {
+      "tp": 947,
+      "fp": 564,
+      "tn": 977,
+      "fn": 458
+    },
+    "reliability": [
+      {
+        "bin_center": 0.05,
+        "predicted_mean": 0.0584,
+        "actual_mean": 0.025,
+        "count": 40
+      },
+      {
+        "bin_center": 0.15,
+        "predicted_mean": 0.156,
+        "actual_mean": 0.0982,
+        "count": 112
+      },
+      {
+        "bin_center": 0.25,
+        "predicted_mean": 0.2547,
+        "actual_mean": 0.2414,
+        "count": 232
+      },
+      {
+        "bin_center": 0.35,
+        "predicted_mean": 0.3554,
+        "actual_mean": 0.3296,
+        "count": 446
+      },
+      {
+        "bin_center": 0.45,
+        "predicted_mean": 0.4527,
+        "actual_mean": 0.4023,
+        "count": 604
+      },
+      {
+        "bin_center": 0.55,
+        "predicted_mean": 0.5508,
+        "actual_mean": 0.5347,
+        "count": 692
+      },
+      {
+        "bin_center": 0.65,
+        "predicted_mean": 0.6474,
+        "actual_mean": 0.6086,
+        "count": 419
+      },
+      {
+        "bin_center": 0.75,
+        "predicted_mean": 0.7435,
+        "actual_mean": 0.7321,
+        "count": 224
+      },
+      {
+        "bin_center": 0.85,
+        "predicted_mean": 0.8423,
+        "actual_mean": 0.8686,
+        "count": 137
+      },
+      {
+        "bin_center": 0.95,
+        "predicted_mean": 0.9399,
+        "actual_mean": 0.975,
+        "count": 40
+      }
+    ],
+    "base_rate_team_a": 0.4769,
+    "accuracy_ci95": [
+      0.6358,
+      0.6704
+    ],
+    "brier_ci95": [
+      0.2096,
+      0.2198
+    ],
+    "log_loss_ci95": [
+      0.6034,
+      0.6263
+    ],
+    "n_boot": 1000,
+    "seed": 20260101,
+    "confidence_table": [
+      {
+        "min_confidence": 0.5,
+        "coverage": 1.0,
+        "n": 2946,
+        "accuracy": 0.6531
+      },
+      {
+        "min_confidence": 0.55,
+        "coverage": 0.779,
+        "n": 2295,
+        "accuracy": 0.6797
+      },
+      {
+        "min_confidence": 0.6,
+        "coverage": 0.5601,
+        "n": 1650,
+        "accuracy": 0.7224
+      },
+      {
+        "min_confidence": 0.65,
+        "coverage": 0.3988,
+        "n": 1175,
+        "accuracy": 0.7643
+      },
+      {
+        "min_confidence": 0.7,
+        "coverage": 0.2665,
+        "n": 785,
+        "accuracy": 0.8127
+      },
+      {
+        "min_confidence": 0.75,
+        "coverage": 0.1748,
+        "n": 515,
+        "accuracy": 0.8602
+      },
+      {
+        "min_confidence": 0.8,
+        "coverage": 0.1117,
+        "n": 329,
+        "accuracy": 0.9058
+      }
+    ],
+    "expected_accuracy_if_calibrated": 0.6433,
+    "per_fold": {
+      "2023": {
+        "n": 836,
+        "acc": 0.6376
+      },
+      "2024": {
+        "n": 1082,
+        "acc": 0.6534
+      },
+      "2025": {
+        "n": 1028,
+        "acc": 0.6654
+      }
+    }
+  },
+  "post_toss": {
+    "n": 2946,
+    "accuracy": 0.6527,
+    "brier": 0.21406,
+    "log_loss": 0.61368,
+    "ece": 0.0176,
+    "precision": 0.6372,
+    "recall": 0.6313,
+    "balanced_accuracy": 0.6518,
+    "macro_f1": 0.6519,
+    "weighted_f1": 0.6527,
+    "confusion_matrix": {
+      "tp": 887,
+      "fp": 505,
+      "tn": 1036,
+      "fn": 518
+    },
+    "reliability": [
+      {
+        "bin_center": 0.05,
+        "predicted_mean": 0.0583,
+        "actual_mean": 0.0444,
+        "count": 45
+      },
+      {
+        "bin_center": 0.15,
+        "predicted_mean": 0.1558,
+        "actual_mean": 0.1269,
+        "count": 134
+      },
+      {
+        "bin_center": 0.25,
+        "predicted_mean": 0.2574,
+        "actual_mean": 0.2577,
+        "count": 260
+      },
+      {
+        "bin_center": 0.35,
+        "predicted_mean": 0.3543,
+        "actual_mean": 0.3461,
+        "count": 471
+      },
+      {
+        "bin_center": 0.45,
+        "predicted_mean": 0.452,
+        "actual_mean": 0.4177,
+        "count": 644
+      },
+      {
+        "bin_center": 0.55,
+        "predicted_mean": 0.5477,
+        "actual_mean": 0.5404,
+        "count": 644
+      },
+      {
+        "bin_center": 0.65,
+        "predicted_mean": 0.6443,
+        "actual_mean": 0.626,
+        "count": 385
+      },
+      {
+        "bin_center": 0.75,
+        "predicted_mean": 0.7425,
+        "actual_mean": 0.7621,
+        "count": 206
+      },
+      {
+        "bin_center": 0.85,
+        "predicted_mean": 0.8404,
+        "actual_mean": 0.8739,
+        "count": 119
+      },
+      {
+        "bin_center": 0.95,
+        "predicted_mean": 0.9386,
+        "actual_mean": 0.9737,
+        "count": 38
+      }
+    ],
+    "base_rate_team_a": 0.4769,
+    "accuracy_ci95": [
+      0.6361,
+      0.6701
+    ],
+    "brier_ci95": [
+      0.209,
+      0.2192
+    ],
+    "log_loss_ci95": [
+      0.6025,
+      0.6254
+    ],
+    "n_boot": 1000,
+    "seed": 20260101,
+    "confidence_table": [
+      {
+        "min_confidence": 0.5,
+        "coverage": 1.0,
+        "n": 2946,
+        "accuracy": 0.6527
+      },
+      {
+        "min_confidence": 0.55,
+        "coverage": 0.7712,
+        "n": 2272,
+        "accuracy": 0.684
+      },
+      {
+        "min_confidence": 0.6,
+        "coverage": 0.5628,
+        "n": 1658,
+        "accuracy": 0.7238
+      },
+      {
+        "min_confidence": 0.65,
+        "coverage": 0.3938,
+        "n": 1160,
+        "accuracy": 0.7672
+      },
+      {
+        "min_confidence": 0.7,
+        "coverage": 0.2722,
+        "n": 802,
+        "accuracy": 0.8117
+      },
+      {
+        "min_confidence": 0.75,
+        "coverage": 0.1748,
+        "n": 515,
+        "accuracy": 0.8621
+      },
+      {
+        "min_confidence": 0.8,
+        "coverage": 0.1141,
+        "n": 336,
+        "accuracy": 0.8958
+      }
+    ],
+    "expected_accuracy_if_calibrated": 0.6432,
+    "per_fold": {
+      "2023": {
+        "n": 836,
+        "acc": 0.6388
+      },
+      "2024": {
+        "n": 1082,
+        "acc": 0.6525
+      },
+      "2025": {
+        "n": 1028,
+        "acc": 0.6644
+      }
+    }
+  }
+}

@@ -1,0 +1,127 @@
+{
+  "format": "t20",
+  "gender": "male",
+  "chosen": {
+    "format": "t20",
+    "gender": "male",
+    "feature_config_name": "fc_hl180_k4",
+    "feature_config": {
+      "half_life_days": 180.0,
+      "player_k": 4.0,
+      "team_k": 8.0,
+      "newcomer_offset": -30.0,
+      "shrink_balls": 120.0,
+      "shrink_outs": 4.0,
+      "form_half_life_matches": 8.0,
+      "elo_scale": 400.0
+    },
+    "models": {
+      "pre_toss": {
+        "kind": "logit",
+        "features": [
+          "d_p_elo_mean",
+          "d_p_elo_top6",
+          "d_bat_rpb",
+          "d_bat_avg",
+          "d_bat_index",
+          "d_bowl_cpb",
+          "d_bowl_wpb",
+          "d_exp_log_matches",
+          "d_n_newcomers",
+          "d_bowl_depth",
+          "d_t_elo",
+          "d_city_share",
+          "d_venue_share",
+          "d_team_log_matches",
+          "h2h"
+        ],
+        "C": 1.0,
+        "platt": true
+      },
+      "post_toss": {
+        "kind": "logit",
+        "features": [
+          "d_p_elo_mean",
+          "d_p_elo_top6",
+          "d_bat_rpb",
+          "d_bat_avg",
+          "d_bat_index",
+          "d_bowl_cpb",
+          "d_bowl_wpb",
+          "d_exp_log_matches",
+          "d_n_newcomers",
+          "d_bowl_depth",
+          "d_t_elo",
+          "d_city_share",
+          "d_venue_share",
+          "d_team_log_matches",
+          "h2h",
+          "bat_first_a"
+        ],
+        "C": 1.0,
+        "platt": true
+      }
+    },
+    "selection_basis": "mean rolling-origin validation log loss over folds 2023/2024/2025 (registry ids male/fc_hl180_k4/final_cand_pre_noform_platt, male/fc_hl180_k4/final_cand_post_noform_bf_platt)",
+    "validation_metrics": {
+      "pre_toss": {
+        "n": 2946,
+        "accuracy": 0.6531,
+        "accuracy_ci95": [
+          0.6358,
+          0.6704
+        ],
+        "log_loss": 0.61475,
+        "log_loss_ci95": [
+          0.6034,
+          0.6263
+        ],
+        "brier": 0.21459,
+        "brier_ci95": [
+          0.2096,
+          0.2198
+        ],
+        "ece": 0.0298
+      },
+      "post_toss": {
+        "n": 2946,
+        "accuracy": 0.6527,
+        "accuracy_ci95": [
+          0.6361,
+          0.6701
+        ],
+        "log_loss": 0.61368,
+        "log_loss_ci95": [
+          0.6025,
+          0.6254
+        ],
+        "brier": 0.21406,
+        "brier_ci95": [
+          0.209,
+          0.2192
+        ],
+        "ece": 0.0176
+      }
+    }
+  },
+  "feature_config": {
+    "half_life_days": 180.0,
+    "player_k": 4.0,
+    "team_k": 8.0,
+    "newcomer_offset": -30.0,
+    "shrink_balls": 120.0,
+    "shrink_outs": 4.0,
+    "form_half_life_matches": 8.0,
+    "elo_scale": 400.0
+  },
+  "training_window": [
+    "2005-02-17",
+    "2025-12-31"
+  ],
+  "n_training_matches": 8015,
+  "holdout": "matches dated >= 2026-01-01 (not used for any choice)",
+  "seed": 42,
+  "frozen_at": "2026-12-27T07:25:12",
+  "git_head": "93efff06871a6e8e05803ae50cc73c223dd67852",
+  "dataset_hash": "6645575fd199ee5e"
+}

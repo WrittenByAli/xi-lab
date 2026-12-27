@@ -1,0 +1,115 @@
+{
+  "format": "test",
+  "gender": "male",
+  "feature_config_name": "fc_hl180_k4",
+  "feature_config": {
+    "half_life_days": 180.0,
+    "player_k": 4.0,
+    "team_k": 8.0,
+    "newcomer_offset": -30.0,
+    "shrink_balls": 120.0,
+    "shrink_outs": 4.0,
+    "form_half_life_matches": 8.0,
+    "elo_scale": 400.0
+  },
+  "models": {
+    "pre_toss": {
+      "kind": "logit",
+      "features": [
+        "d_p_elo_mean",
+        "d_p_elo_top6",
+        "d_bat_rpb",
+        "d_bat_avg",
+        "d_bat_index",
+        "d_bowl_cpb",
+        "d_bowl_wpb",
+        "d_exp_log_matches",
+        "d_n_newcomers",
+        "d_bowl_depth",
+        "d_t_elo",
+        "d_city_share",
+        "d_venue_share",
+        "d_team_log_matches",
+        "h2h"
+      ],
+      "C": 1.0,
+      "platt": true
+    },
+    "post_toss": {
+      "kind": "logit",
+      "features": [
+        "d_p_elo_mean",
+        "d_p_elo_top6",
+        "d_bat_rpb",
+        "d_bat_avg",
+        "d_bat_index",
+        "d_bowl_cpb",
+        "d_bowl_wpb",
+        "d_exp_log_matches",
+        "d_n_newcomers",
+        "d_bowl_depth",
+        "d_t_elo",
+        "d_city_share",
+        "d_venue_share",
+        "d_team_log_matches",
+        "h2h",
+        "bat_first_a"
+      ],
+      "C": 1.0,
+      "platt": true
+    }
+  },
+  "selection_basis": "transferred unchanged from the frozen T20-men choice",
+  "validation_metrics": {
+    "pre_toss": {
+      "per_fold": {
+        "2023": {
+          "n": 27,
+          "accuracy": 0.6296,
+          "log_loss": 0.70362,
+          "brier": 0.2529
+        },
+        "2024": {
+          "n": 48,
+          "accuracy": 0.6042,
+          "log_loss": 0.74997,
+          "brier": 0.25424
+        },
+        "2025": {
+          "n": 37,
+          "accuracy": 0.7027,
+          "log_loss": 0.56688,
+          "brier": 0.18921
+        }
+      },
+      "mean_accuracy": 0.6455,
+      "mean_log_loss": 0.67349,
+      "mean_brier": 0.23212
+    },
+    "post_toss": {
+      "per_fold": {
+        "2023": {
+          "n": 27,
+          "accuracy": 0.5556,
+          "log_loss": 0.682,
+          "brier": 0.2501
+        },
+        "2024": {
+          "n": 48,
+          "accuracy": 0.6667,
+          "log_loss": 0.69864,
+          "brier": 0.2416
+        },
+        "2025": {
+          "n": 37,
+          "accuracy": 0.7297,
+          "log_loss": 0.57062,
+          "brier": 0.19186
+        }
+      },
+      "mean_accuracy": 0.65067,
+      "mean_log_loss": 0.65042,
+      "mean_brier": 0.22785
+    }
+  }
+}

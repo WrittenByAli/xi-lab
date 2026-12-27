@@ -228,6 +228,11 @@ export default function Players() {
                 />
                 <Segmented size="sm" label="Squad scope" options={[{ value: 'current', label: 'Current' }, { value: 'all', label: 'All-time' }]} value={allTime ? 'all' : 'current'} onChange={(v) => setAllTime(v === 'all')} />
               </div>
+              {teams.isError && (
+                <Notice tone="error" className="mt-3">
+                  {apiErrorText(teams.error, 'Could not load the team list.')}
+                </Notice>
+              )}
               {team && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <Segmented
@@ -256,7 +261,7 @@ export default function Players() {
                 ) : squadRows.length === 0 ? (
                   <EmptyState title="Nobody matches">Loosen the filters to see more of the squad.</EmptyState>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Squad table">
                     <table className="w-full min-w-[520px] text-[13px]">
                       <thead>
                         <tr className="border-b border-ink text-left text-[11px] text-ink-3">
@@ -284,7 +289,7 @@ export default function Players() {
                               <Badge variant={roleBadgeVariant(p.is_keeper ? 'keeper' : p.role)}>{p.is_keeper ? 'WK' : roleLabel(p.role)}</Badge>
                             </td>
                             {isUnrated(p) ? (
-                              <td colSpan={2} className="pr-3 text-[12px] text-ink-4" title="No rating snapshot in this format">
+                              <td colSpan={2} className="pr-3 text-[12px] text-ink-3" title="No rating snapshot in this format">
                                 Unrated<span className="hidden sm:inline">: no rating snapshot in this format</span>
                               </td>
                             ) : (
@@ -415,14 +420,20 @@ function Profile({ p, format, onClose }: { p: PlayerProfile; format: string; onC
         {/* Key stats */}
         <div className="p-5 sm:p-6">
           <h3 className="font-condensed text-[34px] font-bold uppercase leading-none">Key stats</h3>
+          {p.bat_rating == null && p.bowl_rating == null && (
+            <Notice tone="info" className="mt-4">
+              This player has no {FORMAT_LABEL[format]} rating in the data yet: the ability model is trained only where there is
+              enough ball-by-ball history in this format.
+            </Notice>
+          )}
           <dl className="mt-4 grid grid-cols-2 @md:grid-cols-3">
             {stats.map((st, i) => (
               <div key={st.k} className="border-b border-rule py-3 pr-3">
                 <dt className="font-condensed text-[12px] uppercase tracking-[0.06em] text-ink-3">{st.k}</dt>
                 <dd className={clsx('font-condensed text-[30px] font-semibold leading-none tnum', st.tone ?? 'text-ink')}>
                   {st.v == null ? '—' : <CountUp value={st.v} format={(v) => (st.d === 0 ? Math.round(v).toLocaleString() : v.toFixed(st.d))} duration={0.8 + i * 0.05} />}
+                  {st.note && <span className="mt-0.5 block font-sans text-[10px] font-normal leading-normal text-ink-3">{st.note}</span>}
                 </dd>
-                {st.note && <div className="mt-0.5 text-[10px] text-ink-4">{st.note}</div>}
               </div>
             ))}
           </dl>
@@ -469,7 +480,7 @@ function PhaseBars({
               <span className="text-ink-2">{r.label}</span>
               <span className="stat text-ink">
                 {r.value != null ? r.value.toFixed(digits) : '—'}
-                {r.balls != null && <span className="ml-2 text-ink-4">{r.balls}b</span>}
+                {r.balls != null && <span className="ml-2 text-ink-3">{r.balls}b</span>}
               </span>
             </div>
             <div className="h-[6px] rounded-full bg-paper-3">

@@ -1,0 +1,371 @@
+{
+  "team_elo_K32": {
+    "n": 1043,
+    "accuracy": 0.6184,
+    "brier": 0.22613,
+    "log_loss": 0.64139,
+    "ece": 0.0372,
+    "precision": 0.5914,
+    "recall": 0.613,
+    "balanced_accuracy": 0.6181,
+    "macro_f1": 0.6178,
+    "weighted_f1": 0.6187,
+    "confusion_matrix": {
+      "tp": 301,
+      "fp": 208,
+      "tn": 344,
+      "fn": 190
+    },
+    "reliability": [
+      {
+        "bin_center": 0.05,
+        "predicted_mean": 0.0803,
+        "actual_mean": 0.1667,
+        "count": 6
+      },
+      {
+        "bin_center": 0.15,
+        "predicted_mean": 0.1584,
+        "actual_mean": 0.0606,
+        "count": 33
+      },
+      {
+        "bin_center": 0.25,
+        "predicted_mean": 0.2533,
+        "actual_mean": 0.25,
+        "count": 84
+      },
+      {
+        "bin_center": 0.35,
+        "predicted_mean": 0.3543,
+        "actual_mean": 0.3772,
+        "count": 167
+      },
+      {
+        "bin_center": 0.45,
+        "predicted_mean": 0.4517,
+        "actual_mean": 0.4221,
+        "count": 244
+      },
+      {
+        "bin_center": 0.55,
+        "predicted_mean": 0.5489,
+        "actual_mean": 0.5362,
+        "count": 235
+      },
+      {
+        "bin_center": 0.65,
+        "predicted_mean": 0.644,
+        "actual_mean": 0.5549,
+        "count": 164
+      },
+      {
+        "bin_center": 0.75,
+        "predicted_mean": 0.742,
+        "actual_mean": 0.7,
+        "count": 80
+      },
+      {
+        "bin_center": 0.85,
+        "predicted_mean": 0.8384,
+        "actual_mean": 0.931,
+        "count": 29
+      },
+      {
+        "bin_center": 0.95,
+        "predicted_mean": 0.9382,
+        "actual_mean": 1.0,
+        "count": 1
+      }
+    ],
+    "base_rate_team_a": 0.4708,
+    "accuracy_ci95": [
+      0.5896,
+      0.6472
+    ],
+    "brier_ci95": [
+      0.2177,
+      0.2349
+    ],
+    "log_loss_ci95": [
+      0.6229,
+      0.6605
+    ],
+    "n_boot": 1000,
+    "seed": 20260101
+  },
+  "toss_winner_rule": {
+    "n": 1043,
+    "accuracy": 0.5081,
+    "brier": 0.24994,
+    "log_loss": 0.69304,
+    "ece": 0.0265,
+    "precision": 0.4721,
+    "recall": 0.3788,
+    "balanced_accuracy": 0.501,
+    "macro_f1": 0.4966,
+    "weighted_f1": 0.5011,
+    "confusion_matrix": {
+      "tp": 186,
+      "fp": 208,
+      "tn": 344,
+      "fn": 305
+    },
+    "reliability": [
+      {
+        "bin_center": 0.45,
+        "predicted_mean": 0.4886,
+        "actual_mean": 0.47,
+        "count": 649
+      },
+      {
+        "bin_center": 0.55,
+        "predicted_mean": 0.5114,
+        "actual_mean": 0.4721,
+        "count": 394
+      }
+    ],
+    "base_rate_team_a": 0.4708,
+    "accuracy_ci95": [
+      0.4765,
+      0.5398
+    ],
+    "brier_ci95": [
+      0.2492,
+      0.2507
+    ],
+    "log_loss_ci95": [
+      0.6916,
+      0.6945
+    ],
+    "n_boot": 1000,
+    "seed": 20260101
+  },
+  "bat_first_rule": {
+    "n": 1043,
+    "accuracy": 0.5292,
+    "brier": 0.2493,
+    "log_loss": 0.69175,
+    "ece": 0.0126,
+    "precision": 0.0,
+    "recall": 0.0,
+    "balanced_accuracy": 0.5,
+    "macro_f1": 0.3461,
+    "weighted_f1": 0.3663,
+    "confusion_matrix": {
+      "tp": 0,
+      "fp": 0,
+      "tn": 552,
+      "fn": 491
+    },
+    "reliability": [
+      {
+        "bin_center": 0.45,
+        "predicted_mean": 0.4833,
+        "actual_mean": 0.4708,
+        "count": 1043
+      }
+    ],
+    "base_rate_team_a": 0.4708,
+    "accuracy_ci95": [
+      0.4995,
+      0.5571
+    ],
+    "brier_ci95": [
+      0.2484,
+      0.2503
+    ],
+    "log_loss_ci95": [
+      0.6899,
+      0.6937
+    ],
+    "n_boot": 1000,
+    "seed": 20260101
+  },
+  "original_logistic_as_shipped": {
+    "n": 997,
+    "accuracy": 0.5797,
+    "brier": 0.24077,
+    "log_loss": 0.67546,
+    "ece": 0.033,
+    "precision": 0.5633,
+    "recall": 0.4658,
+    "balanced_accuracy": 0.5732,
+    "macro_f1": 0.571,
+    "weighted_f1": 0.5748,
+    "confusion_matrix": {
+      "tp": 218,
+      "fp": 169,
+      "tn": 360,
+      "fn": 250
+    },
+    "reliability": [
+      {
+        "bin_center": 0.05,
+        "predicted_mean": 0.0684,
+        "actual_mean": 0.0,
+        "count": 2
+      },
+      {
+        "bin_center": 0.15,
+        "predicted_mean": 0.1629,
+        "actual_mean": 0.2857,
+        "count": 28
+      },
+      {
+        "bin_center": 0.25,
+        "predicted_mean": 0.2581,
+        "actual_mean": 0.2812,
+        "count": 64
+      },
+      {
+        "bin_center": 0.35,
+        "predicted_mean": 0.3568,
+        "actual_mean": 0.4029,
+        "count": 206
+      },
+      {
+        "bin_center": 0.45,
+        "predicted_mean": 0.4483,
+        "actual_mean": 0.4548,
+        "count": 310
+      },
+      {
+        "bin_center": 0.55,
+        "predicted_mean": 0.5432,
+        "actual_mean": 0.5065,
+        "count": 231
+      },
+      {
+        "bin_center": 0.65,
+        "predicted_mean": 0.6425,
+        "actual_mean": 0.6581,
+        "count": 117
+      },
+      {
+        "bin_center": 0.75,
+        "predicted_mean": 0.7481,
+        "actual_mean": 0.6,
+        "count": 30
+      },
+      {
+        "bin_center": 0.85,
+        "predicted_mean": 0.836,
+        "actual_mean": 0.6667,
+        "count": 9
+      }
+    ],
+    "base_rate_team_a": 0.4694,
+    "accuracy_ci95": [
+      0.5486,
+      0.6108
+    ],
+    "brier_ci95": [
+      0.2327,
+      0.2488
+    ],
+    "log_loss_ci95": [
+      0.6574,
+      0.6925
+    ],
+    "n_boot": 1000,
+    "seed": 20260101,
+    "coverage_of_holdout": 0.9559
+  },
+  "original_logistic_refit_2025_asof_xi": {
+    "n": 1037,
+    "accuracy": 0.5998,
+    "brier": 0.23029,
+    "log_loss": 0.65017,
+    "ece": 0.037,
+    "precision": 0.5933,
+    "recall": 0.4702,
+    "balanced_accuracy": 0.5924,
+    "macro_f1": 0.5895,
+    "weighted_f1": 0.5935,
+    "confusion_matrix": {
+      "tp": 229,
+      "fp": 157,
+      "tn": 393,
+      "fn": 258
+    },
+    "reliability": [
+      {
+        "bin_center": 0.05,
+        "predicted_mean": 0.0655,
+        "actual_mean": 0.0588,
+        "count": 17
+      },
+      {
+        "bin_center": 0.15,
+        "predicted_mean": 0.1621,
+        "actual_mean": 0.2083,
+        "count": 48
+      },
+      {
+        "bin_center": 0.25,
+        "predicted_mean": 0.259,
+        "actual_mean": 0.3034,
+        "count": 89
+      },
+      {
+        "bin_center": 0.35,
+        "predicted_mean": 0.3543,
+        "actual_mean": 0.4402,
+        "count": 184
+      },
+      {
+        "bin_center": 0.45,
+        "predicted_mean": 0.4506,
+        "actual_mean": 0.4441,
+        "count": 313
+      },
+      {
+        "bin_center": 0.55,
+        "predicted_mean": 0.5439,
+        "actual_mean": 0.5089,
+        "count": 224
+      },
+      {
+        "bin_center": 0.65,
+        "predicted_mean": 0.6418,
+        "actual_mean": 0.6463,
+        "count": 82
+      },
+      {
+        "bin_center": 0.75,
+        "predicted_mean": 0.7454,
+        "actual_mean": 0.6792,
+        "count": 53
+      },
+      {
+        "bin_center": 0.85,
+        "predicted_mean": 0.8489,
+        "actual_mean": 0.9474,
+        "count": 19
+      },
+      {
+        "bin_center": 0.95,
+        "predicted_mean": 0.925,
+        "actual_mean": 1.0,
+        "count": 8
+      }
+    ],
+    "base_rate_team_a": 0.4696,
+    "accuracy_ci95": [
+      0.568,
+      0.6287
+    ],
+    "brier_ci95": [
+      0.2226,
+      0.2396
+    ],
+    "log_loss_ci95": [
+      0.6329,
+      0.6705
+    ],
+    "n_boot": 1000,
+    "seed": 20260101,
+    "coverage_of_holdout": 0.9942
+  }
+}
