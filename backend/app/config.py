@@ -21,6 +21,11 @@ class Settings:
     rate_limit_per_minute: int
     log_level: str
     enable_docs: bool
+    # POST /publish (backend/app/routers/publish.py)
+    publish_enabled: bool = True
+    publish_rate_limit_per_minute: int = 5
+    publish_max_per_hour: int = 120
+    publish_max_entries: int = 5000
 
 
 def _int(name: str, default: int, minimum: int = 0) -> int:
@@ -62,4 +67,8 @@ def load() -> Settings:
         rate_limit_per_minute=_int("RATE_LIMIT_PER_MINUTE", 0),
         log_level=os.environ.get("LOG_LEVEL", "INFO").upper(),
         enable_docs=_bool("ENABLE_DOCS", True),
+        publish_enabled=_bool("PUBLISH_ENABLED", True),
+        publish_rate_limit_per_minute=_int("PUBLISH_RATE_LIMIT_PER_MINUTE", 5),
+        publish_max_per_hour=_int("PUBLISH_MAX_PER_HOUR", 120),
+        publish_max_entries=_int("PUBLISH_MAX_ENTRIES", 5000, minimum=1),
     )

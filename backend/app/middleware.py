@@ -210,6 +210,40 @@ class BodySizeLimitMiddleware:
         return {"detail": f"Request body too large (limit {self.max_bytes} bytes)"}
 
 
+class SlidingWindowLimiter:
+    """At most `limit` hits per key in any `window` seconds; limit <= 0 means
+    unlimited. In-memory and per process. Thread-safe."""
+
+    def __init__(self, limit: int, window: float = 60.0, max_keys: int = 10_000):
+        self.limit = limit
+        self.window = window
+        self.max_keys = max_keys
+        self._hits: dict[str, deque] = {}
+        self._lock = threading.Lock()
+
+    def hit(self, key: str, now: float | None = None) -> int | None:
+        """Record a hit for `key`. Returns None when allowed, else the number
+        of seconds to wait (for Retry-After); a refused hit is not recorded."""
+        if self.limit <= 0:
+            return None
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            q = self._hits.setdefault(key, deque())
+            while q and now - q[0] > self.window:
+                q.popleft()
+            if len(q) >= self.limit:
+                return max(1, int(self.window - (now - q[0])) + 1)
+            q.append(now)
+            if len(self._hits) > self.max_keys:  # bound memory under IP churn
+                for k in [k for k, v in self._hits.items() if not v][: self.max_keys // 2]:
+                    del self._hits[k]
+        return None
+
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
+
 class RateLimitMiddleware:
     """Sliding-window limit of `per_minute` requests per client IP on the
     compute-heavy paths. Disabled when per_minute == 0 (the default).
@@ -223,8 +257,7 @@ class RateLimitMiddleware:
         self.app = app
         self.per_minute = per_minute
         self.paths = tuple(paths)
-        self._hits: dict[str, deque] = {}
-        self._lock = threading.Lock()
+        self._limiter = SlidingWindowLimiter(per_minute, 60.0)
 
     async def __call__(self, scope, receive, send):
         if (
@@ -234,22 +267,8 @@ class RateLimitMiddleware:
             or not scope.get("path", "").startswith(self.paths)
         ):
             return await self.app(scope, receive, send)
-        now = time.monotonic()
-        key = _client_ip(scope)
-        with self._lock:
-            q = self._hits.setdefault(key, deque())
-            while q and now - q[0] > 60:
-                q.popleft()
-            if len(q) >= self.per_minute:
-                retry = max(1, int(60 - (now - q[0])) + 1)
-                limited = True
-            else:
-                q.append(now)
-                limited = False
-            if len(self._hits) > 10_000:  # bound memory under IP churn
-                for k in [k for k, v in self._hits.items() if not v][:5000]:
-                    del self._hits[k]
-        if limited:
+        retry = self._limiter.hit(_client_ip(scope))
+        if retry is not None:
             return await _send_json(
                 send,
                 429,
