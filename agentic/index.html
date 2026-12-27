@@ -5,21 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>XI-Lab Selection Room: pick a T20 XI with agents that argue about it</title>
 <meta name="description" content="Pick a men's T20 cricket XI with an optimiser, let an agent argue for who missed out and test it by simulation, see a calibrated win forecast, and publish the XI when you confirm. Runs in your browser on your own AI key.">
-<meta name="theme-color" content="#f3f0e8">
+<meta name="theme-color" content="#141210">
+<meta name="color-scheme" content="dark">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/json" href="agent-manifest.json" title="Agent manifest">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="assistant.css">
 <script type="module" src="app.js"></script>
 <script type="module" src="site.js"></script>
+<script type="module" src="motion.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the selection room</a>
 <header class="masthead">
   <div class="wrap masthead-row">
     <a class="brand" href="./" aria-label="XI-Lab Selection Room, home">
-      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 7v18M16 7v18M21 7v18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 7h14" stroke="#8d282b" stroke-width="2.4" stroke-linecap="round"/></svg>
-      <span class="brand-name">XI-Lab</span>
+      <span class="brand-name">XI<span class="brand-dot" aria-hidden="true">·</span>Lab</span>
       <span class="brand-sub">Selection Room</span>
     </a>
     <nav aria-label="Sections">
@@ -28,15 +29,63 @@
       <a href="#limits">Limits</a>
       <a href="#for-agents">For agent sites</a>
     </nav>
+    <a class="btn btn-app" href="app/">Open the XI-Lab app <span class="arrow" aria-hidden="true">→</span></a>
   </div>
 </header>
 
 <main id="main">
   <section class="hero wrap" aria-labelledby="hero-title">
-    <p class="eyebrow">Men's T20 · open agentic website</p>
-    <h1 id="hero-title" class="display">Pick the XI. Then let an agent argue with it.</h1>
+    <div class="hero-grid">
+    <div class="hero-copy">
+    <p class="eyebrow eyebrow-accent"><span class="live-dot" aria-hidden="true"></span>Men's T20 · open agentic website</p>
+    <h1 id="hero-title" class="display">Pick the XI. <em>Then let an agent argue with it.</em></h1>
     <p class="lead">XI-Lab's optimiser picks a men's T20 XI from each team's recent line-ups. In the selection meeting below, a <strong>selector</strong> agent explains the pick and a <strong>challenger</strong> agent makes the case for the best player left out, then tests that swap over 10,000 simulated matches. A calibrated model gives the win chance, and says when it is a firm call. You publish the XI only after you confirm it.</p>
-    <ol class="steps" aria-label="How to start">
+    <div class="hero-cta">
+      <a class="btn btn-primary btn-lg" href="#room">Pick an XI</a>
+      <a class="btn btn-ghost btn-lg" href="app/">Open the full XI-Lab app <span class="arrow" aria-hidden="true">→</span></a>
+    </div>
+    <p class="small hero-note">The full app adds the match simulator, player ratings, head-to-head compare and the model's live track record.</p>
+    </div>
+    <figure class="hero-art" aria-hidden="true">
+      <svg viewBox="0 0 600 640" class="ground">
+        <defs>
+          <clipPath id="g-clip"><ellipse cx="300" cy="320" rx="286" ry="306"/></clipPath>
+          <radialGradient id="g-turf" cx="50%" cy="45%" r="60%"><stop offset="0%" stop-color="#2a422a"/><stop offset="100%" stop-color="#141f14"/></radialGradient>
+        </defs>
+        <ellipse class="g-halo" cx="300" cy="320" rx="298" ry="318"/>
+        <g clip-path="url(#g-clip)">
+          <rect width="600" height="640" fill="url(#g-turf)"/>
+          <g class="g-stripes">
+            <rect y="58" width="600" height="44"/><rect y="146" width="600" height="44"/><rect y="234" width="600" height="44"/><rect y="322" width="600" height="44"/><rect y="410" width="600" height="44"/><rect y="498" width="600" height="44"/>
+          </g>
+        </g>
+        <ellipse class="g-rope" cx="300" cy="320" rx="280" ry="300"/>
+        <ellipse class="g-ring" cx="300" cy="320" rx="160" ry="153"/>
+        <rect class="g-square" x="262" y="232" width="76" height="176" rx="3"/>
+        <rect class="g-strip" x="286" y="252" width="28" height="136" rx="2"/>
+        <path class="g-crease" d="M280 270h40M280 370h40"/>
+        <path class="g-shot" d="M300 372 Q 430 300 512 168"/>
+        <circle class="g-ball" r="5" cx="0" cy="0">
+          <animateMotion dur="4.8s" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.25;0.7;1" calcMode="linear" path="M300 372 Q 430 300 512 168"/>
+        </circle>
+        <g class="g-xi">
+          <circle cx="300" cy="226" r="7" style="--i:0"/>
+          <circle cx="300" cy="404" r="7" style="--i:1"/>
+          <circle cx="330" cy="420" r="7" style="--i:2"/>
+          <circle cx="430" cy="340" r="7" style="--i:3"/>
+          <circle cx="412" cy="236" r="7" style="--i:4"/>
+          <circle cx="346" cy="150" r="7" style="--i:5"/>
+          <circle cx="250" cy="150" r="7" style="--i:6"/>
+          <circle cx="172" cy="282" r="7" style="--i:7"/>
+          <circle cx="168" cy="390" r="7" style="--i:8"/>
+          <circle cx="232" cy="556" r="7" style="--i:9"/>
+          <circle cx="448" cy="540" r="7" style="--i:10"/>
+        </g>
+      </svg>
+      <figcaption>Eleven places to fill. The optimiser fills them; the agents argue about them.</figcaption>
+    </figure>
+    </div>
+    <ol class="steps" data-reveal aria-label="How to start">
       <li><span class="step-num" aria-hidden="true">1</span><div><strong>Set the match</strong><span>Choose both teams, the pitch and the toss, or just tell the agents.</span></div></li>
       <li><span class="step-num" aria-hidden="true">2</span><div><strong>Add your AI key</strong><span>Open <em>AI model settings</em> in the meeting. The key stays in this browser and goes only to the provider you pick.</span></div></li>
       <li><span class="step-num" aria-hidden="true">3</span><div><strong>Ask, challenge, publish</strong><span>Every swap is tested before you make it, and publishing asks you first.</span></div></li>
@@ -55,7 +104,7 @@
       <p><strong>The XI-Lab API did not answer.</strong> <span id="offline-reason"></span> The agents need it too.</p>
       <button type="button" id="retry" class="btn">Try again</button>
     </div>
-    <div class="controls" role="group" aria-label="Match settings">
+    <div class="controls" data-reveal role="group" aria-label="Match settings">
       <label class="field-label">Your team <select id="team" class="field" autocomplete="off"></select></label>
       <label class="field-label">Opponent <select id="opponent" class="field" autocomplete="off"></select></label>
       <label class="field-label">Pitch <select id="pitch" class="field" autocomplete="off"></select></label>
@@ -68,7 +117,7 @@
     <div class="progress" id="progress" hidden aria-hidden="true"><span></span></div>
     <p id="page-status" class="status" role="status" aria-live="polite"></p>
 
-    <div class="board">
+    <div class="board" data-reveal>
       <article class="card xi-card" aria-labelledby="xi-title">
         <header class="card-head">
           <div>
@@ -142,7 +191,7 @@
         <h2 id="assistant-heading" class="display">Talk it through with the agents</h2>
       </div>
     </div>
-    <div class="assistant-intro">
+    <div class="assistant-intro" data-reveal>
       <div>
         <p>Say who you are playing and on what pitch. The <strong>selector</strong> sets up the match on this page, picks the XI and explains it. The <strong>challenger</strong> argues for the best player left out and tests the swap. Both read only what XI-Lab's tools return.</p>
         <p class="assistant-note">The agents run in your browser on the AI model you choose under <strong>AI model settings</strong>, with your own key. The key is saved in this browser only and sent only to that provider. Your messages and the page data the agents read go to that provider too. You confirm anything that cannot be undone before it happens.</p>
@@ -177,7 +226,7 @@
         <h2 id="limits-title" class="display">What this can and cannot tell you</h2>
       </div>
     </div>
-    <div class="limit-grid">
+    <div class="limit-grid" data-reveal>
       <div class="card">
         <h3>Men's T20 only</h3>
         <p>Squads come from Cricsheet line-ups of the last 18 months. No women's cricket, ODIs or Tests here, and no live scores, injuries, weather or pitch reports: a player missing through injury still appears.</p>
@@ -204,7 +253,7 @@
         <h2 id="agents-title" class="display">Call this network from your site</h2>
       </div>
     </div>
-    <div class="agents-grid">
+    <div class="agents-grid" data-reveal>
       <div>
         <p>Another agentic website can run this network in its own visitor's browser, on that visitor's key, after the visitor agrees on a consent card. Add the network URL to an agent's <code>tools</code>, its origin to <code>allowed_peers</code>, and a label in <code>link_labels</code>.</p>
         <p class="url-row"><span class="small">Network URL</span> <code id="network-url">selection_room</code> <button type="button" class="btn btn-quiet" id="copy-url">Copy</button></p>
@@ -224,7 +273,7 @@
 <footer class="footer">
   <div class="wrap footer-row">
     <p>Match data from <a href="https://cricsheet.org">Cricsheet</a>, ODC-BY licence. The browser runtime is from the open agentic web's agentify-website skill, Apache-2.0 (<a href="runtime/LICENSE.txt">licence</a>).</p>
-    <p>XI-Lab · an estimate engine, not a tipster.</p>
+    <p><a href="app/">Open the XI-Lab app</a> · an estimate engine, not a tipster.</p>
   </div>
 </footer>
 

@@ -103,3 +103,21 @@ body > dialog button { margin-right: 8px; }
 @media (max-width: 760px) {
   #agent-app.ns-composed-app [data-ns-slot="chat"] { height: 72vh; min-height: 420px; }
 }
+
+/* XI-Lab dark page: the runtime draws its chat with many light colours of its own, so
+   the meeting sits on a light sheet of paper inside the dark page, where every one of
+   those colours keeps its contrast. */
+/* Only once the runtime has mounted, so a failed load leaves no empty sheet. */
+#agent-app.ns-composed-app {
+  color: #171713;
+  background: #f3f0e8;
+  border: 1px solid #efe8dc29;
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 30px 60px -30px rgb(0 0 0 / .8), 0 0 0 6px rgb(239 232 220 / .03);
+}
+#agent-app a { color: #8d282b; }
+#agent-app code { color: inherit; background: #e2ddcf; }
+/* The page is dark; the runtime's own inputs and the dialogs keep the light scheme, or the
+   browser paints their fields dark on the light sheet. */
+#agent-app, body > dialog { color-scheme: light; }
