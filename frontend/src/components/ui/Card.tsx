@@ -5,23 +5,32 @@ interface CardProps {
   className?: string
   padding?: 'none' | 'sm' | 'md' | 'lg'
   hover?: boolean
+  tone?: 'card' | 'paper' | 'ink'
 }
 
 const paddings = {
   none: '',
-  sm: 'p-3.5',
-  md: 'p-5',
-  lg: 'p-6',
+  sm: 'p-4',
+  md: 'p-5 sm:p-6',
+  lg: 'p-6 sm:p-8',
 }
 
-export default function Card({ children, className, padding = 'md', hover }: CardProps) {
+const tones = {
+  card: 'bg-card border border-rule',
+  paper: 'bg-paper-2/60 border border-rule',
+  ink: 'bg-ink text-paper border border-ink',
+}
+
+/** Flat panel with a hairline border; small radius on purpose. */
+export default function Card({ children, className, padding = 'md', hover, tone = 'card' }: CardProps) {
   return (
     <div
       className={clsx(
-        'rounded-xl border border-surface-border bg-surface-1',
+        'rounded-[4px]',
+        tones[tone],
         paddings[padding],
-        hover && 'transition-colors duration-150 hover:border-surface-4 hover:bg-surface-2/60',
-        className
+        hover && 'transition-colors duration-200 hover:border-ink-3',
+        className,
       )}
     >
       {children}
@@ -29,18 +38,28 @@ export default function Card({ children, className, padding = 'md', hover }: Car
   )
 }
 
-export function CardHeader({ children, className }: { children: React.ReactNode; className?: string }) {
+export function CardHeader({
+  title,
+  kicker,
+  action,
+  className,
+}: {
+  title: React.ReactNode
+  kicker?: React.ReactNode
+  action?: React.ReactNode
+  className?: string
+}) {
   return (
-    <div className={clsx('flex items-center justify-between mb-4', className)}>
-      {children}
+    <div className={clsx('flex items-start justify-between gap-4 mb-4', className)}>
+      <div className="min-w-0">
+        {kicker && <div className="eyebrow mb-1">{kicker}</div>}
+        <h3 className="font-display text-[22px] leading-tight text-ink">{title}</h3>
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   )
 }
 
 export function CardTitle({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <h3 className={clsx('text-[13px] font-medium uppercase tracking-[0.06em] text-text-secondary', className)}>
-      {children}
-    </h3>
-  )
+  return <h3 className={clsx('eyebrow', className)}>{children}</h3>
 }

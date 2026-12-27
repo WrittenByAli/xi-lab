@@ -10,35 +10,12 @@ const Input = forwardRef<HTMLInputElement, InputProps>(({ className, icon, ...pr
   if (icon) {
     return (
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-tertiary pointer-events-none" />
-        <input
-          ref={ref}
-          className={clsx(
-            'w-full bg-surface-2 border border-surface-border rounded-lg pl-9 pr-3.5 py-2.5',
-            'text-[13px] text-text-primary placeholder:text-text-tertiary',
-            'outline-none transition-colors duration-150',
-            'focus:border-accent/40 focus:ring-1 focus:ring-accent/20',
-            className
-          )}
-          {...props}
-        />
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-[15px] h-[15px] text-ink-4 pointer-events-none" />
+        <input ref={ref} className={clsx('field pl-9', className)} {...props} />
       </div>
     )
   }
-
-  return (
-    <input
-      ref={ref}
-      className={clsx(
-        'w-full bg-surface-2 border border-surface-border rounded-lg px-3.5 py-2.5',
-        'text-[13px] text-text-primary placeholder:text-text-tertiary',
-        'outline-none transition-colors duration-150',
-        'focus:border-accent/40 focus:ring-1 focus:ring-accent/20',
-        className
-      )}
-      {...props}
-    />
-  )
+  return <input ref={ref} className={clsx('field', className)} {...props} />
 })
 
 Input.displayName = 'Input'

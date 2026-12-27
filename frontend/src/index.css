@@ -1,53 +1,117 @@
 @import "tailwindcss";
 
-@font-face {
-  font-family: 'Inter';
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url('https://fonts.gstatic.com/s/inter/v18/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuLyfAZ9hjQ.woff2') format('woff2');
-}
-
-@font-face {
-  font-family: 'JetBrains Mono';
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: swap;
-  src: url('https://fonts.gstatic.com/s/jetbrainsmono/v21/tDbY2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8yKxjPVmUsaaDhw.woff2') format('woff2');
-}
-
+/*
+ * XI-Lab design tokens.
+ * Warm ivory paper, deep ink, an oxblood accent and a restrained cricket
+ * green for positive signals. Editorial serif for display type, Inter for
+ * interface text and a tabular mono for numbers.
+ */
 @theme {
-  --color-surface-0: #0c0c0e;
-  --color-surface-1: #131316;
-  --color-surface-2: #1a1a1f;
-  --color-surface-3: #222228;
-  --color-surface-4: #2a2a32;
-  --color-surface-border: #2e2e38;
+  /* Paper and ink */
+  --color-paper: #f3f0e8;
+  --color-paper-2: #ebe7dc;
+  --color-paper-3: #e2ddcf;
+  --color-card: #faf8f3;
+  --color-ink: #171713;
+  --color-ink-2: #45433c;
+  --color-ink-3: #6f6b60;
+  --color-ink-4: #9a958a;
+  --color-rule: #d8d2c3;
+  --color-rule-strong: #bdb6a5;
 
-  --color-text-primary: #e8e6e3;
-  --color-text-secondary: #9d9b97;
-  --color-text-tertiary: #6b6966;
-  --color-text-inverse: #0c0c0e;
+  /* Accent and signals */
+  --color-oxblood: #8d282b;
+  --color-oxblood-2: #a63a3d;
+  --color-oxblood-soft: #8d282b14;
+  --color-pitch: #2f5d3a;
+  --color-pitch-2: #3f7a4c;
+  --color-pitch-soft: #2f5d3a17;
+  --color-caution: #9a6514;
+  --color-caution-soft: #9a65141a;
 
-  --color-accent: #e5a84b;
-  --color-accent-hover: #f0b95c;
-  --color-accent-muted: #e5a84b1a;
-  --color-accent-subtle: #e5a84b0d;
+  /* Two-team series colours (validated for colour-blind separation on --color-card) */
+  --color-team-a: #8d282b;
+  --color-team-b: #2a6f9e;
 
-  --color-success: #4ade80;
-  --color-success-muted: #4ade801a;
-  --color-danger: #f87171;
-  --color-danger-muted: #f871711a;
-  --color-info: #60a5fa;
-  --color-info-muted: #60a5fa1a;
+  /* Ground illustration */
+  --color-turf: #dfe3cf;
+  --color-turf-2: #d3d9bf;
+  --color-strip: #e7dcc0;
+  --color-line: #fbfaf6;
 
-  --color-role-bat: #e5a84b;
-  --color-role-bowl: #60a5fa;
-  --color-role-allround: #a78bfa;
-  --color-role-keeper: #4ade80;
+  /* Roles */
+  --color-role-bat: #8d282b;
+  --color-role-bowl: #34505f;
+  --color-role-allround: #8a6a2e;
+  --color-role-keeper: #2f5d3a;
 
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  /* Legacy aliases, mapped onto the light palette */
+  --color-surface-0: #f3f0e8;
+  --color-surface-1: #faf8f3;
+  --color-surface-2: #ebe7dc;
+  --color-surface-3: #e2ddcf;
+  --color-surface-4: #d8d2c3;
+  --color-surface-border: #d8d2c3;
+  --color-text-primary: #171713;
+  --color-text-secondary: #45433c;
+  --color-text-tertiary: #6f6b60;
+  --color-text-inverse: #f3f0e8;
+  --color-accent: #8d282b;
+  --color-accent-hover: #a63a3d;
+  --color-success: #2f5d3a;
+  --color-danger: #8d282b;
+  --color-info: #34505f;
+
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-serif: 'Newsreader', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', monospace;
+
+  --ease-editorial: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/*
+ * Dark theme (default): warm near-black with cream type and a rust accent,
+ * after the match-analysis reference. Same token names, so every utility
+ * switches with the theme.
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-paper: #141210;
+  --color-paper-2: #1d1b18;
+  --color-paper-3: #2a2723;
+  --color-card: #1b1916;
+  --color-ink: #efe8dc;
+  --color-ink-2: #cbc3b5;
+  --color-ink-3: #978f82;
+  --color-ink-4: #6e685e;
+  --color-rule: #2e2b26;
+  --color-rule-strong: #47423a;
+
+  --color-oxblood: #d06a4c;
+  --color-oxblood-2: #e07d5f;
+  --color-oxblood-soft: #d06a4c1f;
+  --color-pitch: #8fbf7f;
+  --color-pitch-2: #a6d095;
+  --color-pitch-soft: #8fbf7f1f;
+  --color-caution: #d29a3a;
+  --color-caution-soft: #d29a3a1a;
+
+  --color-team-a: #d06a4c;
+  --color-team-b: #5b9bd5;
+
+  --color-turf: #1c2a1c;
+  --color-turf-2: #203020;
+  --color-strip: #4a4231;
+  --color-line: #efe8dc8c;
+
+  --color-role-bat: #e07d5f;
+  --color-role-bowl: #6fa8d8;
+  --color-role-allround: #d2a85a;
+  --color-role-keeper: #8fbf7f;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
 }
 
 *,
@@ -61,12 +125,13 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  background: var(--color-paper);
 }
 
 body {
   margin: 0;
-  background: var(--color-surface-0);
-  color: var(--color-text-primary);
+  background: var(--color-paper);
+  color: var(--color-ink);
   line-height: 1.5;
   min-height: 100vh;
 }
@@ -75,28 +140,133 @@ body {
   min-height: 100vh;
 }
 
+@layer components {
+/* Display type */
+.font-display {
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
+  letter-spacing: -0.015em;
+  font-weight: 400;
+}
+
 .stat {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
 
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Small uppercase label used throughout */
+.eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-ink-3);
+}
+
+/* Hairline rules */
+.rule-t {
+  border-top: 1px solid var(--color-rule);
+}
+.rule-b {
+  border-bottom: 1px solid var(--color-rule);
+}
+
+/* Subtle paper grain, drawn with CSS only */
+.paper-grain {
+  background-image: radial-gradient(rgba(23, 23, 19, 0.035) 1px, transparent 1px);
+  background-size: 3px 3px;
+}
+
+/* Form controls */
+.field {
+  width: 100%;
+  background: var(--color-card);
+  border: 1px solid var(--color-rule);
+  border-radius: 3px;
+  padding: 0.55rem 0.75rem;
+  font-size: 13px;
+  color: var(--color-ink);
+  transition: border-color 150ms, box-shadow 150ms;
+}
+.field::placeholder {
+  color: var(--color-ink-4);
+}
+.field:focus {
+  outline: none;
+  border-color: var(--color-ink-2);
+  box-shadow: 0 0 0 3px rgba(23, 23, 19, 0.06);
+}
+select.field {
+  appearance: none;
+  cursor: pointer;
+  padding-right: 2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2345433c' stroke-width='1.4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+}
+:root[data-theme='dark'] select.field {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23cbc3b5' stroke-width='1.4'/%3E%3C/svg%3E");
+}
+:root[data-theme='dark'] .field:focus {
+  box-shadow: 0 0 0 3px rgba(239, 232, 220, 0.08);
+}
+select.field option {
+  background: var(--color-card);
+  color: var(--color-ink);
+}
+
+/* Condensed display face for stat sheets */
+.font-condensed {
+  font-family: 'Barlow Condensed', 'Arial Narrow', var(--font-sans);
+  letter-spacing: 0.005em;
+}
+
+/* Faint dot grid used behind feature panels */
+.dot-grid {
+  background-image: radial-gradient(color-mix(in srgb, var(--color-ink) 14%, transparent) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+
+:focus-visible {
+  outline: 2px solid var(--color-oxblood);
+  outline-offset: 2px;
+}
+
+}
+
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--color-surface-4);
-  border-radius: 3px;
+  background: var(--color-rule);
+  border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-text-tertiary);
+  background: var(--color-rule-strong);
 }
 
 ::selection {
-  background: var(--color-accent);
-  color: var(--color-text-inverse);
+  background: var(--color-oxblood);
+  color: var(--color-paper);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }

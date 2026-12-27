@@ -1,8 +1,8 @@
-import { Suspense, lazy } from 'react'
+import { lazy } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MotionConfig } from 'framer-motion'
 import Shell from './components/layout/Shell'
-import Skeleton from './components/ui/Skeleton'
 import { GenderProvider } from './lib/genderContext'
 
 const Dashboard = lazy(() => import('./pages/Dashboard'))
@@ -18,21 +18,13 @@ const queryClient = new QueryClient({
   },
 })
 
-function PageFallback() {
-  return (
-    <div className="space-y-4 p-6">
-      <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-64 w-full" />
-    </div>
-  )
-}
-
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <GenderProvider>
-        <BrowserRouter>
-          <Suspense fallback={<PageFallback />}>
+        {/* Honour the OS "reduce motion" setting across every animation. */}
+        <MotionConfig reducedMotion="user">
+          <BrowserRouter>
             <Routes>
               <Route element={<Shell />}>
                 <Route index element={<Dashboard />} />
@@ -43,8 +35,8 @@ export default function App() {
                 <Route path="results" element={<Results />} />
               </Route>
             </Routes>
-          </Suspense>
-        </BrowserRouter>
+          </BrowserRouter>
+        </MotionConfig>
       </GenderProvider>
     </QueryClientProvider>
   )

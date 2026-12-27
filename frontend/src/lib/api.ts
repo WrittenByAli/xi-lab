@@ -154,6 +154,23 @@ export interface CompareResponse {
   team_b_wp: number
 }
 
+export interface PredictionRecord {
+  match_id: string
+  date: string
+  team1: string
+  team2: string
+  predicted_wp: number
+  actual_winner: string | null
+  correct: boolean | null
+}
+
+export interface LiveStats {
+  total: number
+  resolved?: number
+  correct: number
+  accuracy: number | null
+}
+
 export interface MatchContext {
   venue?: string | null
   pitchCondition?: PitchCondition
@@ -229,6 +246,11 @@ export const api = {
       `/teams/${encodeURIComponent(team)}/squad?format=${format}&gender=${gender}` +
         (allTime ? '&all_time=true' : `&months=${months}`)
     ),
+
+  getLive: (format = 't20', limit = 50) =>
+    request<PredictionRecord[]>(`/live?format=${format}&limit=${limit}`),
+
+  getLiveStats: (format = 't20') => request<LiveStats>(`/live/stats?format=${format}`),
 
   getVenues: (format = 't20', gender: Gender = 'male') =>
     request<Venue[]>(`/teams/venues?format=${format}&gender=${gender}`),

@@ -1,16 +1,18 @@
 import clsx from 'clsx'
+import { roleGroup, roleLabel as roleLabelFull } from '../../lib/players'
 
-type Variant = 'default' | 'bat' | 'bowl' | 'allround' | 'keeper' | 'accent' | 'success' | 'danger'
+type Variant = 'default' | 'bat' | 'bowl' | 'allround' | 'keeper' | 'accent' | 'success' | 'danger' | 'caution'
 
 const styles: Record<Variant, string> = {
-  default: 'bg-surface-3 text-text-secondary',
-  bat: 'bg-role-bat/12 text-role-bat',
-  bowl: 'bg-role-bowl/12 text-role-bowl',
-  allround: 'bg-role-allround/12 text-role-allround',
-  keeper: 'bg-role-keeper/12 text-role-keeper',
-  accent: 'bg-accent/12 text-accent',
-  success: 'bg-success/12 text-success',
-  danger: 'bg-danger/12 text-danger',
+  default: 'border-rule text-ink-2',
+  bat: 'border-role-bat/30 text-role-bat',
+  bowl: 'border-role-bowl/30 text-role-bowl',
+  allround: 'border-role-allround/35 text-role-allround',
+  keeper: 'border-role-keeper/30 text-role-keeper',
+  accent: 'border-oxblood/30 text-oxblood',
+  success: 'border-pitch/30 text-pitch',
+  danger: 'border-oxblood/30 text-oxblood',
+  caution: 'border-caution/30 text-caution',
 }
 
 interface BadgeProps {
@@ -23,9 +25,9 @@ export default function Badge({ children, variant = 'default', className }: Badg
   return (
     <span
       className={clsx(
-        'inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-[0.04em] leading-none',
+        'inline-flex items-center px-1.5 py-[3px] rounded-[2px] border text-[10px] font-semibold uppercase tracking-[0.08em] leading-none whitespace-nowrap',
         styles[variant],
-        className
+        className,
       )}
     >
       {children}
@@ -34,19 +36,9 @@ export default function Badge({ children, variant = 'default', className }: Badg
 }
 
 export function roleBadgeVariant(role: string): Variant {
-  if (role.includes('keeper')) return 'keeper'
-  if (role.includes('bat_allrounder') || role.includes('bowl_allrounder')) return 'allround'
-  if (role.includes('bowl')) return 'bowl'
-  return 'bat'
+  return roleGroup(role)
 }
 
 export function roleLabel(role: string): string {
-  const map: Record<string, string> = {
-    pure_bat: 'Batter',
-    pure_bowl: 'Bowler',
-    bat_allrounder: 'Bat AR',
-    bowl_allrounder: 'Bowl AR',
-    keeper_bat: 'WK-Bat',
-  }
-  return map[role] || role
+  return roleLabelFull(role)
 }
