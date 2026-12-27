@@ -411,6 +411,17 @@ test("choose_match resolves names and refuses bad matches", async () => {
   assert.equal(page.team, "Australia");
 });
 
+test("a pick started while the match is still loading waits and picks for the new match", async () => {
+  const page = App.page;
+  // Not awaited: the visitor presses Pick the XI before the new squads arrive.
+  const changing = page.setContext({ team: "India", opponent: "Pakistan", pitch: "auto", toss: "undecided" });
+  const picked = await page.pickXI();
+  assert.equal((await changing).ok, true);
+  assert.equal(picked.ok, true, picked.reason);
+  assert.equal(picked.team, "India");
+  assert.equal(picked.xi.length, 11);
+});
+
 test("the bridge's reads work with no page", async () => {
   const shared = SelectionRoomTest.bridgeDefinitions();
   const forecast = await shared.get("forecast_match").execute({ team: "pakistan", opponent: "Australia", toss: "bowl" }, {});

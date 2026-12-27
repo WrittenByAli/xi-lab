@@ -104,7 +104,26 @@ class SelectionRoom {
     return { ok: true, stopped: this.job };
   }
 
-  async setContext({ team, opponent, pitch, toss }) {
+  /**
+   * Set the match. A pick or swap started while this is loading waits for it, so it
+   * works on the new match instead of being refused when the squads arrive.
+   */
+  setContext(context) {
+    const pending = this.loadContext(context);
+    this.contextLoading = pending;
+    const clear = () => {
+      if (this.contextLoading === pending) this.contextLoading = null;
+    };
+    pending.then(clear, clear);
+    return pending;
+  }
+
+  /** Wait for a match change still loading, if any. */
+  async settled() {
+    while (this.contextLoading) await this.contextLoading.catch(() => {});
+  }
+
+  async loadContext({ team, opponent, pitch, toss }) {
     const bad = checkConditions(pitch, toss);
     if (bad) return bad;
     let match;
@@ -148,6 +167,7 @@ class SelectionRoom {
    *   stops the pick as the page's Stop button does.
    */
   async pickXI({ signal: outside } = {}) {
+    await this.settled();
     if (this.squad.length < 11) return refuse("Choose two teams first");
     const busy = this.begin("picking the XI");
     if (busy) return busy;
@@ -190,6 +210,7 @@ class SelectionRoom {
   }
 
   async testSwap(outName, inName) {
+    await this.settled();
     const swap = this.swapped(outName, inName);
     if (!swap.ok) return swap;
     const busy = this.begin("testing a swap");
@@ -211,6 +232,7 @@ class SelectionRoom {
   }
 
   async applySwap(outName, inName) {
+    await this.settled();
     const swap = this.swapped(outName, inName);
     if (!swap.ok) return swap;
     const busy = this.begin("making a swap");
