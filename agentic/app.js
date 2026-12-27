@@ -68,6 +68,8 @@ class SelectionRoom {
   controller = null;
   /** Called after every change, so the page can show it. Node tests leave it empty. */
   onChange = () => {};
+  /** Called after an XI is published, by the button or by an agent, so the page can reload the public log. */
+  onPublished = () => {};
 
   async load() {
     const teams = await listTeams();
@@ -270,6 +272,7 @@ class SelectionRoom {
     }
     this.lastPublished = { published_at: entry.published_at, fingerprint: entry.sha256, match: `${entry.team} v ${entry.opponent}` };
     this.onChange();
+    this.onPublished();
     return { ok: true, ...this.lastPublished, xi: entry.xi };
   }
 
@@ -314,6 +317,7 @@ class PageView {
   static start() {
     const page = PageView.page;
     page.onChange = () => PageView.render();
+    page.onPublished = () => PageView.renderLog();
     $("pitch").replaceChildren(...PITCHES.map((p) => new Option(PITCH_LABELS[p], p)));
     for (const id of ["team", "opponent", "pitch", "toss"]) $(id).addEventListener("change", PageView.changeContext);
     $("pick").addEventListener("click", () => PageView.run(() => page.pickXI(), "Picking the XI. The optimiser simulates candidate XIs, so this can take a minute."));
@@ -419,8 +423,8 @@ class PageView {
     const choice = await new Promise((resolve) => dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true }));
     $("publish").focus();
     if (choice !== "confirm") return;
-    const result = await PageView.run(() => page.publish(version), "Publishing…");
-    if (result && result.ok) PageView.renderLog();
+    // page.publish() reloads the public log through onPublished.
+    await PageView.run(() => page.publish(version), "Publishing…");
   }
 
   static render() {
