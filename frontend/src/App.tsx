@@ -13,6 +13,10 @@ const Results = lazy(() => import('./pages/Results'))
 const Compare = lazy(() => import('./pages/Compare'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
+// The build's base path ("/" or e.g. "/app/", from VITE_BASE at build time)
+// without the trailing slash, as React Router expects.
+const basename = import.meta.env.BASE_URL.replace(/\/+$/, '') || '/'
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -30,7 +34,7 @@ export default function App() {
       <GenderProvider>
         {/* Honour the OS "reduce motion" setting across every animation. */}
         <MotionConfig reducedMotion="user">
-          <BrowserRouter>
+          <BrowserRouter basename={basename}>
             <Routes>
               <Route element={<Shell />}>
                 <Route index element={<Dashboard />} />
