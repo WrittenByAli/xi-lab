@@ -9,6 +9,7 @@ from backend.app import config, middleware
 from backend.app.routers import (
     compare,
     live,
+    match,
     player,
     predict,
     publish,
@@ -59,6 +60,7 @@ app.include_router(recommend.router, prefix="/recommend", tags=["selection"])
 app.include_router(simulate.router, prefix="/simulate", tags=["simulation"])
 app.include_router(compare.router, prefix="/compare", tags=["simulation"])
 app.include_router(predict.router, prefix="/predict", tags=["simulation"])
+app.include_router(match.router, prefix="/match", tags=["simulation"])
 app.include_router(player.router, prefix="/player", tags=["players"])
 app.include_router(live.router, prefix="/live", tags=["live"])
 app.include_router(results.router, prefix="/results", tags=["evaluation"])

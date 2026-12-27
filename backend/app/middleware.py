@@ -23,8 +23,9 @@ from backend.app.services.artifacts import ArtifactUnavailableError
 
 log = logging.getLogger("xilab.http")
 
-# CPU-heavy endpoints the optional rate limiter applies to.
-COMPUTE_PATHS = ("/simulate", "/compare", "/predict", "/recommend", "/publish")
+# CPU-heavy endpoints the optional rate limiter applies to. "/match/" is the
+# GET versions of /recommend, /predict and /compare (routers/match.py).
+COMPUTE_PATHS = ("/simulate", "/compare", "/predict", "/recommend", "/publish", "/match/")
 
 _STD_ATTRS = set(logging.LogRecord("", 0, "", 0, "", None, None).__dict__) | {"message"}
 
