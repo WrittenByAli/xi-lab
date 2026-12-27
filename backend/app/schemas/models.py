@@ -126,6 +126,18 @@ class SimulateRequest(BaseModel):
         return self
 
 
+class ConfidentPick(BaseModel):
+    """The model names a winner only when its larger probability reaches
+    `cutoff` (chosen on 2023-25 validation data). `pick` is None when the
+    match is too close to call or the format has no cut-off. The holdout
+    fields are the accuracy and share of matches covered on unseen 2026 games."""
+
+    cutoff: float | None = None
+    pick: Literal["team1", "team2"] | None = None
+    holdout_accuracy: float | None = None
+    holdout_coverage: float | None = None
+
+
 class MatchModelPrediction(BaseModel):
     """Calibrated win probability from ml/models/match (sums to 1; no tie)."""
 
@@ -136,6 +148,7 @@ class MatchModelPrediction(BaseModel):
     data_through: str | None = None
     n_unknown_players: int = 0
     warnings: list[str] = Field(default_factory=list)
+    confident_pick: ConfidentPick | None = None
 
 
 class PredictRequest(BaseModel):
@@ -275,6 +288,8 @@ class BacktestMetrics(BaseModel):
     baseline_brier: float | None = None
     confidence_table: list[dict] | None = None
     subsets: dict | None = None
+    # Cut-off, validation and 2026 holdout accuracy of the model's confident picks.
+    confident_picks: dict | None = None
     validation: dict | None = None
     training_window: list[str] | None = None
     evaluated_at: str | None = None

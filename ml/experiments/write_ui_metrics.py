@@ -46,6 +46,8 @@ def main():
     H = F[(F["date"] >= "2026-01-01") & F["y"].notna()]
     p = score(H, bundle, a.moment)
     val = (frozen["chosen"].get("validation_metrics") or {}).get(a.moment) or {}
+    cp_doc = json.loads((ROOT / "ml/models/match/confident_picks.json").read_text())
+    cp = (cp_doc["models"].get(f"{a.format}_{a.gender}") or {}).get(a.moment)
     out = {
         "format": a.format,
         "gender": a.gender,
@@ -83,6 +85,7 @@ def main():
         "macro_f1": r.get("macro_f1"),
         "confidence_table": r.get("confidence_table"),
         "subsets": r.get("subsets"),
+        "confident_picks": {**cp, "rule": cp_doc["rule"]} if cp else None,
         "validation": val,
         "training_window": frozen["training_window"],
         "frozen_config": hold["frozen_config"],

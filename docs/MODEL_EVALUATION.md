@@ -228,3 +228,42 @@ honestly with these data:
 So 75–80% is reached on the roughly 30–40% of matches where the model is confident, and on
 mismatched internationals: full member vs associate 83.3% (n=30), T20 World Cup 77.6% (n=49).
 These are subsets. The headline figure is 61.9%.
+
+## 8. Firm calls ("confident picks")
+
+The app now names a winner only when the model is sure enough. Below a cut-off it shows
+"too close to call", and the probabilities stay visible either way. This is how the product
+reaches about 80% accuracy on the calls it makes. It does **not** change overall accuracy,
+which stays 61.9%.
+
+**Rule, fixed before scoring 2026** (`ml/experiments/confident_picks.py`): the cut-off is the
+lowest value of max(p, 1−p), on a 0.01 grid from 0.55, at which the **2025** validation fold
+has at least 30 confident matches and the lower end of the 95% Wilson interval of their
+accuracy is at least 80%. 2025 is used because accuracy at any given cut-off fell from 2023
+to 2024 to 2025; the lower bound is the margin for that drift. The same rule was applied to
+every format and moment, with no exceptions.
+
+Validation predictions are the rolling-origin ones from section 3; they reproduce the chosen
+model's 65.31% exactly.
+
+| Model | Cut-off | Validation 2023–25 (pooled) | **2026 holdout, scored once** | Coverage 2026 | All 2026 matches |
+|---|---|---|---|---|---|
+| T20 men, pre-toss | 0.78 | 88.9% (n=406) | **85.5% [80.6, 89.4]** (n=249) | 23.9% | 61.9% |
+| T20 men, post-toss | 0.80 | 89.6% (n=336) | **87.8% [82.9, 91.5]** (n=222) | 21.3% | 62.5% |
+| T20 women, pre-toss | 0.69 | 83.3% (n=684) | **79.8% [75.4, 83.6]** (n=366) | 68.4% | 71.8% |
+| T20 women, post-toss | 0.68 | 82.8% (n=716) | **79.2% [74.9, 83.0]** (n=380) | 71.0% | 71.6% |
+| ODI men / women | none | no cut-off met the rule (2025: 107 / 88 matches) | — | — | — |
+
+Wilson 95% intervals. ODI gets no firm calls: there are too few recent matches to show 80%.
+
+**Caveats, stated plainly**
+
+- The holdout confidence table in section 7 (0.70: 74.7%, 0.75: 79.7%, 0.80: 88.2%) was
+  already known when the rule was written, so the 2026 figure is not a fully blind test of
+  the rule. The rule uses only validation data and is applied mechanically. Its 2026 result
+  falls between those already-published rows, so it adds no new tuning on 2026.
+- Coverage moves with the model. The final model is trained on more data and is more often
+  confident on 2026 (24%) than the fold models were on validation (14%). Expect coverage to
+  change after a retrain.
+- Accuracy on firm calls is not overall accuracy. About three in four men's T20 matches get no
+  call.

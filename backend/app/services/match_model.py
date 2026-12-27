@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 
-from backend.app.schemas.models import MatchModelPrediction
+from backend.app.schemas.models import ConfidentPick, MatchModelPrediction
 from ml.models.match.predict import ModelUnavailableError, predict_match
 
 log = logging.getLogger("xilab.match_model")
@@ -62,6 +62,9 @@ def predict(
         data_through=out.get("data_through"),
         n_unknown_players=out["n_unknown_players"],
         warnings=out["warnings"],
+        confident_pick=ConfidentPick(**out["confident_pick"])
+        if out.get("confident_pick")
+        else None,
     )
 
 

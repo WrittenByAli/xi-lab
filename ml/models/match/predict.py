@@ -21,6 +21,10 @@ the model version and warnings. Behaviour on bad input is explicit:
 * unknown / missing team names, unseen venue -> neutral team-level / venue
                                         features, warning
 * only one of toss_winner / toss_decision -> pre-toss model, warning
+The result also carries ``confident_pick``: the side the model names as the
+winner when its larger probability reaches the cut-off chosen on validation
+data (ml/experiments/confident_picks.py), else ``pick`` is None ("too close
+to call"). Formats without a cut-off never name a confident winner.
 Outputs are always finite and in [1e-4, 1 - 1e-4]; results are deterministic.
 """
 
@@ -38,6 +42,7 @@ from ml.models.match.features import featurise_one, state_from_dict
 
 ROOT = Path(__file__).resolve().parents[3]
 ARTIFACT_ROOT = ROOT / "data" / "processed" / "models" / "match"
+CONFIDENT_PICKS_FILE = Path(__file__).with_name("confident_picks.json")
 VALID_FORMATS = ("t20", "odi", "test")
 VALID_GENDERS = ("male", "female")
 _P_MIN = 1e-4
@@ -69,6 +74,33 @@ def load_bundle(fmt: str, gender: str, root: str | None = None) -> dict:
     except Exception as exc:  # corrupt / partial artifact
         raise ModelUnavailableError(f"match model for {fmt}/{gender} is unreadable: {exc}") from exc
     return {"meta": meta, "state": state, "name_map": name_map, "models": models}
+
+
+@lru_cache(maxsize=1)
+def confident_cutoffs() -> dict:
+    """Per format/gender and moment: the chosen cut-off and its 2026 holdout
+    result. Empty when the file is missing or unreadable (no confident picks)."""
+    try:
+        doc = json.loads(CONFIDENT_PICKS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    models = doc.get("models")
+    return models if isinstance(models, dict) else {}
+
+
+def confident_pick(fmt: str, gender: str, moment: str, p_team1: float) -> dict:
+    entry = confident_cutoffs().get(f"{fmt}_{gender}", {}).get(moment) or {}
+    cutoff = entry.get("cutoff")
+    holdout = entry.get("holdout_2026") or {}
+    pick = None
+    if isinstance(cutoff, (int, float)) and max(p_team1, 1.0 - p_team1) >= cutoff:
+        pick = "team1" if p_team1 > 0.5 else "team2"
+    return {
+        "cutoff": float(cutoff) if isinstance(cutoff, (int, float)) else None,
+        "pick": pick,
+        "holdout_accuracy": holdout.get("accuracy"),
+        "holdout_coverage": holdout.get("coverage"),
+    }
 
 
 def _load_model(d: Path, spec: dict):
@@ -243,4 +275,5 @@ def predict_match(
         "data_through": meta.get("state_data_through"),
         "n_unknown_players": unknown,
         "warnings": warnings,
+        "confident_pick": confident_pick(fmt, gender, moment, p),
     }

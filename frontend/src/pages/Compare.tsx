@@ -16,6 +16,7 @@ import { api } from '../lib/api'
 import type { CompareResponse, PitchCondition, PlayerIn } from '../lib/api'
 import { addPlayerWithProfile, composition } from '../lib/players'
 import { FORMATS, FORMAT_LABEL, signed } from '../lib/format'
+import { modelVerdict } from '../lib/verdict'
 
 const FORMAT_OPTIONS = FORMATS.map((f) => ({ value: f, label: FORMAT_LABEL[f] }))
 const N_SIMS = 10000
@@ -383,7 +384,21 @@ export default function Compare() {
                       ? 'It points the same way as the simulation.'
                       : 'It points the other way from the simulation, so treat the difference as uncertain.'}
                   </p>
+                  <ul className="mt-2 space-y-0.5 text-[13px] text-ink-2" data-testid="model-compare-calls">
+                    {[
+                      { l: labelA, m: result.model_team_a },
+                      { l: labelB, m: result.model_team_b },
+                    ].map(({ l, m }) => {
+                      const v = modelVerdict(m.confident_pick, m.team1_win_prob, l, oppLabel)
+                      return (
+                        <li key={l}>
+                          Model's call for {l}: <b>{v.kind === 'none' ? 'no firm call for this format' : v.headline.replace(/^Too/, 'too')}</b>
+                        </li>
+                      )
+                    })}
+                  </ul>
                   <p className="mt-1 text-[12px] text-ink-3">
+                    It names a winner only when it is confident enough that such calls were right about 80% of the time or better on unseen 2026 matches.{' '}
                     The model looks at XI strength, experience, venue and head-to-head, and was right about 62% of the time on unseen 2026 T20 matches. It has no
                     confidence interval for a single change, so small differences mean little.
                   </p>

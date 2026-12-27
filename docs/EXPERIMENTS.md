@@ -66,7 +66,12 @@ $PY ml/experiments/evaluate_holdout.py --format t20 --gender male
 $PY ml/experiments/holdout_baselines.py                 # frozen baselines on the holdout, for context
 $PY ml/experiments/write_ui_metrics.py --format t20 --gender male   # metrics served by GET /results
 $PY ml/experiments/other_formats.py                     # same recipe: t20 women, ODI, Test
+$PY ml/experiments/confident_picks.py                   # firm-call cut-offs, validation only
+$PY ml/experiments/confident_picks.py --holdout         # score them once on 2026 (marker refuses a repeat)
 ```
+
+`confident_picks.py` writes `ml/models/match/confident_picks.json` (committed; read by the API).
+Re-run `write_ui_metrics.py` afterwards so `GET /results` carries the firm-call numbers.
 
 `train_final.py` is deterministic: the logistic regression is lbfgs and there is no randomness
 in the features. Re-running it on the same data reproduces the same weights. This was verified: the maximum

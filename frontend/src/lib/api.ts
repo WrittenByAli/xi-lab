@@ -65,6 +65,28 @@ export interface ScoreDistribution {
 }
 
 /** Calibrated match-outcome model (ml/models/match). Sums to 1; no tie. */
+export interface ConfidentPick {
+  /** Larger win probability needed before the model names a winner. */
+  cutoff: number | null
+  pick: 'team1' | 'team2' | null
+  holdout_accuracy: number | null
+  holdout_coverage: number | null
+}
+
+export interface ConfidentPicksSummary {
+  cutoff: number | null
+  rule?: string
+  validation?: { pooled?: { n: number; coverage: number; accuracy: number; accuracy_ci95: [number, number] } }
+  holdout_2026?: {
+    n: number
+    coverage: number
+    accuracy: number
+    accuracy_ci95: [number, number]
+    all_matches_accuracy: number
+    n_holdout: number
+  }
+}
+
 export interface MatchModelPrediction {
   team1_win_prob: number
   team2_win_prob: number
@@ -73,6 +95,7 @@ export interface MatchModelPrediction {
   data_through: string | null
   n_unknown_players: number
   warnings: string[]
+  confident_pick?: ConfidentPick | null
 }
 
 export interface SimulateResponse {
@@ -139,6 +162,7 @@ export interface BacktestMetrics {
   ece?: number | null
   confidence_table?: { min_confidence: number; coverage: number; n: number; accuracy: number }[] | null
   subsets?: Record<string, { n: number; accuracy: number; accuracy_ci95?: [number, number] }> | null
+  confident_picks?: ConfidentPicksSummary | null
 }
 
 export interface TeamSummary {

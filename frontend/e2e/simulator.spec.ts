@@ -80,6 +80,20 @@ test.describe('Match Simulator', () => {
     const modelProbs = results.getByTestId('model-prob')
     await expect(modelProbs).toHaveText([`${Math.round(m.team1_win_prob * 100)}%`, `${Math.round(m.team2_win_prob * 100)}%`])
     await expect(results.getByTestId('model-forecast')).toContainText('calibrated match model')
+    // Model's call: a firm pick only at or above the validated cut-off.
+    const verdict = results.getByTestId('model-verdict')
+    const cp = m.confident_pick
+    expect(cp?.cutoff, 'T20 men has a confident-pick cut-off').toBeTruthy()
+    const fav = Math.max(m.team1_win_prob, m.team2_win_prob)
+    expect(cp.pick === null).toBe(fav < cp.cutoff)
+    if (cp.pick) {
+      await expect(verdict).toHaveAttribute('data-kind', 'pick')
+      await expect(verdict).toContainText(`${cp.pick === 'team1' ? 'India' : 'Australia'} to win`)
+    } else {
+      await expect(verdict).toHaveAttribute('data-kind', 'close')
+      await expect(verdict).toContainText('Too close to call')
+    }
+    await expect(verdict).toContainText(`at least ${Math.round(cp.cutoff * 100)}% sure`)
 
     // Score ranges: chart plus the numbers table.
     await expect(results.getByRole('img', { name: 'Projected score ranges' })).toBeVisible()

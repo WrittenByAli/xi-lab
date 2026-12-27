@@ -127,3 +127,16 @@ def test_ready_reports_outcome_model(client):
     assert "prediction_available_for" in body
     for entry in body["combinations"].values():
         assert entry["outcome_model"] in ("ok", "missing", "unreadable")
+
+
+@requires_outcome_model
+def test_predict_carries_confident_pick_consistent_with_probability(client, real_squads):
+    (n1, s1), (n2, s2) = real_squads
+    m = client.post("/predict", json=_body(s1[:11], s2[:11], team1_name=n1, team2_name=n2)).json()
+    cp = m["confident_pick"]
+    assert cp is not None and cp["cutoff"] is not None
+    fav = max(m["team1_win_prob"], m["team2_win_prob"])
+    if fav >= cp["cutoff"] + 1e-4:
+        assert cp["pick"] == ("team1" if m["team1_win_prob"] > 0.5 else "team2")
+    elif fav < cp["cutoff"] - 1e-4:
+        assert cp["pick"] is None

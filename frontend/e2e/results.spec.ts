@@ -29,6 +29,13 @@ test.describe('Results & Live', () => {
       const acc = metrics.getByText('Accuracy', { exact: true }).locator('xpath=following-sibling::div[1]')
       await expect(acc).toHaveText(`${(m.accuracy * 100).toFixed(1)}%`)
       await expect(metrics).toContainText(/pts over a coin toss/)
+      const firm = m.confident_picks?.holdout_2026
+      if (firm) {
+        const panel = metrics.getByTestId('confident-picks')
+        await expect(panel).toContainText(`${(firm.accuracy * 100).toFixed(1)}%`)
+        await expect(panel).toContainText(`at least ${Math.round(m.confident_picks.cutoff * 100)}% sure`)
+        await expect(panel).toContainText(`${firm.n.toLocaleString()} of ${firm.n_holdout.toLocaleString()}`)
+      }
       await expect(page.getByRole('img', { name: 'Calibration plot of predicted against actual win rate' })).toBeVisible()
       const cal = page.getByRole('heading', { name: 'Calibration' }).locator('xpath=ancestor::div[contains(@class,"bg-card")][1]')
       const toggle = cal.getByRole('button', { name: 'Show the numbers' })

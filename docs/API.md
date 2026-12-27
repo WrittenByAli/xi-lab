@@ -97,7 +97,12 @@ neutral if omitted) and `toss_decision` (`bat` = team1 bats first, `bowl` = team
 first; switches to the post-toss model).
 
 Response: `team1_win_prob` + `team2_win_prob` = 1 (no tie), `moment` (`pre_toss` /
-`post_toss`), `model_version`, `data_through`, `n_unknown_players`, `warnings`.
+`post_toss`), `model_version`, `data_through`, `n_unknown_players`, `warnings`, and
+`confident_pick`: `{cutoff, pick, holdout_accuracy, holdout_coverage}`. `pick` is `team1` or
+`team2` when the larger probability is at least `cutoff`, and `null` when the match is too
+close to call or the format has no cut-off (`cutoff: null`, currently ODI). The cut-offs live in
+`ml/models/match/confident_picks.json`; a missing or unreadable file disables picks. `GET /results`
+also returns `confident_picks` with the cut-off, its validation numbers and the 2026 holdout result.
 Errors: 422 for bad input or identical team names, 503 when there is no model for that combination.
 
 `/simulate` now also returns `model` (the same object, or `null` with a warning when no

@@ -61,6 +61,10 @@ Player stats decay with a 180-day half-life. Each feature is the A value minus t
 | ODI men | 150 | 57.3% [49.3, 64.7] | 0.235 | 0.667 |
 | ODI women | 56 | 76.8% [66.1, 89.3] | 0.147 | 0.448 |
 
+**Firm calls.** The model names a winner only above a cut-off chosen on validation data
+(`MODEL_EVALUATION.md` section 8). On 2026 those calls were right 85.5% of the time for T20 men
+pre-toss (24% of matches) and 79.8% for T20 women (68%). ODI has no cut-off and makes no firm calls.
+
 Validation (T20 men, 2023–2025, out-of-sample): 65.2%, log loss 0.616. The original model shown
 in the UI before the audit scored 57.8%, and that figure was inflated by post-match lineups. The
 Monte Carlo simulator scored 54.0% [48.3, 59.3] on 300 validation matches. Details are in

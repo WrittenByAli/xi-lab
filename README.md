@@ -233,6 +233,21 @@ Balanced accuracy 0.619, macro F1 0.619, ECE 0.069. By subset: internationals
 67.9% (n=577), franchise/domestic 54.5% (n=466; IPL 49.3%, n=73). When the
 model is at least 75% confident (30% of matches), it is right 79.7% of the time.
 
+**Firm calls.** The app names a winner only when the model is sure enough, and shows
+"too close to call" otherwise. The cut-off was chosen on 2023–25 data only (the lowest one
+where 2025's firm calls were at least 80% right even at the bottom of their 95% interval),
+then scored once on 2026:
+
+| | Cut-off | Firm-call accuracy, 2026 [95% CI] | Matches with a call |
+|---|---|---|---|
+| T20 men, pre-toss | 78% | **85.5%** [80.6, 89.4] | 249 of 1,043 (24%) |
+| T20 men, post-toss | 80% | **87.8%** [82.9, 91.5] | 222 of 1,043 (21%) |
+| T20 women, pre-toss | 69% | **79.8%** [75.4, 83.6] | 366 of 535 (68%) |
+| ODI | — | no firm calls (too few recent matches to show 80%) | — |
+
+This is accuracy on the calls the app makes, not on every match. See section 8 of
+[docs/MODEL_EVALUATION.md](docs/MODEL_EVALUATION.md) for the rule and its caveats.
+
 **The 75–80% target is not met overall, and the audit explains why it is not
 realistic for pre-match T20 prediction from public data.** Many matches are
 close to even: 44% of the holdout gets a prediction within 0.40–0.60, and a

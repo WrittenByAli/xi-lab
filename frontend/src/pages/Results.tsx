@@ -11,7 +11,7 @@ import Notice, { EmptyState, apiErrorText } from '../components/ui/Notice'
 import { CountUp, Reveal } from '../components/ui/motion'
 import { CalibrationChart, RankedBars, TableToggle } from '../components/charts/Charts'
 import { api } from '../lib/api'
-import type { PredictionRecord } from '../lib/api'
+import type { ConfidentPicksSummary, PredictionRecord } from '../lib/api'
 import { useGender } from '../lib/genderContext'
 import { FORMATS, FORMAT_LABEL, formatDate } from '../lib/format'
 
@@ -77,6 +77,44 @@ function Tile({
         {value == null ? <span className="text-ink-4">—</span> : <CountUp value={value} format={fmt} />}
       </div>
       <div className={clsx('mt-2 text-[12px]', good == null ? 'text-ink-3' : good ? 'text-pitch' : 'text-oxblood')}>{baseline ?? help}</div>
+    </div>
+  )
+}
+
+function FirmCalls({ cp, format }: { cp: ConfidentPicksSummary | null; format: string }) {
+  const h = cp?.holdout_2026
+  if (!cp || cp.cutoff == null || !h) {
+    return (
+      <Notice tone="info" className="mt-6" title={`No firm calls for ${FORMAT_LABEL[format]}`}>
+        The model names a winner only when it can show those calls are right at least 80% of the time. There are too few recent{' '}
+        {FORMAT_LABEL[format]} matches to show that, so it gives probabilities only.
+      </Notice>
+    )
+  }
+  const pc = (v: number) => `${(v * 100).toFixed(1)}%`
+  return (
+    <div className="mt-6 grid gap-5 rounded-[4px] border-2 border-ink bg-card p-5 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-8 sm:p-6" data-testid="confident-picks">
+      <div>
+        <div className="eyebrow">Firm calls · accuracy</div>
+        <div className="mt-2 font-display text-[56px] leading-none tnum text-pitch sm:text-[72px]">
+          <CountUp value={h.accuracy * 100} format={(v) => `${v.toFixed(1)}%`} />
+        </div>
+        <div className="mt-2 text-[12px] text-ink-3 tnum">
+          95% CI {pc(h.accuracy_ci95[0])}–{pc(h.accuracy_ci95[1])}
+        </div>
+      </div>
+      <div className="text-[13px] leading-relaxed text-ink-2">
+        <p>
+          The model names a winner only when it is at least <b className="tnum">{Math.round(cp.cutoff * 100)}%</b> sure. On the unseen 2026
+          matches that happened in <b className="tnum">{h.n.toLocaleString()}</b> of {h.n_holdout.toLocaleString()} ({Math.round(h.coverage * 100)}%), and
+          it was right in <b className="tnum">{pc(h.accuracy)}</b> of them. Across every match it was right {pc(h.all_matches_accuracy)} of the time; the rest
+          are shown as too close to call.
+        </p>
+        <p className="mt-2 text-[12px] text-ink-3">
+          The cut-off was chosen on 2023–25 matches only: the lowest one where 2025's firm calls were at least 80% right even at the bottom of their 95%
+          interval. It was then scored once on 2026.
+        </p>
+      </div>
     </div>
   )
 }
@@ -203,6 +241,7 @@ export default function Results() {
             Scored once, after the model was frozen. Not betting advice.
           </p>
         )}
+        {trained && m!.confident_picks !== undefined && <FirmCalls cp={m!.confident_picks} format={format} />}
       </section>
 
       {trained && (m!.subsets || m!.confidence_table) && (

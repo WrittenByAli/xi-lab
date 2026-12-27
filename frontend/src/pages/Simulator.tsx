@@ -15,6 +15,7 @@ import { api } from '../lib/api'
 import type { PitchCondition, PlayerIn, SimulateResponse, TossDecision } from '../lib/api'
 import { addPlayerWithProfile } from '../lib/players'
 import { FORMATS, FORMAT_LABEL, mcInterval } from '../lib/format'
+import { modelVerdict } from '../lib/verdict'
 
 const FORMAT_OPTIONS = FORMATS.map((f) => ({ value: f, label: FORMAT_LABEL[f] }))
 const N_SIMS = 5000
@@ -227,6 +228,20 @@ export default function Simulator() {
               {model && (
                 <div className="mb-10 border-t-2 border-ink pt-6" data-testid="model-forecast">
                   <div className="eyebrow mb-4">Win chance · calibrated match model</div>
+                  {(() => {
+                    const v = modelVerdict(model.confident_pick, model.team1_win_prob, label1, label2)
+                    return (
+                      <div
+                        className={`mb-5 rounded-[3px] border px-4 py-3 ${v.kind === 'pick' ? 'border-pitch/40 bg-pitch-soft' : 'border-rule bg-paper-2/60'}`}
+                        data-testid="model-verdict"
+                        data-kind={v.kind}
+                      >
+                        <div className="eyebrow text-ink-3">Model's call</div>
+                        <div className="mt-1 font-display text-[24px] leading-tight sm:text-[28px]">{v.headline}</div>
+                        <p className="mt-1 text-[12px] leading-relaxed text-ink-3">{v.detail}</p>
+                      </div>
+                    )
+                  })()}
                   <div className="grid grid-cols-2 gap-4">
                     {[
                       { l: label1, p: model.team1_win_prob, c: 'bg-team-a', align: '' },

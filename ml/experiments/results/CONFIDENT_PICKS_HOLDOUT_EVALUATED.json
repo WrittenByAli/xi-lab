@@ -1,0 +1,66 @@
+{
+  "scored_at": "2026-12-27T15:54:47",
+  "git_head": "ce0108e9751d335feb2677b96db602fae75a67d0",
+  "summary": {
+    "t20_male/pre_toss": {
+      "n": 249,
+      "coverage": 0.2387,
+      "accuracy": 0.8554,
+      "accuracy_ci95": [
+        0.8063,
+        0.8937
+      ],
+      "all_matches_accuracy": 0.6194,
+      "n_holdout": 1043,
+      "period": [
+        "2026-01-01",
+        "2026-12-21"
+      ]
+    },
+    "t20_male/post_toss": {
+      "n": 222,
+      "coverage": 0.2128,
+      "accuracy": 0.8784,
+      "accuracy_ci95": [
+        0.8288,
+        0.9151
+      ],
+      "all_matches_accuracy": 0.6251,
+      "n_holdout": 1043,
+      "period": [
+        "2026-01-01",
+        "2026-12-21"
+      ]
+    },
+    "t20_female/pre_toss": {
+      "n": 366,
+      "coverage": 0.6841,
+      "accuracy": 0.7978,
+      "accuracy_ci95": [
+        0.7537,
+        0.8358
+      ],
+      "all_matches_accuracy": 0.7178,
+      "n_holdout": 535,
+      "period": [
+        "2026-01-01",
+        "2026-12-15"
+      ]
+    },
+    "t20_female/post_toss": {
+      "n": 380,
+      "coverage": 0.7103,
+      "accuracy": 0.7921,
+      "accuracy_ci95": [
+        0.7485,
+        0.8299
+      ],
+      "all_matches_accuracy": 0.7159,
+      "n_holdout": 535,
+      "period": [
+        "2026-01-01",
+        "2026-12-15"
+      ]
+    }
+  }
+}
