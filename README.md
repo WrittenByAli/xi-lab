@@ -285,6 +285,18 @@ npx oxlint src && npx tsc -b && npx vite build
 
 See [docs/FRONTEND_TESTING.md](docs/FRONTEND_TESTING.md) for the e2e setup.
 
+## Selection Room (agentic site)
+
+[`agentic/`](agentic/) is the XI-Lab Selection Room, an open agentic website
+built on this API. Two agents run in the visitor's browser on the visitor's
+own model key: a selector picks and explains a men's T20 XI, and a challenger
+tests the case for a player left out. Publishing an XI asks the visitor first.
+Other agent sites can call its public reads. See
+[agentic/README.md](agentic/README.md). The Hugging Face Space serves it at
+`/`, with the API at `/api` and this React app at `/app/`
+([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)). The Open Agentic Web Challenge
+entry text is in [docs/submission/](docs/submission/).
+
 ## Deployment
 
 Nothing deploys automatically. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
@@ -308,7 +320,7 @@ so a deployment must ship them, for example with the `bundled` image target.
   issues (the bowler's type is taken from the batter's snapshot, and a constant
   toss feature) need a retrain plus a new simulator backtest.
 - Venue country covers only about 10% of matches, so true home advantage is not modelled.
-- `/publish` (agentic layer) has no authentication; it must not be exposed publicly as is.
+- `/publish` (agentic layer) has no authentication, by design (the site has no accounts). It accepts only real teams and players and is rate-limited and capped, but anyone can still post a real XI (docs/SECURITY.md).
 
 ### Fix history (earlier rounds)
 
