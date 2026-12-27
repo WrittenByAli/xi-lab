@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pandas as pd
 from fastapi import APIRouter
 
 from backend.app.schemas.models import (
@@ -10,80 +9,69 @@ from backend.app.schemas.models import (
     SimulateRequest,
     SimulateResponse,
 )
+from backend.app.services import match_model
+from backend.app.services.match_sim import (
+    batting_first_label,
+    simulate_fixture,
+    toss_to_team1_bats_first,
+)
 from backend.app.services.selection import (
     build_player_feature_row,
     build_score_distribution,
-    format_config,
+    side_average,
 )
-from ml.simulate.cards import CardContext, build_cards
-from ml.simulate.engine import MatchContext, simulate_match
+from backend.app.services.sim_setup import (
+    build_side,
+    card_context,
+    require_simulation,
+    sim_kwargs,
+    unrated_warning,
+)
 
 router = APIRouter()
 
 
 @router.post("", response_model=SimulateResponse)
 def simulate(req: SimulateRequest):
-    fmt_cfg = format_config(req.format)
-    ctx = CardContext(
-        fmt=req.format,
-        gender=req.gender,
-        phase_names=fmt_cfg.get("phase_names", ["powerplay", "middle", "death"]),
-        venue_id=req.venue or "unknown",
-        toss_bat_first=(req.toss_decision == "bat"),
-        pitch_condition=req.pitch_condition,
-        max_overs_per_bowler=fmt_cfg.get("max_bowler_overs", 4),
-    )
+    require_simulation(req.format, req.gender)
+    ctx = card_context(req.format, req.gender, req.venue, req.toss_decision, req.pitch_condition)
 
     t1_rows = [build_player_feature_row(p, req.format, req.gender) for p in req.team1]
     t2_rows = [build_player_feature_row(p, req.format, req.gender) for p in req.team2]
-    t1_opp_avg = {}  # team2's own average stands in for "the attack team1 faces"
-    t2_opp_avg = {}
-    if t2_rows:
-        t1_opp_avg = pd.DataFrame(t2_rows).mean(numeric_only=True).to_dict()
-    if t1_rows:
-        t2_opp_avg = pd.DataFrame(t1_rows).mean(numeric_only=True).to_dict()
+    # Each side's cards are built against the other side's average profile
+    # (the attack/batting line-up it actually faces).
+    side1 = build_side(req.team1, t1_rows, side_average(t2_rows), ctx)
+    side2 = build_side(req.team2, t2_rows, side_average(t1_rows), ctx)
 
-    t1_bat, t1_bowl = [], []
-    for row in t1_rows:
-        bc, blc = build_cards(row, t1_opp_avg, ctx)
-        t1_bat.append(bc)
-        t1_bowl.append(blc)
-
-    t2_bat, t2_bowl = [], []
-    for row in t2_rows:
-        bc, blc = build_cards(row, t2_opp_avg, ctx)
-        t2_bat.append(bc)
-        t2_bowl.append(blc)
-
-    bowlers1 = [
-        b
-        for b, p in zip(t1_bowl, req.team1, strict=False)
-        if p.role in ("pure_bowl", "bowl_allrounder", "bat_allrounder")
-    ][:5]
-    bowlers2 = [
-        b
-        for b, p in zip(t2_bowl, req.team2, strict=False)
-        if p.role in ("pure_bowl", "bowl_allrounder", "bat_allrounder")
-    ][:5]
-    if len(bowlers1) < 5:
-        bowlers1 = t1_bowl[:5]
-    if len(bowlers2) < 5:
-        bowlers2 = t2_bowl[:5]
-
-    total_overs = fmt_cfg.get("overs", 20)
-    ctx1 = MatchContext(
-        batting_order=t1_bat,
-        bowling_attack=bowlers2,
-        total_overs=total_overs,
-        phases=fmt_cfg.get("phases", [[0, 5], [6, 15], [16, 19]]),
-        phase_names=ctx.phase_names,
+    bats_first = toss_to_team1_bats_first(req.toss_decision)
+    result = simulate_fixture(
+        side1,
+        side2,
+        n_sims=req.n_sims,
+        seed=req.seed,
+        team1_bats_first=bats_first,
+        **sim_kwargs(req.format),
     )
-    result = simulate_match(ctx1, t2_bat, t1_bowl, n_sims=min(req.n_sims, 50000))
 
+    model, model_note = match_model.try_predict(
+        req.team1,
+        req.team2,
+        fmt=req.format,
+        gender=req.gender,
+        venue=req.venue,
+        team1_name=req.team1_name,
+        team2_name=req.team2_name,
+        team1_bats_first=bats_first,
+    )
+    warnings = [w for w in (unrated_warning(req.team1 + req.team2), model_note) if w]
     return SimulateResponse(
         team1_win_prob=round(result["team1_win_prob"], 4),
         team2_win_prob=round(result["team2_win_prob"], 4),
         tie_prob=round(result["tie_prob"], 4),
         team1_scores=ScoreDistribution(**build_score_distribution(result["team1_scores"])),
         team2_scores=ScoreDistribution(**build_score_distribution(result["team2_scores"])),
+        batting_first=batting_first_label(bats_first),
+        n_sims=req.n_sims,
+        warnings=warnings,
+        model=model,
     )

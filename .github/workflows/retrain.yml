@@ -5,6 +5,12 @@ on:
     - cron: "0 2 * * 1"   # every Monday 02:00 UTC
   workflow_dispatch:
 
+# Prerequisite: a DVC remote must be configured (this repository has none
+# yet), otherwise `dvc pull` / `dvc push` fail.
+permissions:
+  contents: write        # push the retrain branch
+  pull-requests: write   # open the PR
+
 jobs:
   retrain:
     runs-on: ubuntu-latest
@@ -30,10 +36,14 @@ jobs:
         run: dvc push
         env:
           GDRIVE_CREDENTIALS_DATA: ${{ secrets.GDRIVE_CREDENTIALS_DATA }}
+      - name: Date stamp
+        id: stamp
+        run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
       - name: Open PR with metric diffs
         uses: peter-evans/create-pull-request@v6
         with:
-          title: "chore: weekly retrain $(date +%Y-%m-%d)"
+          # Inputs are not shell-evaluated, so "$(date ...)" used to appear literally.
+          title: "chore: weekly retrain ${{ steps.stamp.outputs.date }}"
           body: "Automated weekly retrain. Review metric diffs in MLflow before merging."
           branch: retrain/auto
           commit-message: "chore: weekly retrain"

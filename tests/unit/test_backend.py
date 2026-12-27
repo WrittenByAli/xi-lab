@@ -58,7 +58,11 @@ def test_recommend_basic():
     # (it used to return an unnormalized raw bat+bowl rating sum, which
     # could be far outside [0,1] and get reported to users as "win_prob").
     assert 0 <= data["win_prob"] <= 1
-    assert data["warnings"] == []
+    # ...and since nothing was simulated, the response must say so rather
+    # than let the UI present it as a "simulated win chance".
+    assert data["win_prob_kind"] == "rating_score"
+    assert len(data["warnings"]) == 1
+    assert "not a win probability" in data["warnings"][0]
 
 
 def test_recommend_without_any_keeper_warns():

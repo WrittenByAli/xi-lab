@@ -2,46 +2,31 @@
 
 from __future__ import annotations
 
-from functools import lru_cache
-from pathlib import Path
+import math
 from typing import Any
 
 import pandas as pd
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Path, Query
 
-from backend.app.services.selection import load_player_meta, load_ratings
+from backend.app.services import artifacts
+from backend.app.services.selection import UNRATED_BAT, UNRATED_BOWL, load_ratings
 
 router = APIRouter()
 
-ROOT = Path(__file__).resolve().parents[3]
-
 _GENDER_PATTERN = "^(male|female)$"
+_FORMAT_PATTERN = "^(t20|odi|test)$"
 
 
-@lru_cache(maxsize=8)
 def _load_lineups(fmt: str, gender: str) -> pd.DataFrame | None:
-    path = ROOT / "data" / "interim" / fmt / gender / "lineups.parquet"
-    if path.exists():
-        return pd.read_parquet(path)
-    return None
+    return artifacts.optional(artifacts.lineups, fmt, gender)
 
 
-@lru_cache(maxsize=8)
 def _load_matches(fmt: str, gender: str) -> pd.DataFrame | None:
-    path = ROOT / "data" / "interim" / fmt / gender / "matches.parquet"
-    if path.exists():
-        df = pd.read_parquet(path)
-        df["date"] = pd.to_datetime(df["date"])
-        return df
-    return None
+    return artifacts.optional(artifacts.matches, fmt, gender)
 
 
-@lru_cache(maxsize=1)
 def _load_venue_map() -> pd.DataFrame:
-    path = ROOT / "data" / "reference" / "venue_map.csv"
-    if path.exists():
-        return pd.read_csv(path)
-    return pd.DataFrame(columns=["venue_id", "canonical_name", "city", "country"])
+    return artifacts.venue_map()
 
 
 def _venue_display_name(venue_id: str, venue_map: pd.DataFrame) -> str:
@@ -53,16 +38,20 @@ def _venue_display_name(venue_id: str, venue_map: pd.DataFrame) -> str:
 
 @router.get("")
 def list_teams(
-    format: str = Query("t20", pattern="^(t20|odi|test)$"),
+    format: str = Query("t20", pattern=_FORMAT_PATTERN),
     gender: str = Query("male", pattern=_GENDER_PATTERN),
-    limit: int = Query(50, le=200),
+    limit: int = Query(50, ge=1, le=200),
+    months: int = Query(12, ge=3, le=36),
 ):
     matches = _load_matches(format, gender)
     lineups = _load_lineups(format, gender)
     if matches is None or lineups is None:
         return []
 
-    cutoff = matches["date"].max() - pd.DateOffset(months=18)
+    # Same window as /teams/{team}/squad's default: this used to be 18
+    # months, so teams with matches only 12-18 months ago were listed but
+    # their squad then 404'd.
+    cutoff = matches["date"].max() - pd.DateOffset(months=months)
     recent_ids = matches[matches["date"] >= cutoff]["match_id"]
     recent = lineups[lineups["match_id"].isin(recent_ids)]
 
@@ -88,15 +77,32 @@ def list_teams(
 
 
 @router.get("/{team}/squad")
-def get_squad(
-    team: str,
-    format: str = Query("t20", pattern="^(t20|odi|test)$"),
+def get_squad_route(
+    team: str = Path(..., min_length=1, max_length=100),
+    format: str = Query("t20", pattern=_FORMAT_PATTERN),
     gender: str = Query("male", pattern=_GENDER_PATTERN),
     months: int = Query(12, ge=3, le=36),
     all_time: bool = Query(
         False, description="Ignore the recency cutoff and use the team's full match history"
     ),
 ):
+    return get_squad(team, format=format, gender=gender, months=months, all_time=all_time)
+
+
+def get_squad(
+    team: str,
+    format: str = "t20",
+    gender: str = "male",
+    months: int = 12,
+    all_time: bool = False,
+) -> dict:
+    """A team's squad from its recent line-ups, most-capped first.
+
+    Plain-Python defaults (not FastAPI Query objects): recommend.py and
+    ml/optimize/publish.py call this directly, and a Query(False) default
+    is a truthy object, which silently turned every direct call into an
+    all-time squad (retired players included) instead of the recent one.
+    """
     matches = _load_matches(format, gender)
     lineups = _load_lineups(format, gender)
     if matches is None or lineups is None:
@@ -113,44 +119,39 @@ def get_squad(
         scope = "match history" if all_time else f"recent {gender} {format} data"
         raise HTTPException(404, f"Team '{team}' not found in {scope}")
 
-    player_ids = recent["player_id"].unique()
-
-    meta = load_player_meta()
-    ratings = load_ratings(gender)
+    meta = artifacts.optional(artifacts.player_meta_by_id) or {}
+    ratings = load_ratings(gender, format)
+    appearances = recent.groupby("player_id")["match_id"].nunique()
 
     squad = []
-    for pid in player_ids:
-        player: dict[str, Any] = {"player_id": pid, "name": pid}
-
-        meta_row = meta[meta["player_id"] == pid]
-        if not meta_row.empty:
-            row = meta_row.iloc[0]
-            player["name"] = row.get("name", pid)
-            player["bat_hand"] = row.get("bat_hand", "R")
-            player["bowl_type"] = row.get("bowl_type", "none")
-            player["is_keeper"] = bool(row.get("is_keeper", False))
-        else:
-            player["bat_hand"] = "R"
-            player["bowl_type"] = "none"
-            player["is_keeper"] = False
-
-        player["role"] = "pure_bat"
-        player["bat_rating"] = 0.5
-        player["bowl_rating"] = -50.0  # see PlayerIn.bowl_rating for why
-
-        if ratings is not None:
-            r = ratings[ratings["player_id"] == pid]
-            if not r.empty:
-                latest = r.sort_values("snapshot_month").iloc[-1]
-                player["role"] = str(latest.get("role", "pure_bat"))
-                player["bat_rating"] = round(float(latest.get("bat_rating", 0.5)), 4)
-                player["bowl_rating"] = round(float(latest.get("bowl_rating", -50.0)), 4)
-
-        app_count = int(recent[recent["player_id"] == pid]["match_id"].nunique())
-        player["recent_matches"] = app_count
+    for pid, app_count in appearances.items():
+        pid = str(pid)
+        info = meta.get(pid)
+        player: dict[str, Any] = {
+            "player_id": pid,
+            "name": _clean_str(info.get("name"), pid) if info else pid,
+            "bat_hand": _clean_str(info.get("bat_hand"), "R") if info else "R",
+            "bowl_type": _clean_str(info.get("bowl_type"), "none") if info else "none",
+            "is_keeper": bool(info.get("is_keeper", False)) if info else False,
+            "role": "pure_bat",
+            "bat_rating": UNRATED_BAT,
+            "bowl_rating": UNRATED_BOWL,  # see PlayerIn.bowl_rating for why
+            "rated": False,
+        }
+        latest = ratings.get(pid)
+        if latest is not None:
+            bat, bowl = _finite(latest.get("bat_rating")), _finite(latest.get("bowl_rating"))
+            player["role"] = str(latest.get("role") or "pure_bat")
+            if bat is not None and bowl is not None:
+                player["bat_rating"] = round(bat, 4)
+                player["bowl_rating"] = round(bowl, 4)
+                player["rated"] = True
+        player["recent_matches"] = int(app_count)
         squad.append(player)
 
-    squad.sort(key=lambda p: int(p.get("recent_matches", 0)), reverse=True)
+    # Most recent appearances first; ties broken by id so the "top 11" used
+    # as an opponent XI is deterministic across runs.
+    squad.sort(key=lambda p: (-int(p["recent_matches"]), p["player_id"]))
 
     return {
         "team": team,
@@ -162,11 +163,25 @@ def get_squad(
     }
 
 
+def _clean_str(val, default: str) -> str:
+    if val is None or (isinstance(val, float) and math.isnan(val)):
+        return default
+    return str(val)
+
+
+def _finite(val) -> float | None:
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
 @router.get("/venues")
 def list_venues(
-    format: str = Query("t20", pattern="^(t20|odi|test)$"),
+    format: str = Query("t20", pattern=_FORMAT_PATTERN),
     gender: str = Query("male", pattern=_GENDER_PATTERN),
-    limit: int = Query(200, le=500),
+    limit: int = Query(200, ge=1, le=500),
 ):
     """Distinct grounds with at least one match on record, most-used first."""
     matches = _load_matches(format, gender)

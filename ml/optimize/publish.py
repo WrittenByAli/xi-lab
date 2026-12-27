@@ -22,52 +22,52 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
-import pandas as pd
 import yaml
 
 from backend.app.routers.teams import get_squad
+from backend.app.services import artifacts
 from backend.app.services.selection import (
+    UNRATED_BAT,
+    UNRATED_BOWL,
     build_player_feature_row,
-    enrich_with_snapshot,
     format_config,
+    load_ratings,
+)
+from backend.app.services.sim_setup import (
+    OPPONENT_EVAL_SIM_CAP,
+    build_opponent_evaluate_fn,
+    require_simulation,
 )
 from ml.optimize.selector import PlayerOption, select_xi
-from ml.simulate.cards import CardContext, build_cards
-from ml.simulate.engine import MatchContext, simulate_match
+from ml.simulate.pitch import PITCH_CONDITIONS
 
 ROOT = Path(__file__).resolve().parents[2]
 PARAMS = yaml.safe_load((ROOT / "params.yaml").read_text())
 
-_BOWLING_ROLES = ("pure_bowl", "bowl_allrounder", "bat_allrounder")
-_OPPONENT_EVAL_SIM_CAP = 25
+_OPPONENT_EVAL_SIM_CAP = OPPONENT_EVAL_SIM_CAP
 
 
 def _load_player_meta() -> dict:
-    meta = pd.read_csv(ROOT / "data" / "reference" / "player_meta.csv", comment="#")
-    return {row["player_id"]: row.to_dict() for _, row in meta.iterrows()}
+    return artifacts.player_meta_by_id()
 
 
-def _load_ratings(gender: str = "male") -> dict:
-    path = ROOT / "data" / "processed" / "models" / "ability" / gender / "ratings.parquet"
-    if not path.exists():
-        return {}
-    df = pd.read_parquet(path)
-    latest = df.sort_values("snapshot_month").groupby("player_id").last()
-    return latest.to_dict(orient="index")
+def _load_ratings(gender: str = "male", fmt: str = "t20") -> dict:
+    return load_ratings(gender, fmt)
 
 
 def _model_hash(fmt: str, gender: str) -> str:
+    """Hash of the full ratings + ball-model files. (It used to hash only the
+    first 4 KB of each, which for a LightGBM text model is mostly the
+    header, so two different retrains could publish the same hash.)"""
     h = hashlib.sha256()
-    for name in (
-        f"ability/{gender}/ratings.parquet",
-        f"ball/model_{fmt}_{gender}.lgb",
-    ):
-        path = ROOT / "data" / "processed" / "models" / name
+    for path in (artifacts.ratings_path(gender, fmt), artifacts.ball_model_path(fmt, gender)):
         if path.exists():
-            h.update(path.read_bytes()[:4096])
+            with path.open("rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    h.update(chunk)
     return h.hexdigest()[:12]
 
 
@@ -81,20 +81,13 @@ def _build_opponent_evaluate_fn(
     squad_rows: list[dict],
     sim_cap: int = _OPPONENT_EVAL_SIM_CAP,
 ):
-    """Mirrors `backend.app.routers.recommend._build_opponent_evaluate_fn` —
-    kept as a standalone copy here because this script runs outside the API
-    process (a scheduled GitHub Action), not behind it.
-
-    `sim_cap` defaults to the same cap `/recommend` uses, since that value
-    is only ever asked for inside racing search (many candidates, every
-    round). The final published win_prob is a single one-off evaluation of
-    the winning XI, so `main()` rebuilds this with a much higher `sim_cap`
-    for that one call — no reason to publish a number read off 25 trials.
-    """
+    """Same evaluation /recommend uses (backend.app.services.sim_setup), or
+    None when the opponent or the match model is unavailable."""
     try:
+        require_simulation(fmt, gender)
         opp_squad = get_squad(team=opponent_team, format=fmt, gender=gender, months=12)
     except Exception as exc:  # noqa: BLE001 — degrade to heuristic, never crash the publish job
-        print(f"[warn] could not resolve opponent squad for '{opponent_team}': {exc}")
+        print(f"[warn] cannot simulate against '{opponent_team}': {exc}")
         return None
 
     opp_players = opp_squad["players"][:11]
@@ -102,69 +95,16 @@ def _build_opponent_evaluate_fn(
         print(f"[warn] opponent '{opponent_team}' has < 11 recent players; using heuristic")
         return None
 
-    fmt_cfg = format_config(fmt)
-    ctx = CardContext(
+    return build_opponent_evaluate_fn(
         fmt=fmt,
         gender=gender,
-        phase_names=fmt_cfg.get("phase_names", ["powerplay", "middle", "death"]),
-        venue_id=venue or "unknown",
-        toss_bat_first=(toss_decision == "bat"),
+        opponent_players=opp_players,
+        squad_rows=squad_rows,
+        venue=venue,
+        toss_decision=toss_decision,
         pitch_condition=pitch_condition,
-        max_overs_per_bowler=fmt_cfg.get("max_bowler_overs", 4),
+        sim_cap=sim_cap,
     )
-
-    squad_avg = pd.DataFrame(squad_rows).mean(numeric_only=True).to_dict() if squad_rows else {}
-
-    opp_rows = [
-        enrich_with_snapshot(
-            {
-                "player_id": p["player_id"],
-                "bat_hand": p.get("bat_hand", "R"),
-                "bowl_type": p.get("bowl_type", "none"),
-                "bat_rating": p.get("bat_rating", 0.5),
-                "bowl_rating": p.get("bowl_rating", -50.0),
-            },
-            p["player_id"],
-            fmt,
-            gender,
-        )
-        for p in opp_players
-    ]
-    opp_avg = pd.DataFrame(opp_rows).mean(numeric_only=True).to_dict() if opp_rows else {}
-
-    opp_cards = [build_cards(row, squad_avg, ctx) for row in opp_rows]
-    opp_bat_cards = [c[0] for c in opp_cards]
-    opp_bowl_cards = [
-        c[1]
-        for c, p in zip(opp_cards, opp_players, strict=False)
-        if p.get("role") in _BOWLING_ROLES
-    ][:5]
-    if len(opp_bowl_cards) < 5:
-        opp_bowl_cards = [c[1] for c in opp_cards][:5]
-
-    player_cards = {row["player_id"]: build_cards(row, opp_avg, ctx) for row in squad_rows}
-
-    total_overs = fmt_cfg.get("overs", 20)
-    phases = fmt_cfg.get("phases", [[0, 5], [6, 15], [16, 19]])
-
-    def evaluate_fn(xi: list[PlayerOption], n_sims: int = 1000) -> float:
-        cards = [player_cards[p.player_id] for p in xi]
-        bat_cards = [c[0] for c in cards]
-        bowl_cards = [c[1] for c, p in zip(cards, xi, strict=False) if p.role in _BOWLING_ROLES][:5]
-        if len(bowl_cards) < 5:
-            bowl_cards = [c[1] for c in cards][:5]
-
-        match_ctx = MatchContext(
-            batting_order=bat_cards,
-            bowling_attack=opp_bowl_cards,
-            total_overs=total_overs,
-            phases=phases,
-            phase_names=ctx.phase_names,
-        )
-        result = simulate_match(match_ctx, opp_bat_cards, bowl_cards, n_sims=min(n_sims, sim_cap))
-        return result["team1_win_prob"] + 0.5 * result["tie_prob"]
-
-    return evaluate_fn
 
 
 def main():
@@ -172,19 +112,22 @@ def main():
     parser.add_argument("--team", required=True)
     parser.add_argument("--opponent", required=True)
     parser.add_argument("--venue", required=True)
-    parser.add_argument("--format", required=True)
+    parser.add_argument("--format", required=True, choices=["t20", "odi", "test"])
     parser.add_argument("--gender", choices=["male", "female"], default="male")
     parser.add_argument("--date", required=True)
     parser.add_argument("--squad", required=True)
     parser.add_argument("--toss-decision", choices=["bat", "bowl"], default=None)
-    parser.add_argument("--pitch-condition", default="auto")
+    parser.add_argument("--pitch-condition", default="auto", choices=PITCH_CONDITIONS)
     parser.add_argument("--max-overseas", type=int, default=4)
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
 
-    squad_ids = [s.strip() for s in args.squad.split(",")]
+    # Order-preserving de-duplication; blanks from stray commas dropped.
+    squad_ids = list(dict.fromkeys(s.strip() for s in args.squad.split(",") if s.strip()))
+    if len(squad_ids) < 11:
+        parser.error(f"--squad needs at least 11 distinct player ids, got {len(squad_ids)}")
     meta = _load_player_meta()
-    ratings = _load_ratings(args.gender)
+    ratings = _load_ratings(args.gender, args.format)
 
     squad = []
     for pid in squad_ids:
@@ -195,8 +138,8 @@ def main():
                 player_id=pid,
                 name=info.get("name", pid),
                 role=rating.get("role", "pure_bat"),
-                bat_rating=float(rating.get("bat_rating", 0.5)),
-                bowl_rating=float(rating.get("bowl_rating", -50.0)),
+                bat_rating=float(rating.get("bat_rating", UNRATED_BAT)),
+                bowl_rating=float(rating.get("bowl_rating", UNRATED_BOWL)),
                 is_keeper=bool(info.get("is_keeper", False)),
                 is_overseas=False,
                 bat_hand=str(info.get("bat_hand", "R")),
@@ -215,26 +158,21 @@ def main():
         squad_rows,
     )
 
-    result = select_xi(squad, evaluate_fn=evaluate_fn, max_overseas=args.max_overseas)
+    cfg = format_config(args.format)
+    result = select_xi(
+        squad,
+        evaluate_fn=evaluate_fn,
+        max_overseas=args.max_overseas,
+        total_overs=cfg["overs"],
+        max_overs_per_bowler=cfg["max_bowler_overs"],
+    )
 
-    # Racing search only ever needs `evaluate_fn` capped (cheap, many
-    # candidates x rounds). The winning XI is evaluated exactly once more
-    # here, uncapped, so the published win_prob has real simulation fidelity
-    # instead of the ~25-trial estimate racing search used internally.
+    # The winning XI is evaluated once more on independent draws with the
+    # full simulation budget, so the published win_prob is neither the
+    # capped racing estimate nor biased by having been selected as the max.
     final_win_prob = result.win_prob
     if evaluate_fn is not None:
-        final_evaluate_fn = _build_opponent_evaluate_fn(
-            args.format,
-            args.gender,
-            args.opponent,
-            args.venue,
-            args.toss_decision,
-            args.pitch_condition,
-            squad_rows,
-            sim_cap=PARAMS["simulator"]["n_sims_default"],
-        )
-        if final_evaluate_fn is not None:
-            final_win_prob = final_evaluate_fn(result.xi, PARAMS["simulator"]["n_sims_default"])
+        final_win_prob = evaluate_fn.final(result.xi, PARAMS["simulator"]["n_sims_default"])
 
     prediction = {
         "team": args.team,
@@ -246,7 +184,10 @@ def main():
         "toss_decision": args.toss_decision,
         "pitch_condition": args.pitch_condition,
         "context_aware": evaluate_fn is not None,
-        "generated_at": datetime.utcnow().isoformat() + "Z",
+        # "simulated" = win probability vs the opponent; "rating_score" =
+        # no opponent could be simulated, the number is a 0-1 rating score.
+        "win_prob_kind": "simulated" if evaluate_fn is not None else "rating_score",
+        "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
         "model_hash": _model_hash(args.format, args.gender),
         "xi": [
             {
