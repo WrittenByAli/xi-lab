@@ -20,7 +20,7 @@ scope apart from `npm audit` and the nginx config.
 | 10 | No security headers | Low | **Fixed**: `nosniff`, `X-Frame-Options: DENY`, CSP `default-src 'none'` (except `/docs`), `Referrer-Policy`, CORP, `Permissions-Policy`, `Cache-Control: no-store` on every response (including 413/429/preflight); uvicorn `Server` header off |
 | 11 | No rate limiting on CPU-heavy endpoints | Medium | **Added, off by default**: `RATE_LIMIT_PER_MINUTE` (per IP, per worker, in-memory). For multi-instance deployments, enforce at the edge instead. |
 | 12 | `make serve` bound `0.0.0.0` with `--reload` | Low | **Fixed**: 127.0.0.1 |
-| 13 | `/publish` is an unauthenticated public write endpoint (append-only, capped at 5,000 entries) | Medium | **Not changed** (owned by the agentic work). Mitigated by the rate limiter covering `/publish` and the body limit. Recommend auth or a CAPTCHA before a public deploy. |
+| 13 | `/publish` is an unauthenticated public write endpoint (append-only, capped at 5,000 entries) | Medium | **Mitigated, auth still absent** (the site is browser-only with no accounts). Strict input: unknown fields refused, enums, length caps, no control/bidi characters or `<`/`>`, and the team, opponent and all 11 names must exist in the line-up data, so made-up values get a 422 and never reach the log. Per-IP limit on POST (`PUBLISH_RATE_LIMIT_PER_MINUTE`, default 5, junk requests counted), global cap on new entries (`PUBLISH_MAX_PER_HOUR`, default 120), entry cap (`PUBLISH_MAX_ENTRIES`, default 5000; past it POST is refused, nothing is dropped), identical republishes return the existing record. Writes are temp file + fsync + rename under a lock; the log path takes no input; records hold no IP, headers or client data; GET returns only known fields, paginated. `PUBLISH_ENABLED=false` turns POST off. **Remaining:** anyone can still publish real XIs (up to the caps) and fill the log over time; limits are per process and in memory (one worker only, reset on restart, and behind a proxy the client IP is only real with `--proxy-headers`); see residual risk 1. |
 | 14 | Untrusted-model risk: LightGBM 4.7.0 advisory CVE-2026-92786 / GHSA-fhjh-xqqj-cjf5 (crafted text models can write out of bounds during SHAP prediction); no fixed version listed | Low here | **Accepted**: the API loads only its own model files and never calls SHAP/`pred_contrib`. Never load model files from an untrusted source. CI's `pip-audit` ignores this one ID (`--ignore-vuln CVE-2026-92786`), and `tests/unit/test_lightgbm_cve_guard.py` fails if SHAP contributions or a new model loader appear. Remove both once LightGBM ships a fix. |
 | 15 | `.env.example` is matched by `.gitignore`'s `.env.*` rule | Info | Needs `!.env.example` in `.gitignore` or `git add -f` (the `.gitignore` edit was left to the owner) |
 
@@ -111,8 +111,11 @@ environment variables are the settings in `.env.example`.
 
 ## Residual risks and recommendations
 
-1. Put auth (or at least an edge rate limit or CAPTCHA) in front of
-   `/publish` before a public launch.
+1. `/publish` has no auth. It is validated, rate-limited and capped (finding
+   13), so junk is refused and the log can't grow without bound, but anyone
+   can still fill it with real XIs: the cap is about 42 hours at the default
+   hourly limit. For a longer public run, add a CAPTCHA or edge rate limit,
+   raise `PUBLISH_MAX_ENTRIES`, or set `PUBLISH_ENABLED=false`.
 2. Configure a DVC remote with least-privilege credentials. The
    retrain/publish workflows can't run without one.
 3. Enforce rate limits at the edge (Fly/Render/nginx) for multi-instance

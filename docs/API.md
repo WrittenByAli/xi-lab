@@ -14,7 +14,7 @@ when you report a problem: it is also in the server log line for that request.
 | 404 | Unknown player, team or route | `{"detail": "..."}` |
 | 413 | Body over `MAX_BODY_BYTES` (default 256 KiB), declared or streamed | `{"detail": "Request body too large (limit N bytes)"}` |
 | 422 | Invalid input: wrong type, out of bounds, unknown enum value, duplicate player, or an XI that can't be legally formed | `{"detail": [{"loc": [...], "msg": "...", "type": "..."}]}` or `{"detail": "..."}`. The offending input is not echoed back. |
-| 429 | Rate limit (only when `RATE_LIMIT_PER_MINUTE` > 0), on `/simulate`, `/compare`, `/recommend`, `/publish` | `{"detail": "..."}` plus a `Retry-After` header |
+| 429 | Rate limit (only when `RATE_LIMIT_PER_MINUTE` > 0), on `/simulate`, `/compare`, `/recommend`, `/publish`; `POST /publish` also has its own limit (below) | `{"detail": "..."}` plus a `Retry-After` header |
 | 503 | A required model or data artifact is missing or unreadable, e.g. simulation for a format/gender with no trained model | `{"detail": "No trained match model for ODI male. Simulation is currently available for: t20/male."}` |
 | 500 | Bug | `{"detail": "Internal server error", "request_id": "..."}`. No stack trace or path; the traceback is in the server log. |
 
@@ -217,7 +217,41 @@ never shown under the wrong label. Where nothing exists, `/results` returns
 Published predictions and their resolved accuracy (`limit` 1-500). Malformed
 records are skipped and logged. A corrupt file returns 503.
 
-### `POST /publish`, `GET /publish...`
-Public append-only XI log (owned by the agentic work; see
-`backend/app/routers/publish.py`). It writes `data/published/xi_log.jsonl`,
-so the deployment needs that directory to be writable.
+### `POST /publish`
+Announces an XI on a public, append-only log (`data/published/xi_log.jsonl`;
+the deployment needs that directory writable). There is no update or delete
+route and no authentication, so the input is checked strictly.
+
+Body (unknown fields are refused):
+
+| Field | Type | Default | Limits |
+|---|---|---|---|
+| `team` | string | required | 1-100 chars; a team in the line-up data for `format`/`gender` |
+| `opponent` | string | required | same as `team`, and different from it |
+| `format` | enum | `t20` | `t20`, `odi`, `test` |
+| `gender` | enum | `male` | `male`, `female` |
+| `pitch_condition` | enum | `auto` | as in `/recommend` |
+| `toss_decision` | enum or null | null | `bat`, `bowl` |
+| `xi` | string[] | required | exactly 11 different names, 1-100 chars each; each must have played for `team` (names as `/teams/{team}/squad` gives them) |
+
+No text field may contain control or invisible format characters (including
+bidi overrides), `<` or `>`, or leading/trailing spaces.
+
+Response 200: the record, `{team, opponent, format, gender, pitch_condition,
+toss_decision, xi, published_at, sha256}`. `sha256` is over the canonical
+JSON of the other fields. Header `X-Publish-Result` is `new`, or `existing`
+when the same XI (same fields, same order) is already on the log; the
+existing record is then returned and nothing is added. The record holds no
+IP address, headers or other client data.
+
+| Status | When |
+|---|---|
+| 422 | Bad shape or enum, wrong count, duplicate names, unknown team or opponent, a name not in that team's line-ups. Shape errors use the list form; the real-player check uses `{"detail": "Not <team> players in the match data: ..."}` or `{"detail": "Unknown team: ..."}` |
+| 429 | More than `PUBLISH_RATE_LIMIT_PER_MINUTE` (default 5) POSTs from one IP in a minute, invalid ones included. `Retry-After` header |
+| 503 | `PUBLISH_ENABLED=false`; the log has `PUBLISH_MAX_ENTRIES` (default 5000) entries; more than `PUBLISH_MAX_PER_HOUR` (default 120) new entries this hour across all clients (`Retry-After`); or no line-up data to check the XI against |
+
+### `GET /publish?limit=&offset=`
+Records, newest first. `limit` 1-100 (default 20), `offset` 0-1,000,000
+(default 0, skips that many of the newest). Header `X-Total-Count` is the
+total number of records. Only the fields above are returned; malformed lines
+in the file are skipped.
