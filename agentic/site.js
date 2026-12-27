@@ -244,7 +244,7 @@ export class AssistantMount {
       const state = App.page.getState();
       return {
         "Match": check.match,
-        "Pitch and toss": `${state.pitch.replaceAll("_", " ")}, toss ${state.toss}`,
+        "Pitch and toss": `${state.pitch.replaceAll("_", " ")} pitch, ${state.toss === "undecided" ? "toss undecided" : `${state.team} ${state.toss} first`}`,
         "XI in batting order": check.xi.join(", "),
         "Where it goes": "The public log on this site, with a timestamp and fingerprint. Anyone can read it.",
       };
