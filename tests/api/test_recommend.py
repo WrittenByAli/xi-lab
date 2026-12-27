@@ -74,6 +74,7 @@ def test_recommend_is_deterministic(client):
     assert a == b
 
 
+@requires_model  # without a ball model the opponent is ignored for a different reason
 def test_recommend_unknown_opponent_warns(client):
     r = client.post("/recommend", json={"squad": _squad(), "opponent_team": "Not A Real Team XYZ"})
     assert r.status_code == 200

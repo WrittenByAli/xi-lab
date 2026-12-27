@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
+from tests.api.conftest import requires_model
 
 client = TestClient(app)
 
@@ -80,6 +81,7 @@ def test_recommend_too_few_players():
     assert r.status_code == 422
 
 
+@requires_model
 def test_simulate_basic():
     squad = _make_squad(15)
     team1 = squad[:11]
@@ -212,6 +214,7 @@ def test_recommend_unknown_opponent_degrades_gracefully():
     assert len(r.json()["xi"]) == 11
 
 
+@requires_model
 def test_compare_basic():
     squad = _make_squad(15)
     team_a = squad[:11]
