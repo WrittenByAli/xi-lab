@@ -67,7 +67,13 @@ jobs:
       - name: pip-audit (API runtime deps)
         run: |
           pip install pip-audit
-          pip-audit -r backend/requirements.txt
+          # CVE-2026-92786 (GHSA-fhjh-xqqj-cjf5): LightGBM <= 4.7.0 can write out of
+          # bounds when computing SHAP contributions (pred_contrib) for a crafted
+          # text model. No release fixes it yet. XI-Lab never computes SHAP
+          # contributions and only loads model files it trained itself;
+          # tests/unit/test_lightgbm_cve_guard.py fails if either changes.
+          # Remove this ignore once LightGBM ships a fixed version.
+          pip-audit -r backend/requirements.txt --ignore-vuln CVE-2026-92786
       - uses: actions/setup-node@v4
         with:
           node-version: "20"

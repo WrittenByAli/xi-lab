@@ -12,7 +12,28 @@ permissions:
   pull-requests: write   # open the PR
 
 jobs:
+  # The retrain needs a DVC repository with a remote and its credentials.
+  # Until both exist, skip it with a notice instead of failing every week.
+  preflight:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        env:
+          HAS_CREDS: ${{ secrets.GDRIVE_CREDENTIALS_DATA != '' }}
+        run: |
+          if [ -f .dvc/config ] && grep -q '^\[.*remote' .dvc/config && [ "$HAS_CREDS" = "true" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Weekly retrain skipped::No DVC remote is configured (needs .dvc/config with a remote and the GDRIVE_CREDENTIALS_DATA secret). See docs/DEPLOYMENT.md."
+          fi
+
   retrain:
+    needs: preflight
+    if: needs.preflight.outputs.ready == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

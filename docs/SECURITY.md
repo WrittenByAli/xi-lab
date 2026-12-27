@@ -21,7 +21,7 @@ scope apart from `npm audit` and the nginx config.
 | 11 | No rate limiting on CPU-heavy endpoints | Medium | **Added, off by default**: `RATE_LIMIT_PER_MINUTE` (per IP, per worker, in-memory). For multi-instance deployments, enforce at the edge instead. |
 | 12 | `make serve` bound `0.0.0.0` with `--reload` | Low | **Fixed**: 127.0.0.1 |
 | 13 | `/publish` is an unauthenticated public write endpoint (append-only, capped at 5,000 entries) | Medium | **Not changed** (owned by the agentic work). Mitigated by the rate limiter covering `/publish` and the body limit. Recommend auth or a CAPTCHA before a public deploy. |
-| 14 | Untrusted-model risk: LightGBM 4.7.0 advisory CVE-2026-92786 / GHSA-fhjh-xqqj-cjf5 (crafted text models can write out of bounds during SHAP prediction); no fixed version listed | Low here | **Accepted**: the API loads only its own model files and never calls SHAP/`pred_contrib`. Never load model files from an untrusted source. |
+| 14 | Untrusted-model risk: LightGBM 4.7.0 advisory CVE-2026-92786 / GHSA-fhjh-xqqj-cjf5 (crafted text models can write out of bounds during SHAP prediction); no fixed version listed | Low here | **Accepted**: the API loads only its own model files and never calls SHAP/`pred_contrib`. Never load model files from an untrusted source. CI's `pip-audit` ignores this one ID (`--ignore-vuln CVE-2026-92786`), and `tests/unit/test_lightgbm_cve_guard.py` fails if SHAP contributions or a new model loader appear. Remove both once LightGBM ships a fix. |
 | 15 | `.env.example` is matched by `.gitignore`'s `.env.*` rule | Info | Needs `!.env.example` in `.gitignore` or `git add -f` (the `.gitignore` edit was left to the owner) |
 
 ## Secrets scan
