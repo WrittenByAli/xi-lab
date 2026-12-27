@@ -107,6 +107,109 @@ artifacts onto it. **Known blocker:** `frontend/nginx.conf` proxies to
 so the Render frontend can't reach the API until that target is
 configurable (frontend-owned).
 
+### Hugging Face Space (the whole product, one container)
+
+A Docker Space serves everything from one origin, `https://<user>-<space>.hf.space`:
+
+| Path | Served by | Notes |
+|---|---|---|
+| `/` | `agentic/` (static) | The agentic site. It must be the root: conformance checkers look for `/agent-manifest.json` and `/.well-known/*` there. `agent-manifest.json`, `links.json`, `*.network.json`, `agent-mcp.json` and `.well-known/*.json` get `Access-Control-Allow-Origin: *`; nothing else does. |
+| `/api/*` | `backend.app.main:app`, mounted unchanged | `agentic/config.js` uses `/api` on any origin except a local `serve_site.mjs` on :8080, where it calls `http://127.0.0.1:8000`. |
+| `/app/*` | `frontend/dist`, built with `VITE_BASE=/app/` | Client routes such as `/app/results` fall back to `index.html`; a missing asset is a 404. |
+
+The entry point is `backend/app/space.py` (`uvicorn backend.app.space:app
+--port 7860`). `backend.app.main:app` is still the standalone API that CI,
+the tests and docker compose use. The default frontend build (no
+`VITE_BASE`) still serves at `/`. The API's rate limiter and security headers
+match the path inside the `/api` mount.
+
+**Image.** `deploy/hf-space/Dockerfile`: a node stage builds the frontend
+with base `/app/`; the python stage follows `backend/Dockerfile` (python
+3.11-slim, `libgomp1`, `backend/requirements.txt`), runs as uid 1000 (Hugging
+Face's user) on port 7860, and copies `agentic/`, the frontend build and
+`data/`. `deploy/hf-space/Dockerfile.dockerignore` limits `data/` to what the
+API reads: `data/reference`, `data/processed` without the `_backup*` and
+`_experimental` copies, and only `lineups.parquet` / `matches.parquet` from
+`data/interim`. The `/publish` validation on the publish-hardening branch also
+reads those line-up tables. Environment set in the image:
+
+| Variable | Value |
+|---|---|
+| `PORT` | `7860` (`app_port` in the Space README) |
+| `WEB_CONCURRENCY` | `1` |
+| `FORWARDED_ALLOW_IPS` | `*`, with `--proxy-headers`, so the rate limiter sees client IPs behind Hugging Face's proxy. Any client can set `X-Forwarded-For`, so per-IP limits are best-effort. |
+| `RATE_LIMIT_PER_MINUTE` | `60` |
+| `ENABLE_DOCS` | `false` |
+| `CORS_ORIGINS` | empty: everything is same-origin |
+| `PUBLISH_ENABLED`, `PUBLISH_RATE_LIMIT_PER_MINUTE`, `PUBLISH_MAX_PER_HOUR`, `PUBLISH_MAX_ENTRIES` | `true`, `5`, `120`, `5000`. The publish-hardening branch reads these; older API versions ignore them. |
+
+Override any of these under the Space's **Settings → Variables and secrets**.
+
+**Storage is ephemeral.** `data/published/` (the `/publish` log) is writable
+but lives in the container, so the log is lost on every restart, rebuild or
+wake from sleep. That is acceptable for the challenge entry. To keep it, attach
+persistent storage (paid) and point the log there.
+
+**Sleep.** A Space on free CPU hardware sleeps after 48 hours without
+traffic. The next visit wakes it by restarting the container, which takes a
+while (not measured here; the app itself imports in about 6 s and loads the
+models on first use). A checker that hits a sleeping Space can time out. If the site must stay up
+until a deadline, open it at least every 48 hours, or move to paid hardware
+and set the sleep time in the Space settings.
+
+**Deploy (manual, owner only).** Docker is not needed locally; Hugging Face
+builds the image.
+
+1. On huggingface.co, create a Space: SDK **Docker**, template **Blank**,
+   hardware **CPU basic** (free: 2 vCPU, 16 GB RAM, which covers the 2 GB the
+   API needs).
+2. Have the trained artifacts in `data/` in this checkout (see "Artifacts").
+3. Assemble the Space repository. It copies the tracked source, the
+   artifacts, the Space `README.md` (with the YAML front matter Hugging Face
+   reads), `Dockerfile`, `.dockerignore` and a `.gitattributes` that puts
+   `*.parquet`, `*.lgb`, `*.npy`, `*.pkl` and any file of 5 MB or more in Git
+   LFS. Hugging Face rejects files over 10 MB that are not in LFS; the script
+   fails if there is one. It never commits or pushes.
+   ```bash
+   deploy/hf-space/build_space.sh ../xi-lab-space    # bash or Git Bash
+   ```
+   Measured on the current artifacts: 286 files, 170 MB, 163 MB of it in 19
+   LFS files. The largest file is `snapshots/t20/male/snapshots.parquet` at
+   80 MB.
+4. Push it (needs `git-lfs`; the script prints these with your path):
+   ```bash
+   hf auth login --add-to-git-credential   # paste a write token when asked
+   cd ../xi-lab-space
+   git init -b main
+   git remote add origin https://huggingface.co/spaces/<user>/<space>
+   git fetch origin && git reset --soft origin/main
+   git lfs install
+   git add -A
+   git commit -m "Deploy XI-Lab"
+   git push origin main
+   ```
+   Alternatively, `git clone` the Space first and pass the clone to
+   `build_space.sh`, which keeps its `.git`. Then skip the `init`, `remote`
+   and `fetch` lines.
+5. Follow the build under **Logs**. Then check
+   `https://<user>-<space>.hf.space/api/ready` (200, `t20/male` listed under
+   `simulation_available_for`), `/agent-manifest.json` (with
+   `access-control-allow-origin: *`), `/` and `/app/`. Then run the
+   conformance check against the public URL:
+   `node conformance/check_site.mjs https://<user>-<space>.hf.space/`.
+
+To redeploy, run steps 3 to 5 again on the same folder. The script replaces
+everything except `.git`.
+
+**Test it locally without Docker:**
+```bash
+cd frontend && VITE_BASE=/app/ npm run build && cd ..   # Git Bash: prefix MSYS_NO_PATHCONV=1
+CORS_ORIGINS= RATE_LIMIT_PER_MINUTE=60 ENABLE_DOCS=false \
+  uvicorn backend.app.space:app --port 7860
+```
+CI builds this image without artifacts and smoke-tests it: `/api/ready`
+answers 503, and the site, `/app/` and the CORS headers work.
+
 ## Health checks
 
 | Endpoint | Use | 200 when |

@@ -1,109 +1,205 @@
-// The Selection Room page. The buttons here and the agents' actions call the same
-// methods on App.page, so both follow one set of rules.
-import { API_BASE } from "./config.js";
+// The Selection Room page. The page's own buttons and the agents' actions call the same
+// methods on App.page, so both follow one set of rules. The API calls live in xi-api.js,
+// which the action bridge for other agent sites uses too.
+import {
+  ApiError,
+  FORMAT,
+  GENDER,
+  PITCHES,
+  SQUAD_MONTHS,
+  TOSSES,
+  api,
+  checkConditions,
+  compareXIs,
+  listTeams,
+  loadSquad,
+  orderXI,
 
-const FORMAT = "t20";
-const GENDER = "male";
-const PITCHES = ["auto", "balanced", "batting_friendly", "bowling_friendly", "spin_friendly", "seam_friendly"];
+  playerView,
+  predict,
+  recommend,
+  refuse,
+  resolveMatch,
+} from "./xi-api.js";
+
 const $ = (id) => document.getElementById(id);
+const PITCH_LABELS = {
+  auto: "Auto (from the data)",
+  balanced: "Balanced",
+  batting_friendly: "Batting friendly",
+  bowling_friendly: "Bowling friendly",
+  spin_friendly: "Spin friendly",
+  seam_friendly: "Seam friendly",
+};
+const ROLE_LABELS = {
+  pure_bat: "Batter",
+  keeper_bat: "Keeper-batter",
+  bat_allrounder: "Batting all-rounder",
+  bowl_allrounder: "Bowling all-rounder",
+  pure_bowl: "Bowler",
+};
+const roleClass = (role) =>
+  role === "keeper_bat" ? "keeper" : role === "pure_bowl" ? "bowl" : role.endsWith("allrounder") ? "allround" : "bat";
 
-async function api(path, body) {
-  const response = await fetch(API_BASE + path, body && {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) throw new Error(`The simulator answered ${response.status}`);
-  return response.json();
+/** What a failed API call means for an operation that changed nothing yet. */
+function refusalFrom(error, what) {
+  if (error instanceof ApiError) {
+    return refuse(error.stopped && error.message === "Stopped" ? `Stopped. ${what} did not change.` : `${error.message}. ${what} did not change.`);
+  }
+  throw error;
 }
-
-const refuse = (reason) => ({ ok: false, reason });
-const pct = (x) => `${Math.round(x * 100)}%`;
 
 class SelectionRoom {
   teams = [];
   team = "";
   opponent = "";
   pitch = "auto";
-  toss = null;
+  toss = "undecided";
   squad = [];
   opponentSquad = [];
   xi = [];
-  winProbability = null;
+  overs = null;
+  forecast = null;
   lastSwapTest = null;
+  lastPublished = null;
   version = 0;
+  /** The long task now running, such as "picking the XI", or null. */
+  job = null;
+  controller = null;
+  /** Called after every change, so the page can show it. Node tests leave it empty. */
+  onChange = () => {};
+  /** Called after an XI is published, by the button or by an agent, so the page can reload the public log. */
+  onPublished = () => {};
 
   async load() {
-    this.teams = (await api(`/teams?format=${FORMAT}&gender=${GENDER}&limit=30`)).map((t) => t.team);
-    if (!this.teams.length) throw new Error("The simulator has no match data yet");
-    for (const id of ["team", "opponent"]) {
-      $(id).replaceChildren(...this.teams.map((name) => new Option(name, name)));
+    const teams = await listTeams();
+    this.teams = teams.map((t) => t.team);
+    if (this.teams.length < 2) throw new ApiError("The XI-Lab API has no men's T20 match data yet");
+    const first = this.teams.includes("India") ? "India" : this.teams[0];
+    const second = this.teams.includes("Pakistan") && first !== "Pakistan" ? "Pakistan" : this.teams.find((t) => t !== first);
+    const result = await this.setContext({ team: first, opponent: second, pitch: "auto", toss: "undecided" });
+    if (result.ok === false) throw new ApiError(result.reason);
+    return result;
+  }
+
+  /** Start a long task, or refuse when one is running. */
+  begin(job) {
+    if (this.job) return refuse(`Wait: the page is still ${this.job}. Try again when it finishes, or press Stop.`);
+    this.job = job;
+    this.controller = new AbortController();
+    this.onChange();
+    return null;
+  }
+
+  end() {
+    this.job = null;
+    this.controller = null;
+    this.onChange();
+  }
+
+  /** Stop the running task, if any. Nothing it would have changed changes. */
+  stop() {
+    if (!this.controller) return refuse("Nothing is running");
+    this.controller.abort();
+    return { ok: true, stopped: this.job };
+  }
+
+  /**
+   * Set the match. A pick or swap started while this is loading waits for it, so it
+   * works on the new match instead of being refused when the squads arrive.
+   */
+  setContext(context) {
+    const pending = this.loadContext(context);
+    this.contextLoading = pending;
+    const clear = () => {
+      if (this.contextLoading === pending) this.contextLoading = null;
+    };
+    pending.then(clear, clear);
+    return pending;
+  }
+
+  /** Wait for a match change still loading, if any. */
+  async settled() {
+    while (this.contextLoading) await this.contextLoading.catch(() => {});
+  }
+
+  async loadContext({ team, opponent, pitch, toss }) {
+    const bad = checkConditions(pitch, toss);
+    if (bad) return bad;
+    let match;
+    try {
+      match = await resolveMatch(team, opponent);
+    } catch (error) {
+      return refusalFrom(error, "The match");
     }
-    $("pitch").replaceChildren(...PITCHES.map((p) => new Option(p.replace("_", " "), p)));
-    await this.setContext({ team: this.teams[0], opponent: this.teams[1], pitch: "auto", toss: "undecided" });
-    await this.renderLog();
-  }
-
-  async setContext({ team, opponent, pitch, toss }) {
-    if (!this.teams.includes(team)) return refuse(`Unknown team. Choose one of: ${this.teams.join(", ")}`);
-    if (!this.teams.includes(opponent)) return refuse(`Unknown opponent. Choose one of: ${this.teams.join(", ")}`);
-    if (team === opponent) return refuse("A team cannot play itself");
-    if (!PITCHES.includes(pitch)) return refuse(`Pitch must be one of: ${PITCHES.join(", ")}`);
-    const squadOf = async (name) =>
-      (await api(`/teams/${encodeURIComponent(name)}/squad?format=${FORMAT}&gender=${GENDER}&months=18`)).players;
-    const [squad, opponentSquad] = await Promise.all([squadOf(team), squadOf(opponent)]);
-    if (squad.length < 11) return refuse(`${team} has fewer than 11 recent players`);
-    if (opponentSquad.length < 11) return refuse(`${opponent} has fewer than 11 recent players`);
-    Object.assign(this, { team, opponent, pitch, toss: toss === "undecided" ? null : toss, squad, opponentSquad });
+    if (!match.ok) return match;
+    // Changing the match stops a pick in progress: its XI would be for the old match.
+    if (this.controller) this.controller.abort();
+    const version = ++this.version;
+    let squad, opponentSquad;
+    try {
+      [squad, opponentSquad] = await Promise.all([loadSquad(match.team), loadSquad(match.opponent)]);
+    } catch (error) {
+      this.onChange();
+      return refusalFrom(error, "The match");
+    }
+    if (version !== this.version) return refuse("The match was changed again while the squads were loading");
+    if (squad.length < 11) return refuse(`${match.team} has fewer than 11 players in its line-ups from the last ${SQUAD_MONTHS} months`);
+    if (opponentSquad.length < 11) return refuse(`${match.opponent} has fewer than 11 players in its line-ups from the last ${SQUAD_MONTHS} months`);
+    Object.assign(this, { team: match.team, opponent: match.opponent, pitch, toss, squad, opponentSquad });
     this.xi = [];
-    this.winProbability = null;
+    this.overs = null;
+    this.forecast = null;
     this.lastSwapTest = null;
     this.version += 1;
-    this.render();
-    return this.getState();
+    this.onChange();
+    return { ok: true, ...this.getState() };
   }
 
-  matchRequest() {
-    return { format: FORMAT, gender: GENDER, pitch_condition: this.pitch };
+  opponentXI() {
+    return this.opponentSquad.slice(0, 11);
   }
 
-  async pickXI() {
-    if (this.squad.length < 11) return refuse("Load a squad first");
+  /**
+   * Pick the XI for the page's match.
+   *
+   * :param options: {signal}, an outside AbortSignal, such as the action's timeout, that
+   *   stops the pick as the page's Stop button does.
+   */
+  async pickXI({ signal: outside } = {}) {
+    await this.settled();
+    if (this.squad.length < 11) return refuse("Choose two teams first");
+    const busy = this.begin("picking the XI");
+    if (busy) return busy;
     const version = this.version;
-    const result = await api("/recommend", {
-      ...this.matchRequest(),
-      squad: this.squad,
-      opponent_team: this.opponent,
-      toss_decision: this.toss,
-      max_overseas: 11,
-    });
-    const xi = result.xi.map((p) => this.squad.find((s) => s.player_id === p.player_id));
-    const chance = await this.winChance(xi);
-    if (version !== this.version) return refuse("The match settings changed while the XI was being picked");
-    this.xi = xi;
-    this.winProbability = chance;
-    this.lastSwapTest = null;
-    this.version += 1;
-    this.render();
-    return { ...this.getState(), warnings: result.warnings };
-  }
-
-  async winChance(xi) {
-    const result = await api("/simulate", {
-      ...this.matchRequest(),
-      toss_decision: this.toss,
-      team1: xi,
-      team2: this.opponentSquad.slice(0, 11),
-      n_sims: 4000,
-    });
-    return result.team1_win_prob + result.tie_prob / 2;
+    const { signal } = this.controller;
+    const controller = this.controller;
+    if (outside) outside.addEventListener("abort", () => controller.abort(), { once: true });
+    try {
+      const result = await recommend(this.team, this.squad, this.opponent, this.pitch, this.toss, { signal });
+      const xi = orderXI(result, this.squad);
+      if (xi.length !== 11) return refuse("The optimiser did not return a full XI. Nothing changed.");
+      const forecast = await predict(xi, this.opponentXI(), this.team, this.opponent, this.toss, { signal });
+      if (version !== this.version) return refuse("The match settings changed while the XI was being picked. Nothing changed.");
+      this.xi = xi;
+      this.overs = result.bowling_plan || {};
+      this.forecast = forecast;
+      this.lastSwapTest = null;
+      this.version += 1;
+      return { ok: true, ...this.getState(), warnings: result.warnings || [] };
+    } catch (error) {
+      return refusalFrom(error, "The XI");
+    } finally {
+      this.end();
+    }
   }
 
   swapped(outName, inName) {
+    if (this.xi.length !== 11) return refuse("Pick an XI first");
     const out = this.xi.findIndex((p) => p.name === outName);
     const incoming = this.squad.find((p) => p.name === inName);
-    if (out < 0) return refuse(`${outName} is not in the XI`);
-    if (!incoming) return refuse(`${inName} is not in the squad`);
+    if (out < 0) return refuse(`${outName} is not in the XI. Use a name from xi in website_get_selection_state.`);
+    if (!incoming) return refuse(`${inName} is not in the ${this.team} squad. Use a name from bench in website_get_selection_state.`);
     if (this.xi.includes(incoming)) return refuse(`${inName} is already in the XI`);
     const xi = [...this.xi];
     xi[out] = incoming;
@@ -114,122 +210,119 @@ class SelectionRoom {
   }
 
   async testSwap(outName, inName) {
+    await this.settled();
     const swap = this.swapped(outName, inName);
     if (!swap.ok) return swap;
-    const r = await api("/compare", {
-      ...this.matchRequest(),
-      team1_a: swap.xi,
-      team1_b: this.xi,
-      opponent: this.opponentSquad.slice(0, 11),
-      n_sims: 10000,
-    });
-    const unclear = r.ci_lower <= 0 && r.ci_upper >= 0;
-    this.lastSwapTest = {
-      out: outName,
-      in: inName,
-      change_in_win_chance_points: +(r.delta_wp * 100).toFixed(1),
-      range_points: [+(r.ci_lower * 100).toFixed(1), +(r.ci_upper * 100).toFixed(1)],
-      verdict: unclear ? "no clear difference" : r.delta_wp > 0 ? "swap looks better" : "swap looks worse",
-    };
-    this.render();
-    return { ok: true, ...this.lastSwapTest };
+    const busy = this.begin("testing a swap");
+    if (busy) return busy;
+    const version = this.version;
+    try {
+      const result = await compareXIs(swap.xi, this.xi, this.opponentXI(), this.team, this.opponent, this.pitch, this.toss, {
+        signal: this.controller.signal,
+      });
+      if (version !== this.version) return refuse("The XI changed while the swap was being tested");
+      this.lastSwapTest = { out: outName, in: inName, ...result };
+      this.onChange();
+      return { ok: true, ...this.lastSwapTest };
+    } catch (error) {
+      return refusalFrom(error, "The XI");
+    } finally {
+      this.end();
+    }
   }
 
   async applySwap(outName, inName) {
+    await this.settled();
     const swap = this.swapped(outName, inName);
     if (!swap.ok) return swap;
+    const busy = this.begin("making a swap");
+    if (busy) return busy;
     const version = this.version;
-    const chance = await this.winChance(swap.xi);
-    if (version !== this.version) return refuse("The XI changed while the swap was being checked");
-    this.xi = swap.xi;
-    this.winProbability = chance;
-    this.lastSwapTest = null;
-    this.version += 1;
-    this.render();
-    return this.getState();
+    try {
+      const forecast = await predict(swap.xi, this.opponentXI(), this.team, this.opponent, this.toss, { signal: this.controller.signal });
+      if (version !== this.version) return refuse("The XI changed while the swap was being made. Nothing changed.");
+      this.xi = swap.xi;
+      // The optimiser's bowling plan was for the old XI.
+      this.overs = null;
+      this.forecast = forecast;
+      this.lastSwapTest = null;
+      this.version += 1;
+      return { ok: true, ...this.getState() };
+    } catch (error) {
+      return refusalFrom(error, "The XI");
+    } finally {
+      this.end();
+    }
   }
 
+  /** The read-only check publish() runs first. site.js runs it before its dialog opens. */
   checkPublish(expectedVersion) {
+    if (this.job) return refuse(`Wait: the page is still ${this.job}`);
     if (this.xi.length !== 11) return refuse("Pick an XI before publishing");
-    if (expectedVersion !== this.version) return refuse("The XI changed. Read it again before publishing");
-    return { ok: true };
+    if (expectedVersion !== this.version) {
+      return refuse(`The XI changed since it was read (version ${expectedVersion}, now ${this.version}). Read it again before publishing`);
+    }
+    return { ok: true, match: `${this.team} v ${this.opponent}`, xi: this.xi.map((p) => p.name) };
+  }
+
+  /** The body /publish stores. */
+  publishBody() {
+    return {
+      format: FORMAT,
+      gender: GENDER,
+      pitch_condition: this.pitch,
+      team: this.team,
+      opponent: this.opponent,
+      toss_decision: this.toss === "undecided" ? null : this.toss,
+      xi: this.xi.map((p) => p.name),
+    };
   }
 
   async publish(expectedVersion) {
     const check = this.checkPublish(expectedVersion);
     if (!check.ok) return check;
-    const entry = await api("/publish", {
-      ...this.matchRequest(),
-      team: this.team,
-      opponent: this.opponent,
-      toss_decision: this.toss,
-      xi: this.xi.map((p) => p.name),
-    });
-    $("published").textContent = `Published at ${entry.published_at}. Fingerprint ${entry.sha256.slice(0, 16)}`;
-    await this.renderLog();
-    return { ok: true, ...entry };
+    let entry;
+    try {
+      entry = await api("/publish", this.publishBody());
+    } catch (error) {
+      // An answer such as 400, 422 or 429 means the log refused it, so nothing was stored.
+      // With no answer it may have been stored: the runtime reports that as unknown.
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+        return refuse(`${error.message}. The XI was not published.`);
+      }
+      throw error;
+    }
+    this.lastPublished = { published_at: entry.published_at, fingerprint: entry.sha256, match: `${entry.team} v ${entry.opponent}` };
+    this.onChange();
+    this.onPublished();
+    return { ok: true, ...this.lastPublished, xi: entry.xi };
   }
 
   getState() {
-    const player = (p) => ({
-      name: p.name,
-      role: p.role,
-      keeper: p.is_keeper,
-      bat_rating: p.bat_rating,
-      bowl_rating: p.bowl_rating,
-      recent_matches: p.recent_matches,
-    });
+    const xi = this.xi.map((p, i) => ({
+      batting_position: i + 1,
+      ...playerView(p),
+      overs: this.overs ? this.overs[p.player_id] || 0 : null,
+    }));
     return {
       version: this.version,
       format: "men's T20",
-      teams: [...this.teams],
-      pitch_options: [...PITCHES],
       team: this.team,
       opponent: this.opponent,
       pitch: this.pitch,
-      toss: this.toss || "undecided",
-      xi: this.xi.map(player),
-      bench: this.squad.filter((p) => !this.xi.includes(p)).map(player),
-      estimated_win_chance: this.winProbability === null ? null : pct(this.winProbability),
+      toss: this.toss,
+      pitch_options: [...PITCHES],
+      toss_options: [...TOSSES],
+      busy: this.job,
+      xi,
+      bowling_plan: this.xi.length ? (this.overs ? "from the optimiser" : "unknown after a manual swap") : null,
+      bench: this.squad.filter((p) => !this.xi.includes(p)).map(playerView),
+      forecast: this.forecast,
+      opponent_basis: this.team ? `${this.opponent}'s 11 most-capped players in the last ${SQUAD_MONTHS} months.` : null,
       last_swap_test: this.lastSwapTest,
-      note: "Estimates from a simulation that is often close to a coin flip in back-tests. Not betting advice.",
+      last_published: this.lastPublished,
+      note: "Win chances are estimates from a calibrated model. Not betting advice. Team names: website_list_teams.",
     };
-  }
-
-  render() {
-    $("team").value = this.team;
-    $("opponent").value = this.opponent;
-    $("pitch").value = this.pitch;
-    $("toss").value = this.toss || "undecided";
-    const row = (p) => {
-      const li = document.createElement("li");
-      const role = p.role.replaceAll("_", " ") + (p.is_keeper ? ", keeper" : "");
-      li.append(Object.assign(document.createElement("strong"), { textContent: p.name }), ` ${role}`);
-      return li;
-    };
-    $("xi").replaceChildren(...this.xi.map(row));
-    $("xi-empty").hidden = this.xi.length > 0;
-    $("chance").textContent = this.winProbability === null ? "" : `Estimated win chance: ${pct(this.winProbability)}`;
-    $("publish").disabled = this.xi.length !== 11;
-    const fill = (id, list) => $(id).replaceChildren(...list.map((p) => new Option(p.name, p.name)));
-    fill("swap-out", this.xi);
-    fill("swap-in", this.squad.filter((p) => !this.xi.includes(p)));
-    $("swap").hidden = this.xi.length !== 11 || this.squad.length <= 11;
-    const t = this.lastSwapTest;
-    $("swap-result").textContent = t
-      ? `${t.in} for ${t.out}: ${t.verdict} (${t.change_in_win_chance_points} points, range ${t.range_points.join(" to ")})`
-      : "";
-  }
-
-  async renderLog() {
-    const entries = await api("/publish?limit=5");
-    $("log").replaceChildren(
-      ...entries.map((e) => {
-        const li = document.createElement("li");
-        li.textContent = `${e.published_at.slice(0, 16).replace("T", " ")} UTC: ${e.team} v ${e.opponent} (${e.sha256.slice(0, 10)})`;
-        return li;
-      }),
-    );
   }
 }
 
@@ -237,35 +330,253 @@ export class App {
   static page = new SelectionRoom();
 }
 
-if (typeof document !== "undefined") {
-  const page = App.page;
-  const run = async (work) => {
-    $("page-status").textContent = "Working…";
+// ---------------------------------------------------------------------------------------
+// The page's own controls. Everything below runs only in a browser.
+
+class PageView {
+  static page = App.page;
+
+  static start() {
+    const page = PageView.page;
+    page.onChange = () => PageView.render();
+    page.onPublished = () => PageView.renderLog();
+    $("pitch").replaceChildren(...PITCHES.map((p) => new Option(PITCH_LABELS[p], p)));
+    for (const id of ["team", "opponent", "pitch", "toss"]) $(id).addEventListener("change", PageView.changeContext);
+    $("pick").addEventListener("click", () => PageView.run(() => page.pickXI(), "Picking the XI. The optimiser simulates candidate XIs, so this can take a minute."));
+    $("stop").addEventListener("click", () => page.stop());
+    $("test-swap").addEventListener("click", () =>
+      PageView.run(() => page.testSwap($("swap-out").value, $("swap-in").value), "Testing the swap over 10,000 simulated matches…"),
+    );
+    $("apply-swap").addEventListener("click", () => PageView.run(() => page.applySwap($("swap-out").value, $("swap-in").value), "Making the swap…"));
+    $("publish").addEventListener("click", PageView.publish);
+    $("retry").addEventListener("click", PageView.boot);
+    $("log-refresh").addEventListener("click", PageView.renderLog);
+    PageView.showNetworkUrl();
+    PageView.boot();
+  }
+
+  /** The URL other agent sites put in their tools: this folder, then the network name. */
+  static showNetworkUrl() {
+    const url = new URL("selection_room", new URL("./", import.meta.url)).href;
+    $("network-url").textContent = url;
+    $("copy-url").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        $("copy-url").textContent = "Copied";
+      } catch {
+        getSelection().selectAllChildren($("network-url"));
+        $("copy-url").textContent = "Selected";
+      }
+      setTimeout(() => ($("copy-url").textContent = "Copy"), 2000);
+    });
+  }
+
+  static async boot() {
+    $("offline").hidden = true;
+    await PageView.run(async () => {
+      try {
+        const result = await PageView.page.load();
+        const teams = [...PageView.page.teams].sort((a, b) => a.localeCompare(b));
+        for (const id of ["team", "opponent"]) $(id).replaceChildren(...teams.map((name) => new Option(name, name)));
+        $("team-count").textContent = `${teams.length} men's T20 teams with matches in the last 12 months.`;
+        PageView.render();
+        return result;
+      } catch (error) {
+        $("offline").hidden = false;
+        $("offline-reason").textContent = error.message;
+        throw error;
+      }
+    }, "Loading teams and squads…");
+    PageView.renderLog();
+  }
+
+  static changeContext() {
+    PageView.run(
+      () =>
+        PageView.page.setContext({
+          team: $("team").value,
+          opponent: $("opponent").value,
+          pitch: $("pitch").value,
+          toss: $("toss").value,
+        }),
+      "Loading squads…",
+    );
+  }
+
+  /** Run one of the page's operations and report the outcome in the status line. */
+  static async run(work, message) {
+    const status = $("page-status");
+    status.dataset.tone = "busy";
+    status.textContent = message;
     try {
       const result = await work();
-      $("page-status").textContent = result && result.ok === false ? result.reason : "";
+      if (result && result.ok === false) {
+        status.dataset.tone = "warn";
+        status.textContent = result.reason;
+      } else {
+        status.dataset.tone = "";
+        status.textContent = "";
+      }
+      return result;
     } catch (error) {
-      $("page-status").textContent = `${error.message}. Check that the simulator API is running.`;
+      status.dataset.tone = "warn";
+      status.textContent = `${error.message}.`;
+      return null;
+    } finally {
+      PageView.render();
     }
-  };
-  const changeContext = () =>
-    run(() =>
-      page.setContext({
-        team: $("team").value,
-        opponent: $("opponent").value,
-        pitch: $("pitch").value,
-        toss: $("toss").value,
-      }),
-    );
-  for (const id of ["team", "opponent", "pitch", "toss"]) $(id).addEventListener("change", changeContext);
-  $("pick").addEventListener("click", () => run(() => page.pickXI()));
-  $("test-swap").addEventListener("click", () => run(() => page.testSwap($("swap-out").value, $("swap-in").value)));
-  $("apply-swap").addEventListener("click", () => run(() => page.applySwap($("swap-out").value, $("swap-in").value)));
-  $("publish").addEventListener("click", () => {
+  }
+
+  static async publish() {
+    const page = PageView.page;
     const version = page.version;
-    if (window.confirm(`Publish this ${page.team} XI? It goes on a public log and cannot be removed.`)) {
-      run(() => page.publish(version));
+    const check = page.checkPublish(version);
+    if (!check.ok) {
+      $("page-status").dataset.tone = "warn";
+      $("page-status").textContent = check.reason;
+      return;
     }
-  });
-  run(() => page.load());
+    const dialog = $("publish-dialog");
+    $("publish-match").textContent = check.match;
+    $("publish-xi").replaceChildren(...check.xi.map((name) => Object.assign(document.createElement("li"), { textContent: name })));
+    dialog.returnValue = "";
+    dialog.showModal();
+    $("publish-dialog-title").focus();
+    const choice = await new Promise((resolve) => dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true }));
+    $("publish").focus();
+    if (choice !== "confirm") return;
+    // page.publish() reloads the public log through onPublished.
+    await PageView.run(() => page.publish(version), "Publishing…");
+  }
+
+  static render() {
+    const page = PageView.page;
+    const state = page.getState();
+    const busy = !!page.job;
+    document.body.classList.toggle("is-busy", busy);
+    for (const [id, value] of [["team", page.team], ["opponent", page.opponent], ["pitch", page.pitch], ["toss", page.toss]]) {
+      if (value && $(id).value !== value) $(id).value = value;
+    }
+    $("pick").disabled = busy || page.squad.length < 11;
+    // Always shown, and enabled only while a task runs, so it never appears as a new
+    // panel that looks like a question.
+    $("stop").disabled = !busy;
+    $("progress").hidden = !busy;
+    $("match-title").textContent = page.team ? `${page.team} v ${page.opponent}` : "Choose a match";
+    $("match-meta").textContent = page.team
+      ? `${PITCH_LABELS[page.pitch]} pitch · ${page.toss === "undecided" ? "toss undecided" : page.toss === "bat" ? `${page.team} bat first` : `${page.team} bowl first`} · squad of ${page.squad.length}`
+      : "";
+
+    $("xi").replaceChildren(...state.xi.map(PageView.playerRow));
+    $("xi-empty").hidden = state.xi.length > 0;
+    $("xi-legend").hidden = state.xi.length === 0;
+    PageView.renderForecast(state.forecast);
+    $("publish").disabled = busy || state.xi.length !== 11;
+
+    const fill = (id, list) => {
+      const keep = $(id).value;
+      $(id).replaceChildren(...list.map((p) => new Option(p.name, p.name)));
+      if (list.some((p) => p.name === keep)) $(id).value = keep;
+    };
+    fill("swap-out", page.xi);
+    fill("swap-in", page.squad.filter((p) => !page.xi.includes(p)));
+    const canSwap = page.xi.length === 11 && page.squad.length > 11;
+    $("swap").hidden = !canSwap;
+    $("swap-empty").hidden = canSwap;
+    for (const id of ["test-swap", "apply-swap"]) $(id).disabled = busy;
+    PageView.renderSwap(state.last_swap_test);
+
+    const pub = state.last_published;
+    $("published").textContent = pub ? `Published ${pub.match} at ${pub.published_at.replace("T", " ").replace("+00:00", " UTC")}. Fingerprint ${pub.fingerprint.slice(0, 16)}…` : "";
+  }
+
+  static playerRow(p) {
+    const li = document.createElement("li");
+    li.className = "player";
+    const num = Object.assign(document.createElement("span"), { className: "player-num", textContent: String(p.batting_position) });
+    const main = document.createElement("span");
+    main.className = "player-main";
+    const name = Object.assign(document.createElement("span"), { className: "player-name", textContent: p.name });
+    const role = Object.assign(document.createElement("span"), {
+      className: `badge role-${roleClass(p.role)}`,
+      textContent: ROLE_LABELS[p.role] || p.role.replaceAll("_", " "),
+    });
+    main.append(name, role);
+    if (!p.rated) main.append(Object.assign(document.createElement("span"), { className: "badge caution", textContent: "unrated" }));
+    const stats = document.createElement("span");
+    stats.className = "player-stats tnum";
+    stats.textContent = `bat ${p.bat_rating} · bowl ${p.bowl_rating}${p.overs ? ` · ${p.overs} ov` : ""}`;
+    li.append(num, main, stats);
+    return li;
+  }
+
+  static renderForecast(f) {
+    const box = $("forecast");
+    box.hidden = !f;
+    if (!f) return;
+    $("forecast-team").textContent = f.team;
+    $("forecast-opponent").textContent = f.opponent;
+    $("forecast-chance").textContent = f.win_chance;
+    $("forecast-opp-chance").textContent = f.opponent_win_chance;
+    const bar = $("forecast-bar");
+    bar.style.setProperty("--share", `${Math.round(f.team_win_prob * 1000) / 10}%`);
+    bar.setAttribute("aria-valuenow", String(Math.round(f.team_win_prob * 100)));
+    bar.setAttribute("aria-valuetext", `${f.team} ${f.win_chance}, ${f.opponent} ${f.opponent_win_chance}`);
+    const call = $("forecast-call");
+    call.textContent = f.firm_call ? `Firm call: ${f.firm_call}` : "Too close to call";
+    call.className = `badge ${f.firm_call ? "firm" : "neutral"}`;
+    $("forecast-record").textContent = `${f.firm_call_record} Calculated ${f.moment}, with data to ${f.data_through}.`;
+  }
+
+  static renderSwap(t) {
+    const box = $("swap-result");
+    if (!t) {
+      box.replaceChildren();
+      return;
+    }
+    const tone = t.verdict === "swap looks better" ? "firm" : t.verdict === "swap looks worse" ? "against" : "neutral";
+    const head = document.createElement("p");
+    head.append(Object.assign(document.createElement("strong"), { textContent: `${t.in} for ${t.out}` }), " ");
+    head.append(Object.assign(document.createElement("span"), { className: `badge ${tone}`, textContent: t.verdict }));
+    const detail = Object.assign(document.createElement("p"), {
+      className: "small tnum",
+      textContent:
+        `Simulator: ${t.simulated_change_points > 0 ? "+" : ""}${t.simulated_change_points} points (95% range ${t.simulated_range_points.join(" to ")}) over ${t.simulations.toLocaleString("en")} paired matches.` +
+        (t.model_change_points == null ? "" : ` Calibrated model: ${t.model_change_points > 0 ? "+" : ""}${t.model_change_points} points, to ${t.model_win_chance_after}.`),
+    });
+    box.replaceChildren(head, detail);
+  }
+
+  static async renderLog() {
+    const body = $("log");
+    try {
+      const entries = await api("/publish?limit=8");
+      $("log-empty").hidden = entries.length > 0;
+      body.replaceChildren(
+        ...entries.map((e) => {
+          const li = document.createElement("li");
+          const details = document.createElement("details");
+          const summary = document.createElement("summary");
+          const when = Object.assign(document.createElement("time"), {
+            dateTime: e.published_at,
+            textContent: e.published_at.slice(0, 16).replace("T", " ") + " UTC",
+          });
+          summary.append(Object.assign(document.createElement("strong"), { textContent: `${e.team} v ${e.opponent}` }), " ", when);
+          const xi = Object.assign(document.createElement("p"), { className: "small", textContent: (e.xi || []).join(", ") });
+          const hash = Object.assign(document.createElement("p"), { className: "small mono", textContent: `sha256 ${e.sha256}` });
+          details.append(summary, xi, hash);
+          li.append(details);
+          return li;
+        }),
+      );
+    } catch (error) {
+      $("log-empty").hidden = false;
+      $("log-empty").textContent = `Could not load the public log: ${error.message}.`;
+    }
+  }
 }
+
+if (typeof document !== "undefined" && document.getElementById("pick")) {
+  PageView.start();
+}
+

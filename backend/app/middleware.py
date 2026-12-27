@@ -23,8 +23,9 @@ from backend.app.services.artifacts import ArtifactUnavailableError
 
 log = logging.getLogger("xilab.http")
 
-# CPU-heavy endpoints the optional rate limiter applies to.
-COMPUTE_PATHS = ("/simulate", "/compare", "/predict", "/recommend", "/publish")
+# CPU-heavy endpoints the optional rate limiter applies to. "/match/" is the
+# GET versions of /recommend, /predict and /compare (routers/match.py).
+COMPUTE_PATHS = ("/simulate", "/compare", "/predict", "/recommend", "/publish", "/match/")
 
 _STD_ATTRS = set(logging.LogRecord("", 0, "", 0, "", None, None).__dict__) | {"message"}
 
@@ -58,6 +59,20 @@ def configure_logging(level: str = "INFO") -> None:
     root.addHandler(handler)
     root.setLevel(getattr(logging, level, logging.INFO))
     root.propagate = False
+
+
+def route_path(scope) -> str:
+    """The request path relative to where this app is mounted.
+
+    When the API is mounted under a prefix (backend/app/space.py mounts it at
+    /api), Starlette keeps the full path in scope["path"] and puts the prefix
+    in scope["root_path"]. Path-based checks must strip it, or "/api/simulate"
+    would never match "/simulate"."""
+    path = scope.get("path", "")
+    root = scope.get("root_path", "")
+    if root and path.startswith(root) and (len(path) == len(root) or path[len(root)] == "/"):
+        return path[len(root) :] or "/"
+    return path
 
 
 def _client_ip(scope) -> str:
@@ -121,7 +136,7 @@ class SecurityHeadersMiddleware:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        path = scope.get("path", "")
+        path = route_path(scope)
         is_docs = path in ("/docs", "/redoc") or path.startswith("/docs/")
 
         async def send_wrapper(message):
@@ -210,6 +225,40 @@ class BodySizeLimitMiddleware:
         return {"detail": f"Request body too large (limit {self.max_bytes} bytes)"}
 
 
+class SlidingWindowLimiter:
+    """At most `limit` hits per key in any `window` seconds; limit <= 0 means
+    unlimited. In-memory and per process. Thread-safe."""
+
+    def __init__(self, limit: int, window: float = 60.0, max_keys: int = 10_000):
+        self.limit = limit
+        self.window = window
+        self.max_keys = max_keys
+        self._hits: dict[str, deque] = {}
+        self._lock = threading.Lock()
+
+    def hit(self, key: str, now: float | None = None) -> int | None:
+        """Record a hit for `key`. Returns None when allowed, else the number
+        of seconds to wait (for Retry-After); a refused hit is not recorded."""
+        if self.limit <= 0:
+            return None
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            q = self._hits.setdefault(key, deque())
+            while q and now - q[0] > self.window:
+                q.popleft()
+            if len(q) >= self.limit:
+                return max(1, int(self.window - (now - q[0])) + 1)
+            q.append(now)
+            if len(self._hits) > self.max_keys:  # bound memory under IP churn
+                for k in [k for k, v in self._hits.items() if not v][: self.max_keys // 2]:
+                    del self._hits[k]
+        return None
+
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
+
 class RateLimitMiddleware:
     """Sliding-window limit of `per_minute` requests per client IP on the
     compute-heavy paths. Disabled when per_minute == 0 (the default).
@@ -223,33 +272,18 @@ class RateLimitMiddleware:
         self.app = app
         self.per_minute = per_minute
         self.paths = tuple(paths)
-        self._hits: dict[str, deque] = {}
-        self._lock = threading.Lock()
+        self._limiter = SlidingWindowLimiter(per_minute, 60.0)
 
     async def __call__(self, scope, receive, send):
         if (
             scope["type"] != "http"
             or self.per_minute <= 0
             or scope.get("method") == "OPTIONS"
-            or not scope.get("path", "").startswith(self.paths)
+            or not route_path(scope).startswith(self.paths)
         ):
             return await self.app(scope, receive, send)
-        now = time.monotonic()
-        key = _client_ip(scope)
-        with self._lock:
-            q = self._hits.setdefault(key, deque())
-            while q and now - q[0] > 60:
-                q.popleft()
-            if len(q) >= self.per_minute:
-                retry = max(1, int(60 - (now - q[0])) + 1)
-                limited = True
-            else:
-                q.append(now)
-                limited = False
-            if len(self._hits) > 10_000:  # bound memory under IP churn
-                for k in [k for k, v in self._hits.items() if not v][:5000]:
-                    del self._hits[k]
-        if limited:
+        retry = self._limiter.hit(_client_ip(scope))
+        if retry is not None:
             return await _send_json(
                 send,
                 429,

@@ -1,0 +1,33 @@
+# Screenshots for Devpost
+
+For you, the entrant, and for the step that captures them. The rules need one or more screenshots. Devpost shows them in a gallery with a caption each, so the order below is the gallery order. Devpost may use the first image as the project thumbnail.
+
+**Placeholders in this file:**
+
+| Placeholder | Replace with |
+|---|---|
+| `https://<space-url>/` | The public Hugging Face Space URL |
+
+## How to capture
+
+- Desktop shots: 1920x1080 browser window, page zoom 100%, PNG. Mobile shot: 390 px wide.
+- Save each file under `docs/submission/screenshots/` with the exact filename below.
+- Capture from the live Space if it is up. A local run (`backend.app.space` on port 7860) shows the same pages.
+- Add the model key off screen. The key field must never be visible. If it is, crop or blur it before saving.
+- Use one match for the board shots: Pakistan against India, spin friendly pitch. Then shots 2 and 3 tell one story.
+- No bookmarks bar, extensions or other tabs in view. No personal names or emails in view.
+
+## The list
+
+| # | Filename | URL and state | Caption |
+|---|---|---|---|
+| 1 | `01-selection-room.png` | `https://<space-url>/`, desktop, top of the page: header, "Pick the XI. Then let an agent argue with it." and the three steps, with the match controls below. | The XI-Lab Selection Room: an open agentic website for picking a men's T20 XI. A selector agent picks and explains the XI, and a challenger agent argues for the player left out. |
+| 2 | `02-xi-picked.png` | Same page after **Pick the XI** (or the agent's pick). The XI card shows the batting order with roles, ratings and overs, and the "Calibrated forecast" meter with its badge ("Firm call: ..." or "Too close to call"). | The XI in batting order, from the site's optimiser. The win chance comes from a calibrated match model, which names a winner only when one side reaches its cut-off. |
+| 3 | `03-publish-dialog.png` | Same page after **Publish this XI**, with the dialog "Publish this XI?" open, showing the match, the XI and the buttons "Publish the XI" and "Keep it private". | Publishing is irreversible, so the page asks first and shows exactly what will go on the public log. An agent cannot skip this step. |
+| 4 | `04-model-settings.png` | Selection meeting, **AI model settings** open, showing the provider list. Key field empty. | Bring your own key. The visitor picks the provider and model, with free tiers listed. The key stays in the browser and goes only to that provider. |
+| 5 | `05-for-agent-sites.png` | Same page, scrolled to "Call this network from your site", with the network URL, the Copy button and the file list. | Other agentic websites can run this network for their own visitors. They get only public reads, such as a suggested XI or a forecast. Publishing stays on this page. |
+| 6 | `06-mobile.png` | `https://<space-url>/` at 390 px wide, the XI card with the forecast in view. | The Selection Room on a phone. |
+| 7 | `07-app-results.png` | `https://<space-url>/app/results`, T20, men's. The "Firm calls · accuracy" panel in view. | XI-Lab's Results page. On unseen 2026 men's T20 matches, firm calls were right 85.5% of the time, on about one match in four. Overall accuracy was 61.9%. |
+| 8 | `08-app-simulator.png` | `https://<space-url>/app/simulate`, T20 men's, after a run, with the "Model's call" box and the calibrated win chances in view. | The XI-Lab app's simulator. The "Model's call" gives the calibrated model's firm call, or says the match is too close to call. |
+
+Check every caption against its screenshot before you upload it. If a number or label on screen differs from the caption, change the caption to match the screen.

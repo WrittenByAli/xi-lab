@@ -8,10 +8,17 @@ from dataclasses import dataclass
 
 log = logging.getLogger("xilab.config")
 
-# The Vite dev server and `vite preview`. In production the frontend is
-# served from the same origin as the API (nginx proxies /api), so CORS is
-# not needed there at all; set CORS_ORIGINS only for a split-origin deploy.
-DEFAULT_CORS_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000")
+# Local development only: the Vite dev server / `vite preview` (:3000) and the
+# agentic site served by the agentify-website skill's serve_site.mjs (:8080).
+# In production the frontend is served from the same origin as the API (nginx
+# proxies /api; the Space serves everything from one app), so CORS is not
+# needed there at all; set CORS_ORIGINS only for a split-origin deploy.
+DEFAULT_CORS_ORIGINS = (
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:8080",
+    "http://127.0.0.1:8080",
+)
 
 
 @dataclass(frozen=True)
@@ -21,6 +28,11 @@ class Settings:
     rate_limit_per_minute: int
     log_level: str
     enable_docs: bool
+    # POST /publish (backend/app/routers/publish.py)
+    publish_enabled: bool = True
+    publish_rate_limit_per_minute: int = 5
+    publish_max_per_hour: int = 120
+    publish_max_entries: int = 5000
 
 
 def _int(name: str, default: int, minimum: int = 0) -> int:
@@ -62,4 +74,8 @@ def load() -> Settings:
         rate_limit_per_minute=_int("RATE_LIMIT_PER_MINUTE", 0),
         log_level=os.environ.get("LOG_LEVEL", "INFO").upper(),
         enable_docs=_bool("ENABLE_DOCS", True),
+        publish_enabled=_bool("PUBLISH_ENABLED", True),
+        publish_rate_limit_per_minute=_int("PUBLISH_RATE_LIMIT_PER_MINUTE", 5),
+        publish_max_per_hour=_int("PUBLISH_MAX_PER_HOUR", 120),
+        publish_max_entries=_int("PUBLISH_MAX_ENTRIES", 5000, minimum=1),
     )

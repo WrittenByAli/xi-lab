@@ -5,15 +5,23 @@
       "name": "selection_room",
       "front_man": "selector",
       "hocon": "./selection_room.network.json",
-      "description": "Pick a cricket XI with agents that simulate the match, argue for who missed out and publish only when you confirm.",
+      "description": "Pick a men's T20 XI with an optimiser, hear the case for who missed out tested by simulation, get a calibrated win forecast, and publish the XI once you confirm.",
       "tags": [
-        "agentified-website"
+        "agentified-website",
+        "cricket",
+        "t20",
+        "team-selection",
+        "sports-analytics",
+        "simulation",
+        "forecasting"
       ],
       "sample_queries": [
-        "Pick Pakistan's XI against India on a spin friendly pitch",
-        "Who is the unluckiest player to miss out? Test it.",
-        "Publish this XI",
-        "Can you tell me who to bet on?"
+        "Pick India's XI against Pakistan on a spin friendly pitch, batting first.",
+        "Who is the unluckiest player to miss out? Test the swap.",
+        "Who wins Australia v England, and is it a firm call?",
+        "How accurate are your forecasts?",
+        "Publish this XI.",
+        "Who should I bet on tonight?"
       ]
     }
   ],
@@ -26,7 +34,7 @@
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Local agents and page actions only."
+    "note": "Calls no partner sites. Other agent sites may run this network: they get only the public reads that bridge/bridge-actions.js shares (teams, squads, a suggested XI, forecasts, the model record and the public log), never this page's actions."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
@@ -36,7 +44,7 @@
     "reason": "This is a static bundle; a public MCP facade requires an application host."
   },
   "theme": {
-    "primary": "#146c43"
+    "primary": "#8d282b"
   },
   "linking": {
     "protocol": "nsdeploy-link/v1",
@@ -70,11 +78,17 @@
     "bridge": "./bridge/action-bridge.html",
     "agentTools": [
       "get_selection_state",
-      "set_match_context",
+      "choose_match",
       "pick_xi",
       "test_swap",
       "apply_swap",
-      "publish_xi"
+      "publish_xi",
+      "list_teams",
+      "get_squad",
+      "forecast_match",
+      "get_model_record",
+      "get_public_log",
+      "suggest_xi"
     ]
   }
 }

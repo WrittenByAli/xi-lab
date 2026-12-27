@@ -14,7 +14,7 @@ when you report a problem: it is also in the server log line for that request.
 | 404 | Unknown player, team or route | `{"detail": "..."}` |
 | 413 | Body over `MAX_BODY_BYTES` (default 256 KiB), declared or streamed | `{"detail": "Request body too large (limit N bytes)"}` |
 | 422 | Invalid input: wrong type, out of bounds, unknown enum value, duplicate player, or an XI that can't be legally formed | `{"detail": [{"loc": [...], "msg": "...", "type": "..."}]}` or `{"detail": "..."}`. The offending input is not echoed back. |
-| 429 | Rate limit (only when `RATE_LIMIT_PER_MINUTE` > 0), on `/simulate`, `/compare`, `/recommend`, `/publish` | `{"detail": "..."}` plus a `Retry-After` header |
+| 429 | Rate limit (only when `RATE_LIMIT_PER_MINUTE` > 0), on `/simulate`, `/compare`, `/predict`, `/recommend`, `/match/*`, `/publish` (one budget per IP across all of them); `POST /publish` also has its own limit (below) | `{"detail": "..."}` plus a `Retry-After` header |
 | 503 | A required model or data artifact is missing or unreadable, e.g. simulation for a format/gender with no trained model | `{"detail": "No trained match model for ODI male. Simulation is currently available for: t20/male."}` |
 | 500 | Bug | `{"detail": "Internal server error", "request_id": "..."}`. No stack trace or path; the traceback is in the server log. |
 
@@ -187,6 +187,39 @@ the latencies are relative.
 Latency (dev machine, see docs/DEPLOYMENT.md): about 30 ms without an
 opponent and about 5-6 s with one for a 16-player squad.
 
+### `GET /match/recommend`, `GET /match/predict`, `GET /match/compare`
+Read-only versions of `POST /recommend`, `/predict` and `/compare` that take team
+names and player ids in the query string. The server builds the player lists from
+`GET /teams/{team}/squad` (same `format`, `gender`, `months`), cuts each entry to the
+`PlayerIn` fields and calls the POST route's code, so the response is the same JSON as
+the POST below would give. `agentic/xi-api.js` calls these first and falls back to the
+POST routes on a 404 `"Not Found"` or a 405, so these routes never answer with that bare
+detail.
+
+Shared query parameters: `team`, `opponent` (required, 1-100 chars, names as in
+`/teams`, must differ), `format` (default `t20`), `gender` (default `male`), `months`
+(3-36, default 18), `toss_decision` (`bat`/`bowl` from `team`'s side; omit for
+undecided). `xi` is repeated (`xi=id1&xi=id2...`).
+
+| Route | Extra query | Same as |
+|---|---|---|
+| `/match/recommend` | `pitch_condition` (default `auto`), `max_overseas` (0-11, default 4) | `POST /recommend` with `squad` = the team's squad cut to its 30 most-capped, `opponent_team` = `opponent` |
+| `/match/predict` | `xi`: 0 or 11 player_ids of `team`'s squad; none = its 11 most-capped | `POST /predict` with `team1` = those players in that order, `team2` = the opponent's 11 most-capped, `team1_name`/`team2_name` set |
+| `/match/compare` | `xi` (11 ids, batting order), `out` (in `xi`), `in` (in the squad, not in `xi`), `pitch_condition`, `n_sims` (100-20,000, default 10,000) | `POST /compare` with `team1_b` = `xi`, `team1_a` = `xi` with `out` replaced by `in` in the same slot, `opponent` = the opponent's 11 most-capped, `team1_name`/`opponent_name` set |
+
+Errors: 404 `{"detail": "Unknown team 'X': no male t20 line-ups in the last 18
+months"}` (or `Unknown opponent ...`); 422 with a string detail for a wrong `xi`
+count, a duplicate, a player not in the team's squad (`Not <team> players in its
+line-ups from the last N months: ...`), a bad swap, a team playing itself or a side
+with fewer than 11 players; 422 in the list form for an out-of-bounds parameter;
+405 for a POST. The POST routes' own errors (503 without a model, 422 for an XI
+that can't be formed) pass through unchanged.
+
+Caching: every API response, these included, carries `Cache-Control: no-store`
+(set by the security-headers middleware), so no proxy or browser stores a forecast
+for a model or line-up data that may have changed. The routes are rate limited with
+the POST routes.
+
 ### `GET /player/search?q=&limit=`
 Case-insensitive **literal** substring match on player names. `q` is 2-100
 chars and `limit` 1-100.
@@ -217,7 +250,41 @@ never shown under the wrong label. Where nothing exists, `/results` returns
 Published predictions and their resolved accuracy (`limit` 1-500). Malformed
 records are skipped and logged. A corrupt file returns 503.
 
-### `POST /publish`, `GET /publish...`
-Public append-only XI log (owned by the agentic work; see
-`backend/app/routers/publish.py`). It writes `data/published/xi_log.jsonl`,
-so the deployment needs that directory to be writable.
+### `POST /publish`
+Announces an XI on a public, append-only log (`data/published/xi_log.jsonl`;
+the deployment needs that directory writable). There is no update or delete
+route and no authentication, so the input is checked strictly.
+
+Body (unknown fields are refused):
+
+| Field | Type | Default | Limits |
+|---|---|---|---|
+| `team` | string | required | 1-100 chars; a team in the line-up data for `format`/`gender` |
+| `opponent` | string | required | same as `team`, and different from it |
+| `format` | enum | `t20` | `t20`, `odi`, `test` |
+| `gender` | enum | `male` | `male`, `female` |
+| `pitch_condition` | enum | `auto` | as in `/recommend` |
+| `toss_decision` | enum or null | null | `bat`, `bowl` |
+| `xi` | string[] | required | exactly 11 different names, 1-100 chars each; each must have played for `team` (names as `/teams/{team}/squad` gives them) |
+
+No text field may contain control or invisible format characters (including
+bidi overrides), `<` or `>`, or leading/trailing spaces.
+
+Response 200: the record, `{team, opponent, format, gender, pitch_condition,
+toss_decision, xi, published_at, sha256}`. `sha256` is over the canonical
+JSON of the other fields. Header `X-Publish-Result` is `new`, or `existing`
+when the same XI (same fields, same order) is already on the log; the
+existing record is then returned and nothing is added. The record holds no
+IP address, headers or other client data.
+
+| Status | When |
+|---|---|
+| 422 | Bad shape or enum, wrong count, duplicate names, unknown team or opponent, a name not in that team's line-ups. Shape errors use the list form; the real-player check uses `{"detail": "Not <team> players in the match data: ..."}` or `{"detail": "Unknown team: ..."}` |
+| 429 | More than `PUBLISH_RATE_LIMIT_PER_MINUTE` (default 5) POSTs from one IP in a minute, invalid ones included. `Retry-After` header |
+| 503 | `PUBLISH_ENABLED=false`; the log has `PUBLISH_MAX_ENTRIES` (default 5000) entries; more than `PUBLISH_MAX_PER_HOUR` (default 120) new entries this hour across all clients (`Retry-After`); or no line-up data to check the XI against |
+
+### `GET /publish?limit=&offset=`
+Records, newest first. `limit` 1-100 (default 20), `offset` 0-1,000,000
+(default 0, skips that many of the newest). Header `X-Total-Count` is the
+total number of records. Only the fields above are returned; malformed lines
+in the file are skipped.

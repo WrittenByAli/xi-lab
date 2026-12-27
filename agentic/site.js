@@ -18,7 +18,7 @@ export class AssistantMount {
   /**
    * The first chat message once the visitor has a key: what the assistant can do here.
    */
-  static GREETING = "Tell me your team, the opponent and the pitch, and I will pick an XI, argue for who missed out, and publish it when you confirm.";
+  static GREETING = "Tell me your team, the opponent and the pitch. I will pick a men's T20 XI, have the challenger argue for who missed out and test it, give you the calibrated win chance, and publish the XI only when you confirm.";
 
   /**
    * The confirmation dialog's words for each irreversible action. Name each button after
@@ -61,6 +61,7 @@ export class AssistantMount {
       if (!needsKey) {
         AssistantMount.greet();
       }
+      AssistantMount.offerSamples();
       return booted.engine;
     } catch (error) {
       // The page must keep working without the assistant.
@@ -68,6 +69,26 @@ export class AssistantMount {
       console.error("Assistant startup failed", error);
       return null;
     }
+  }
+
+  /**
+   * Show the sample questions next to the chat. Pressing one puts it in the message box
+   * and focuses the box; nothing is sent until the visitor presses Send.
+   */
+  static offerSamples() {
+    const box = document.querySelector("#samples");
+    const input = document.querySelector("#ns-input");
+    if (!box || !input) {
+      return;
+    }
+    for (const button of box.querySelectorAll("[data-sample]")) {
+      button.addEventListener("click", () => {
+        input.value = button.textContent.trim();
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        input.focus();
+      });
+    }
+    box.hidden = false;
   }
 
   /**
@@ -222,8 +243,10 @@ export class AssistantMount {
       }
       const state = App.page.getState();
       return {
-        "Match": `${state.team} v ${state.opponent}`,
-        "XI": state.xi.map((p) => p.name).join(", "),
+        "Match": check.match,
+        "Pitch and toss": `${state.pitch.replaceAll("_", " ")} pitch, ${state.toss === "undecided" ? "toss undecided" : `${state.team} ${state.toss} first`}`,
+        "XI in batting order": check.xi.join(", "),
+        "Where it goes": "The public log on this site, with a timestamp and fingerprint. Anyone can read it.",
       };
     }
     return {};

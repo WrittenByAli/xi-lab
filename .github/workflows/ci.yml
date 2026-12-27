@@ -133,3 +133,21 @@ jobs:
           docker rm -f api
       - name: Build frontend image
         run: docker build -f frontend/Dockerfile -t xi-lab-frontend:ci frontend/
+      # The one-container Hugging Face Space image (deploy/hf-space). The
+      # runner has no trained artifacts, so it builds without them and the
+      # API reports 503 on /ready; the site, the React app and /health work.
+      - name: Build Space image
+        run: docker build -f deploy/hf-space/Dockerfile -t xi-lab-space:ci .
+      - name: Smoke-test Space container
+        run: |
+          docker run -d --name space -p 7860:7860 xi-lab-space:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:7860/api/health && break; sleep 2; done
+          curl -fsS http://127.0.0.1:7860/api/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:7860/api/ready)" = "503"
+          curl -fsS -D - -o /dev/null http://127.0.0.1:7860/agent-manifest.json | grep -i '^access-control-allow-origin: \*'
+          curl -fsS -D - -o /dev/null http://127.0.0.1:7860/.well-known/nsdeploy.json | grep -i '^access-control-allow-origin: \*'
+          curl -fsS http://127.0.0.1:7860/ | grep -q '<html'
+          curl -fsS http://127.0.0.1:7860/app/results | grep -q 'id="root"'
+          curl -fsS http://127.0.0.1:7860/app/ | grep -q '/app/assets/'
+          docker logs space
+          docker rm -f space
