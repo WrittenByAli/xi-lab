@@ -11,6 +11,7 @@ from backend.app.routers import (
     live,
     player,
     predict,
+    publish,
     recommend,
     results,
     simulate,
@@ -61,6 +62,7 @@ app.include_router(player.router, prefix="/player", tags=["players"])
 app.include_router(live.router, prefix="/live", tags=["live"])
 app.include_router(results.router, prefix="/results", tags=["evaluation"])
 app.include_router(teams.router, prefix="/teams", tags=["teams"])
+app.include_router(publish.router, prefix="/publish", tags=["publish"])
 
 
 @app.get("/health", tags=["ops"])
