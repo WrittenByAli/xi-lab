@@ -78,7 +78,7 @@
     "bridge": "./bridge/action-bridge.html",
     "agentTools": [
       "get_selection_state",
-      "set_match_context",
+      "choose_match",
       "pick_xi",
       "test_swap",
       "apply_swap",

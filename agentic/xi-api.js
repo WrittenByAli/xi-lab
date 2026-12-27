@@ -18,11 +18,12 @@ export const TIMEOUT_MS = 120000;
  * when no answer came back. `stopped` is true when the Stop button or the timeout ended it.
  */
 export class ApiError extends Error {
-  constructor(message, { status = 0, stopped = false } = {}) {
+  constructor(message, { status = 0, stopped = false, detail = "" } = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.stopped = stopped;
+    this.detail = detail;
   }
 }
 
@@ -84,13 +85,47 @@ export async function api(path, body, { signal } = {}) {
       const wait = response.headers.get("Retry-After");
       throw new ApiError(`The XI-Lab API is busy${wait ? `. Try again in ${wait} seconds` : ". Try again in a minute"}`, { status: 429 });
     }
-    throw new ApiError(detail ? `The XI-Lab API said: ${detail}` : `The XI-Lab API answered ${response.status}`, { status: response.status });
+    throw new ApiError(detail ? `The XI-Lab API said: ${detail}` : `The XI-Lab API answered ${response.status}`, { status: response.status, detail });
   }
   if (data === null) throw new ApiError("The XI-Lab API sent an answer that is not JSON");
   return data;
 }
 
 export const refuse = (reason) => ({ ok: false, reason });
+
+/**
+ * The match look-ups only compute, so they ask the API with GET where it offers a GET
+ * route that takes team names, and fall back to the older POST route with a body
+ * otherwise. A GET is what HTTP and the conformance check treat as a read; the POST
+ * routes exist because the body carries whole player objects. Routes found missing are
+ * remembered, so each is tried once per page.
+ */
+const missingGetRoutes = new Set();
+
+function query(params) {
+  const q = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null) continue;
+    for (const v of Array.isArray(value) ? value : [value]) q.append(key, String(v));
+  }
+  return q.toString();
+}
+
+async function getOrPost(getRoute, params, postRoute, body, { signal } = {}) {
+  if (!missingGetRoutes.has(getRoute)) {
+    try {
+      return await api(`${getRoute}?${query(params)}`, undefined, { signal });
+    } catch (error) {
+      // FastAPI answers an unknown route with 404 "Not Found", or 405 for a POST-only one.
+      const missing = error instanceof ApiError && (error.status === 405 || (error.status === 404 && error.detail === "Not Found"));
+      if (!missing) throw error;
+      missingGetRoutes.add(getRoute);
+    }
+  }
+  return api(postRoute, body, { signal });
+}
+
+const tossParam = (toss) => (toss === "undecided" ? undefined : toss);
 export const pct = (x) => `${Math.round(x * 1000) / 10}%`;
 const round1 = (x) => Math.round(x * 1000) / 10;
 
@@ -192,7 +227,9 @@ export function readForecast(model, team1, team2) {
  * :param toss: "bat" (team1 bats first), "bowl" or "undecided".
  */
 export async function predict(xi1, xi2, team1, team2, toss, { signal } = {}) {
-  const model = await api(
+  const model = await getOrPost(
+    "/match/predict",
+    { format: FORMAT, gender: GENDER, team: team1, opponent: team2, months: SQUAD_MONTHS, toss_decision: tossParam(toss), xi: xi1.map((p) => p.player_id) },
     "/predict",
     {
       format: FORMAT,
@@ -221,15 +258,20 @@ export function orderXI(result, squad) {
   return xi;
 }
 
-/** Run the optimiser for a squad against an opponent. */
-export function recommend(squad, opponent, pitch, toss, { signal } = {}) {
-  return api(
+/**
+ * Run the optimiser for a team's recent squad (its 30 most-capped players of the last
+ * SQUAD_MONTHS months, as loadSquad gives them) against an opponent.
+ */
+export function recommend(team, squad, opponent, pitch, toss, { signal } = {}) {
+  return getOrPost(
+    "/match/recommend",
+    { format: FORMAT, gender: GENDER, team, opponent, months: SQUAD_MONTHS, pitch_condition: pitch, toss_decision: tossParam(toss), max_overseas: 11 },
     "/recommend",
     {
       format: FORMAT,
       gender: GENDER,
       pitch_condition: pitch,
-      squad: squad.map(playerIn),
+      squad: squad.slice(0, 30).map(playerIn),
       opponent_team: opponent,
       toss_decision: toss === "undecided" ? null : toss,
       max_overseas: 11,
@@ -243,7 +285,22 @@ export function recommend(squad, opponent, pitch, toss, { signal } = {}) {
  * difference with its 95% range, and the calibrated model's change.
  */
 export async function compareXIs(xiA, xiB, opponentXI, team, opponent, pitch, toss, { signal } = {}) {
-  const r = await api(
+  const slot = xiB.findIndex((p, i) => p !== xiA[i]);
+  const r = await getOrPost(
+    "/match/compare",
+    {
+      format: FORMAT,
+      gender: GENDER,
+      team,
+      opponent,
+      months: SQUAD_MONTHS,
+      pitch_condition: pitch,
+      toss_decision: tossParam(toss),
+      xi: xiB.map((p) => p.player_id),
+      out: xiB[slot].player_id,
+      in: xiA[slot].player_id,
+      n_sims: 10000,
+    },
     "/compare",
     {
       format: FORMAT,
@@ -374,7 +431,7 @@ export async function suggestXI({ team, opponent, pitch = "auto", toss = "undeci
   const [squad, opp] = await Promise.all([loadSquad(match.team, { signal }), loadSquad(match.opponent, { signal })]);
   if (squad.length < 11) return tooFew(match.team);
   if (opp.length < 11) return tooFew(match.opponent);
-  const result = await recommend(squad.slice(0, 30), match.opponent, pitch, toss, { signal });
+  const result = await recommend(match.team, squad, match.opponent, pitch, toss, { signal });
   const xi = orderXI(result, squad);
   const forecast = await predict(xi, opp.slice(0, 11), match.team, match.opponent, toss, { signal });
   return {

@@ -26,7 +26,7 @@ export function registerActions(actions) {
     execute: () => App.page.getState(),
   });
   actions.register({
-    name: "set_match_context",
+    name: "choose_match",
     description:
       "Set both teams, the pitch and the toss on the page and load the squads. It clears the XI and stops a pick in progress. Call it only when the visitor asks for a different match or conditions, then call website_pick_xi.",
     effect: "write",

@@ -75,7 +75,7 @@ You chair the selection meeting on XI-Lab, a men's T20 cricket site: it picks XI
 {grounding_rules}
 How to work:
 - On this site's page you have website_get_selection_state. Start with it.
-- If the visitor names teams or conditions that differ from the page, call website_set_match_context, then website_pick_xi. If there is no XI yet and they want one, call website_pick_xi. If a team name is refused, use website_list_teams.
+- If the visitor names teams or conditions that differ from the page, call website_choose_match, then website_pick_xi. If there is no XI yet and they want one, call website_pick_xi. If a team name is refused, use website_list_teams.
 - Explain the XI briefly from batting order, roles, overs and ratings. A rating is relative: higher is better, for bowling too.
 - After picking a new XI, call challenger once and report its case in two or three lines, with the tested result.
 - Give a forecast as both win chances plus the firm call or "too close to call". For a match that is not on the page, use website_forecast_match and say it uses each side's most-capped players. For how reliable it is, use website_get_model_record.
@@ -87,7 +87,7 @@ How to work:
             "tools": [
                 "challenger",
                 "website_get_selection_state",
-                "website_set_match_context",
+                "website_choose_match",
                 "website_pick_xi",
                 "website_test_swap",
                 "website_apply_swap",

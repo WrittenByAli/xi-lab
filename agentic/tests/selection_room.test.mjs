@@ -83,6 +83,9 @@ class FakeApi {
         warnings: [],
       });
     }
+    if (path === "/match/predict" && FakeApi.getRoutes && method === "GET") {
+      return FakeApi.fetch(`${BASE}/api/predict`, { method: "POST", body: JSON.stringify({ toss_decision: u.searchParams.get("toss_decision") }) });
+    }
     if (path === "/predict") {
       return FakeApi.json({
         team1_win_prob: 0.81,
@@ -109,6 +112,8 @@ class FakeApi {
     if (path === "/publish") return FakeApi.json([...FakeApi.published].reverse());
     return FakeApi.json({ detail: "Not Found" }, 404);
   }
+
+  static getRoutes = false;
 
   static posts(path) {
     return FakeApi.requests.filter((r) => r.method === "POST" && r.url.endsWith(path));
@@ -222,7 +227,7 @@ test("agentTools are local page actions or public bridge reads", async () => {
     assert.ok(loaded.manifest.actions.agentTools.includes(name), name);
     if (page.has(name)) assert.equal(page.get(name).effect, "read", name);
   }
-  for (const name of ["get_selection_state", "set_match_context", "pick_xi", "test_swap", "apply_swap", "publish_xi"]) {
+  for (const name of ["get_selection_state", "choose_match", "pick_xi", "test_swap", "apply_swap", "publish_xi"]) {
     assert.ok(!shared.has(name), `the bridge must not share ${name}`);
   }
   const publish = page.get("publish_xi");
@@ -386,7 +391,7 @@ test("API failures and Stop refuse without changing the page", async () => {
   assert.equal(page.job, null);
 });
 
-test("set_match_context resolves names and refuses bad matches", async () => {
+test("choose_match resolves names and refuses bad matches", async () => {
   const page = App.page;
   const ok = await page.setContext({ team: " australia ", opponent: "india", pitch: "spin_friendly", toss: "bat" });
   assert.equal(ok.ok, true);
@@ -423,4 +428,26 @@ test("the bridge's reads work with no page", async () => {
   assert.equal(unknown.ok, false);
   const log = await shared.get("get_public_log").execute({}, {});
   assert.equal(log.entries[0].team, "India");
+});
+
+test("the match look-ups use the API's GET routes when it has them", async () => {
+  // The first calls above found no GET routes, so the page fell back to POST and
+  // remembered that. A new page module would try GET again; here the fallback is checked
+  // by the earlier tests, and the GET form by a fresh import.
+  FakeApi.getRoutes = true;
+  const fresh = await import(`../xi-api.js?fresh=${Date.now()}`);
+  const squad = FakeApi.squad("India", 11);
+  const before = FakeApi.posts("/predict").length;
+  const forecast = await fresh.predict(squad, FakeApi.squad("Pakistan", 11), "India", "Pakistan", "bat");
+  assert.equal(forecast.win_chance, "81%");
+  const get = FakeApi.requests.findLast((r) => r.url.includes("/match/predict"));
+  assert.equal(get.method, "GET");
+  const params = new URL(get.url).searchParams;
+  assert.equal(params.get("team"), "India");
+  assert.equal(params.get("opponent"), "Pakistan");
+  assert.equal(params.get("toss_decision"), "bat");
+  assert.deepEqual(params.getAll("xi"), squad.map((p) => p.player_id));
+  // Only the fake's own forwarding POST, none from the page.
+  assert.equal(FakeApi.posts("/predict").length, before + 1);
+  FakeApi.getRoutes = false;
 });

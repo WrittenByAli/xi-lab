@@ -154,7 +154,7 @@ class SelectionRoom {
     const controller = this.controller;
     if (outside) outside.addEventListener("abort", () => controller.abort(), { once: true });
     try {
-      const result = await recommend(this.squad, this.opponent, this.pitch, this.toss, { signal });
+      const result = await recommend(this.team, this.squad, this.opponent, this.pitch, this.toss, { signal });
       const xi = orderXI(result, this.squad);
       if (xi.length !== 11) return refuse("The optimiser did not return a full XI. Nothing changed.");
       const forecast = await predict(xi, this.opponentXI(), this.team, this.opponent, this.toss, { signal });
@@ -432,7 +432,9 @@ class PageView {
       if (value && $(id).value !== value) $(id).value = value;
     }
     $("pick").disabled = busy || page.squad.length < 11;
-    $("stop").hidden = !busy;
+    // Always shown, and enabled only while a task runs, so it never appears as a new
+    // panel that looks like a question.
+    $("stop").disabled = !busy;
     $("progress").hidden = !busy;
     $("match-title").textContent = page.team ? `${page.team} v ${page.opponent}` : "Choose a match";
     $("match-meta").textContent = page.team
