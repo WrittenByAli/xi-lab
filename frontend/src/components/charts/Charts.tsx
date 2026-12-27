@@ -327,7 +327,7 @@ export function RankedBars({
     <ol className="space-y-2.5">
       {shown.map((it, i) => (
         <li key={it.label} className="group grid grid-cols-[1.5rem_minmax(0,9rem)_1fr_auto] sm:grid-cols-[1.5rem_minmax(0,13rem)_1fr_5.5rem] items-center gap-3" title={it.note}>
-          <span className="stat text-[11px] text-ink-4 text-right">{i + 1}</span>
+          <span className="stat text-[11px] text-ink-3 text-right">{i + 1}</span>
           <span className="truncate text-[13px] text-ink-2 group-hover:text-ink">{it.label}</span>
           <div className="h-[6px] rounded-full bg-paper-3">
             <motion.div
@@ -353,7 +353,11 @@ export function TableToggle({ children, label = 'Show the numbers' }: { children
       <button type="button" className="text-[12px] text-ink-3 underline decoration-rule-strong underline-offset-2 hover:text-ink cursor-pointer" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {open ? 'Hide the numbers' : label}
       </button>
-      {open && <div className="mt-3 overflow-x-auto">{children}</div>}
+      {open && (
+        <div className="mt-3 overflow-x-auto" tabIndex={0} role="region" aria-label="Chart data table">
+          {children}
+        </div>
+      )}
     </div>
   )
 }

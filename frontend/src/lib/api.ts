@@ -47,6 +47,8 @@ export interface PlayerSummary {
 export interface RecommendResponse {
   xi: PlayerSummary[]
   win_prob: number
+  /** 'rating_score' when no opponent was given: a normalised rating, not a probability. */
+  win_prob_kind?: 'rating_score' | 'simulated'
   batting_order: string[]
   bowling_plan: Record<string, number>
   tie_set: string[][]
@@ -62,12 +64,27 @@ export interface ScoreDistribution {
   q90: number
 }
 
+/** Calibrated match-outcome model (ml/models/match). Sums to 1; no tie. */
+export interface MatchModelPrediction {
+  team1_win_prob: number
+  team2_win_prob: number
+  moment: 'pre_toss' | 'post_toss'
+  model_version: string
+  data_through: string | null
+  n_unknown_players: number
+  warnings: string[]
+}
+
 export interface SimulateResponse {
   team1_win_prob: number
   team2_win_prob: number
   tie_prob: number
   team1_scores: ScoreDistribution
   team2_scores: ScoreDistribution
+  batting_first?: 'team1' | 'team2' | 'both'
+  warnings?: string[]
+  /** Headline probability when a calibrated model exists for this format. */
+  model?: MatchModelPrediction | null
 }
 
 export interface PhaseRating {
@@ -111,6 +128,17 @@ export interface BacktestMetrics {
   accuracy: number | null
   kelly_roi: number | null
   calibration: { bin_center: number; predicted_mean: number; actual_mean: number; count: number }[]
+  test_period?: string | null
+  model_version?: string | null
+  model_type?: string | null
+  accuracy_ci95?: [number, number] | null
+  brier_ci95?: [number, number] | null
+  log_loss_ci95?: [number, number] | null
+  balanced_accuracy?: number | null
+  macro_f1?: number | null
+  ece?: number | null
+  confidence_table?: { min_confidence: number; coverage: number; n: number; accuracy: number }[] | null
+  subsets?: Record<string, { n: number; accuracy: number; accuracy_ci95?: [number, number] }> | null
 }
 
 export interface TeamSummary {
@@ -152,6 +180,10 @@ export interface CompareResponse {
   ci_upper: number
   team_a_wp: number
   team_b_wp: number
+  warnings?: string[]
+  model_team_a?: MatchModelPrediction | null
+  model_team_b?: MatchModelPrediction | null
+  model_delta_wp?: number | null
 }
 
 export interface PredictionRecord {
@@ -175,6 +207,9 @@ export interface MatchContext {
   venue?: string | null
   pitchCondition?: PitchCondition
   tossDecision?: TossDecision | null
+  /** Team names feed the calibrated model's team-level features (team Elo, head-to-head). */
+  team1Name?: string | null
+  team2Name?: string | null
 }
 
 export const api = {
@@ -221,6 +256,8 @@ export const api = {
         pitch_condition: ctx.pitchCondition ?? 'auto',
         toss_decision: ctx.tossDecision ?? null,
         n_sims: nSims,
+        team1_name: ctx.team1Name || null,
+        team2_name: ctx.team2Name || null,
       }),
     }),
 
@@ -275,6 +312,8 @@ export const api = {
         venue: ctx.venue || null,
         pitch_condition: ctx.pitchCondition ?? 'auto',
         n_sims: nSims,
+        team1_name: ctx.team1Name || null,
+        opponent_name: ctx.team2Name || null,
       }),
     }),
 }

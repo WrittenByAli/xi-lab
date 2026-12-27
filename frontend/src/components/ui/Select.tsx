@@ -152,9 +152,20 @@ export default function Select<T extends string = string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        aria-label={label && !id ? label : undefined}
+        // With no <label for>, name the button "Label: value" so the visible
+        // text is part of the accessible name (WCAG 2.5.3).
+        aria-label={label && !id ? `${label}: ${selected ? selected.label + (selected.meta ? ` ${selected.meta}` : '') : placeholder}` : undefined}
         onClick={() => (open ? close() : openList())}
         onKeyDown={(e) => {
+          // Focus moves into the list a moment after it opens; keys pressed in
+          // that gap used to be swallowed by the trigger. Hand them on.
+          if (open) {
+            if (canSearch && e.key.length === 1) {
+              e.preventDefault()
+              setQuery((q) => q + e.key)
+            } else onListKey(e)
+            return
+          }
           if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
             e.preventDefault()
             if (!open) openList()
@@ -169,7 +180,7 @@ export default function Select<T extends string = string>({
       >
         <span className={clsx('min-w-0 truncate', selected ? 'text-ink' : 'text-ink-4')}>{selected ? selected.label : placeholder}</span>
         <span className="flex shrink-0 items-center gap-2">
-          {selected?.meta && <span className="stat hidden text-[11px] text-ink-4 sm:inline">{selected.meta}</span>}
+          {selected?.meta && <span className="stat hidden text-[11px] text-ink-3 sm:inline"> {selected.meta}</span>}
           <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.25, ease: EASE }} className="text-ink-3 group-hover:text-ink">
             <ChevronDown className="h-3.5 w-3.5" />
           </motion.span>
@@ -250,7 +261,10 @@ export default function Select<T extends string = string>({
                     initial={{ opacity: 0, x: -4 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.2, delay: Math.min(i, 10) * 0.015 }}
-                    onMouseEnter={() => setActive(i)}
+                    // Only real pointer movement moves the highlight: a cursor resting
+                    // over the list (or the list scrolling under it) used to steal the
+                    // active option from keyboard and type-ahead navigation.
+                    onMouseMove={(e) => (e.movementX || e.movementY) && active !== i && setActive(i)}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => choose(o)}
                     className="relative mx-1 flex cursor-pointer items-start gap-2.5 rounded-[3px] px-2.5 py-2"
@@ -267,7 +281,7 @@ export default function Select<T extends string = string>({
                       <span className={clsx('block text-[13px] leading-snug', isSel ? 'font-medium text-ink' : 'text-ink-2')}>{o.label}</span>
                       {o.hint && <span className="mt-0.5 block max-w-[300px] text-[11px] leading-snug text-ink-3">{o.hint}</span>}
                     </span>
-                    {o.meta && <span className="stat relative shrink-0 pt-px text-[11px] text-ink-4">{o.meta}</span>}
+                    {o.meta && <span className="stat relative shrink-0 pt-px text-[11px] text-ink-3">{o.meta}</span>}
                     <span className="relative w-3.5 shrink-0 pt-0.5">
                       <AnimatePresence>
                         {isSel && (

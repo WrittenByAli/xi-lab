@@ -86,7 +86,17 @@ export default function Compare() {
     setLoading(true)
     setError('')
     try {
-      setResult(await api.compare(teamA, teamB, opponent, format, gender, { venue, pitchCondition }, N_SIMS))
+      setResult(
+        await api.compare(
+          teamA,
+          teamB,
+          opponent,
+          format,
+          gender,
+          { venue, pitchCondition, team1Name: nameA ?? nameB, team2Name: nameOpp },
+          N_SIMS,
+        ),
+      )
     } catch (e) {
       setError(apiErrorText(e, 'The comparison failed.'))
     }
@@ -251,7 +261,7 @@ export default function Compare() {
               <h3 className="font-display text-[26px] leading-none">Side by side</h3>
             </div>
             <p className="mb-3 text-[12px] text-ink-3">Built from the ratings of the players as entered, before any simulation.</p>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Side-by-side comparison table">
               <table className="w-full min-w-[520px] text-[13px]">
                 <thead>
                   <tr className="text-left text-[11px] uppercase tracking-[0.12em] text-ink-3">
@@ -361,6 +371,24 @@ export default function Compare() {
                 )}{' '}
                 The interval covers simulation noise only, not errors in the player ratings themselves.
               </Notice>
+
+              {result.model_team_a && result.model_team_b && result.model_delta_wp != null && (
+                <div className="mt-6 border-t border-rule pt-4" data-testid="model-compare">
+                  <div className="eyebrow mb-2">Second opinion · calibrated match model</div>
+                  <p className="text-[14px] leading-relaxed text-ink-2">
+                    {labelA} <b className="tnum">{Math.round(result.model_team_a.team1_win_prob * 100)}%</b>, {labelB}{' '}
+                    <b className="tnum">{Math.round(result.model_team_b.team1_win_prob * 100)}%</b> against {oppLabel}: a difference of{' '}
+                    <b className="tnum">{signed(result.model_delta_wp * 100, 1)} pts</b>.{' '}
+                    {Math.sign(result.model_delta_wp) === Math.sign(result.delta_wp) || Math.abs(result.model_delta_wp) < 0.005
+                      ? 'It points the same way as the simulation.'
+                      : 'It points the other way from the simulation, so treat the difference as uncertain.'}
+                  </p>
+                  <p className="mt-1 text-[12px] text-ink-3">
+                    The model looks at XI strength, experience, venue and head-to-head, and was right about 62% of the time on unseen 2026 T20 matches. It has no
+                    confidence interval for a single change, so small differences mean little.
+                  </p>
+                </div>
+              )}
             </motion.div>
           ) : (
             <motion.div key="e" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="rounded-[4px] border border-dashed border-rule-strong">

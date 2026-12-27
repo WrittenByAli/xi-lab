@@ -11,10 +11,16 @@ const Simulator = lazy(() => import('./pages/Simulator'))
 const Players = lazy(() => import('./pages/Players'))
 const Results = lazy(() => import('./pages/Results'))
 const Compare = lazy(() => import('./pages/Compare'))
+const NotFound = lazy(() => import('./pages/NotFound'))
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 60_000, retry: 1 },
+    queries: {
+      staleTime: 60_000,
+      // One retry for network trouble and 5xx; a 4xx (no data for this
+      // format, unknown player) will not change on a second try.
+      retry: (count, err) => count < 1 && !/^4\d\d:/.test(err instanceof Error ? err.message : ''),
+    },
   },
 })
 
@@ -33,6 +39,7 @@ export default function App() {
                 <Route path="players" element={<Players />} />
                 <Route path="compare" element={<Compare />} />
                 <Route path="results" element={<Results />} />
+                <Route path="*" element={<NotFound />} />
               </Route>
             </Routes>
           </BrowserRouter>

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { animate, motion, useInView, useReducedMotion, type Variants } from 'framer-motion'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { animate, motion, useReducedMotion, type Variants } from 'framer-motion'
 
 export const EASE = [0.22, 1, 0.36, 1] as const
 
@@ -126,32 +126,51 @@ export function CountUp({
   className?: string
 }) {
   const ref = useRef<HTMLSpanElement>(null)
-  const inView = useInView(ref, { once: true })
   const reduce = useReducedMotion()
   const from = useRef(0)
+  const last = useRef(0)
+  // null means "show the real value". The DOM therefore always holds the true
+  // number unless a count is running on screen: before, a figure that was
+  // below the fold read 0 (and was announced as 0 by aria-live regions)
+  // until it was scrolled into view.
   const [shown, setShown] = useState<number | null>(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (value == null || Number.isNaN(value)) return
-    if (reduce || !inView) {
-      if (reduce) {
-        setShown(value)
-        from.current = value
-      }
+    const el = ref.current
+    const r = el?.getBoundingClientRect()
+    const visible = !!r && r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth
+    if (reduce || !visible) {
+      from.current = value
+      setShown(null)
       return
     }
-    const controls = animate(from.current, value, {
+    const start = from.current
+    last.current = start
+    setShown(start)
+    const controls = animate(start, value, {
       duration,
       ease: EASE,
-      onUpdate: (v) => setShown(v),
+      onUpdate: (v) => {
+        last.current = v
+        setShown(v)
+      },
+      onComplete: () => {
+        from.current = value
+        setShown(null)
+      },
     })
-    from.current = value
-    return () => controls.stop()
-  }, [value, inView, reduce, duration])
+    return () => {
+      controls.stop()
+      // Resume from wherever the count had got to (also keeps StrictMode's
+      // mount-unmount-mount from skipping the animation in development).
+      from.current = last.current
+    }
+  }, [value, reduce, duration])
 
   return (
     <span ref={ref} className={className}>
-      {value == null || Number.isNaN(value) ? '—' : format(shown ?? (reduce ? value : 0))}
+      {value == null || Number.isNaN(value) ? '—' : format(shown ?? value)}
     </span>
   )
 }

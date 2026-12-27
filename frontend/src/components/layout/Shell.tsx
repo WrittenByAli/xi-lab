@@ -9,6 +9,7 @@ import { useTheme } from '../../lib/theme'
 import Segmented from '../ui/Segmented'
 import Skeleton from '../ui/Skeleton'
 import { EASE } from '../ui/motion'
+import ErrorBoundary from './ErrorBoundary'
 
 export const NAV = [
   { to: '/', label: 'Overview', index: '01' },
@@ -26,10 +27,11 @@ const GENDER_OPTIONS = [
 
 function Wordmark() {
   return (
-    <NavLink to="/" className="group flex items-baseline gap-2.5 shrink-0" aria-label="XI-Lab overview">
+    <NavLink to="/" className="group flex items-baseline gap-2.5 shrink-0">
       <span className="font-display text-[26px] leading-none text-ink">
         XI<span className="text-oxblood">·</span>Lab
       </span>
+      <span className="sr-only">overview</span>
       <span className="hidden xl:inline eyebrow text-[10px]">Cricket selection engine</span>
     </NavLink>
   )
@@ -232,7 +234,9 @@ export default function Shell() {
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.35, ease: EASE }}
             >
-              <Suspense fallback={<PageFallback />}>{outlet}</Suspense>
+              <ErrorBoundary key={location.pathname}>
+                <Suspense fallback={<PageFallback />}>{outlet}</Suspense>
+              </ErrorBoundary>
             </motion.div>
           </AnimatePresence>
         </div>

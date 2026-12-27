@@ -131,7 +131,9 @@ export default function Dashboard() {
               <div key={f} className="bg-card p-5">
                 <div className="flex items-baseline justify-between">
                   <span className="font-display text-[26px]">{FORMAT_LABEL[f]}</span>
-                  <span className={`eyebrow ${trained ? 'text-pitch' : 'text-ink-4'}`}>{r.isLoading ? '…' : trained ? 'Backtested' : 'Not trained'}</span>
+                  <span className={`eyebrow ${trained ? 'text-pitch' : r.isError ? 'text-oxblood' : 'text-ink-3'}`}>
+                    {r.isLoading ? '…' : trained ? 'Backtested' : r.isError ? 'Unavailable' : 'Not trained'}
+                  </span>
                 </div>
                 <div className="mt-3 text-[13px] text-ink-2">
                   {r.isLoading ? (
@@ -140,6 +142,8 @@ export default function Dashboard() {
                     <>
                       <span className="tnum">{(r.data!.accuracy! * 100).toFixed(1)}%</span> accuracy on <span className="tnum">{r.data!.test_matches.toLocaleString()}</span> matches
                     </>
+                  ) : r.isError ? (
+                    'Could not load the backtest results from the API.'
                   ) : (
                     `No backtest file for ${genderWord} ${FORMAT_LABEL[f]} yet. Run the training pipeline for this format.`
                   )}

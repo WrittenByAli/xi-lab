@@ -133,12 +133,14 @@ const tokenRing: Record<string, string> = {
 export function assignSlots(players: GroundPlayer[]): Map<string, number> {
   const out = new Map<string, number>()
   const keeper = players.find((p) => p.is_keeper)
-  let next = keeper ? 1 : 0
   if (keeper) out.set(keeper.player_id, 0)
+  // Slot 0 stays free for a keeper added later, unless an XI without a keeper
+  // needs it: eleven non-keepers would otherwise run past the last slot.
+  let next = 1
   for (const p of players) {
     if (keeper && p.player_id === keeper.player_id) continue
-    if (next === 0) next = 1 // leave slot 0 for a keeper added later
-    out.set(p.player_id, next++)
+    if (next < SLOTS.length) out.set(p.player_id, next++)
+    else if (!keeper && ![...out.values()].includes(0)) out.set(p.player_id, 0)
   }
   return out
 }
@@ -203,7 +205,7 @@ export default function GroundXI({
       <ul aria-label="Players on the ground" className="absolute inset-0">
         <AnimatePresence>
           {players.map((p) => {
-            const slot = SLOTS[slots.get(p.player_id) ?? 0]
+            const slot = SLOTS[slots.get(p.player_id) ?? 0] ?? SLOTS[0]
             const pos = battingPosition?.get(p.player_id)
             return (
               <motion.li
@@ -220,7 +222,6 @@ export default function GroundXI({
                   onClick={() => onRemove?.(p.player_id)}
                   disabled={!onRemove}
                   title={onRemove ? `Send ${p.name} back to the squad` : p.name}
-                  aria-label={onRemove ? `Remove ${p.name} from the XI` : p.name}
                   className="group flex flex-col items-center gap-1 cursor-pointer disabled:cursor-default"
                 >
                   <span className="relative">
@@ -245,6 +246,7 @@ export default function GroundXI({
                       ) : null
                     })()}
                   </span>
+                  {onRemove && <span className="sr-only">, send {p.name} back to the squad</span>}
                 </button>
               </motion.li>
             )

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronDown, Loader2 } from 'lucide-react'
 import clsx from 'clsx'
 import { api } from '../../lib/api'
-import type { Gender, TeamSquad, TeamSummary } from '../../lib/api'
+import type { Gender, TeamSquad } from '../../lib/api'
 import Segmented from '../ui/Segmented'
 import Skeleton from '../ui/Skeleton'
 import Input from '../ui/Input'
@@ -31,27 +32,21 @@ export default function TeamLoader({
   className?: string
 }) {
   const [open, setOpen] = useState(false)
-  const [teams, setTeams] = useState<TeamSummary[]>([])
-  const [loading, setLoading] = useState(false)
   const [filter, setFilter] = useState('')
   const [busy, setBusy] = useState('')
   const [scope, setScope] = useState<'current' | 'all_time'>('current')
   const root = useRef<HTMLDivElement>(null)
 
+  const list = useQuery({ queryKey: ['teams', format, gender, 200], queryFn: () => api.listTeams(format, gender, 200), enabled: open })
+  const teams = list.data ?? []
+  const loading = list.isLoading
+  const failed = open && list.isError
+
   useEffect(() => {
-    if (!open) return
-    setLoading(true)
-    api
-      .listTeams(format, gender, 200)
-      .then(setTeams)
-      .catch(() => {
-        setTeams([])
-        onError?.('Could not load the team list from the API.')
-      })
-      .finally(() => setLoading(false))
+    if (failed) onError?.('Could not load the team list from the API.')
     // onError is a callback prop; re-running on its identity is not wanted
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, format, gender])
+  }, [failed])
 
   useEffect(() => {
     if (!open) return
@@ -136,7 +131,9 @@ export default function TeamLoader({
                     <Skeleton className="h-7" />
                   </li>
                 ))}
-              {!loading && shown.length === 0 && <li className="px-4 py-6 text-center text-[13px] text-ink-3">No teams found</li>}
+              {!loading && shown.length === 0 && (
+                <li className="px-4 py-6 text-center text-[13px] text-ink-3">{list.isError ? 'Could not load the teams.' : 'No teams found'}</li>
+              )}
               {!loading &&
                 shown.map((t) => (
                   <li key={t.team}>
