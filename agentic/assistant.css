@@ -1,5 +1,5 @@
 /* Assistant layout. Append to the site's stylesheet and set the colors to the site's palette. */
-.assistant { margin-top: 48px; }
+.assistant { margin-top: 0; }
 
 /* The runtime reads these variables for its chat, settings and agent panels.
    The chat background below also uses --ns-bg. White text sits on --ns-primary (the
@@ -7,15 +7,15 @@
    (Send while a turn is steered), so give both at least 4.5:1 contrast with white.
    --ns-accent also underlines the chat header. */
 #agent-app {
-  --ns-font: system-ui, sans-serif;
-  --ns-bg: #ffffff;
-  --ns-fg: #1f2328;
-  --ns-primary: #2563eb;
-  --ns-accent: #2563eb;
-  --ns-border: #d0d7de;
-  --ns-panelbg: #ffffff;
-  --ns-msgbg: #f6f8fa;
-  --ns-muted: #59636e;
+  --ns-font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ns-bg: #faf8f3;
+  --ns-fg: #171713;
+  --ns-primary: #8d282b;
+  --ns-accent: #2f5d3a;
+  --ns-border: #d8d2c3;
+  --ns-panelbg: #faf8f3;
+  --ns-msgbg: #ebe7dc;
+  --ns-muted: #5f5b51;
 }
 
 .assistant-panels {
@@ -60,7 +60,7 @@
 #agent-app .ns-w-choice:disabled:hover { background: #fafbfc; }
 /* The runtime's message rule hides the partner consent card's own background, and its
    Decline label then has too little contrast. */
-#agent-app .ns-consent { background: #fffbeb; }
+#agent-app .ns-consent { background: #fbf3df; }
 /* While a consent card waits, the status line above it already says "Contacting", though
    nothing has been sent. Hide it until the visitor answers. */
 #agent-app .ns-msgs:has(.ns-consent-actions) > .ns-turn-status { display: none; }
@@ -75,21 +75,31 @@
 /* site.js and the runtime add their confirmation dialogs to <body>, outside #agent-app.
    Site h2 rules reach the heading, and the two buttons touch. A right margin keeps
    wrapped buttons lined up on the left. */
-body > dialog h2 { margin: 0 0 12px; font: 700 1.25em system-ui, sans-serif; }
+body > dialog h2 { margin: 0 0 12px; font: 600 1.45em/1.2 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -0.01em; }
 body > dialog button { margin-right: 8px; }
 /* site.js's dialog: the details in two columns, and a plain decline button, so the two
    choices do not look the same. */
-.assistant-review { max-width: 640px; width: 85%; max-height: 85vh; overflow: auto; border: 1px solid #888; border-radius: 12px; padding: 24px; font: 16px system-ui, sans-serif; }
+.assistant-review { max-width: 640px; width: 85%; max-height: 85vh; overflow: auto; border: 1px solid #bdb6a5; border-radius: 6px; padding: 24px; font: 15px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; color: #171713; background: #faf8f3; box-shadow: 0 24px 60px #17171333; }
+.assistant-review::backdrop { background: #17171366; }
+.assistant-review button { font: 600 14px Inter, ui-sans-serif, system-ui, sans-serif; min-height: 40px; padding: 8px 16px; border-radius: 3px; border: 1px solid #8d282b; background: #8d282b; color: #fff; cursor: pointer; }
 .assistant-review dl { display: grid; grid-template-columns: fit-content(40%) 1fr; gap: 4px 16px; margin: 12px 0; }
 .assistant-review dt { font-weight: 600; }
 .assistant-review dd { margin: 0; overflow-wrap: anywhere; }
 .assistant-review details { margin: 12px 0; }
 .assistant-review pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.assistant-review .assistant-decline { background: transparent; color: inherit; border: 1px solid currentColor; }
+.assistant-review .assistant-decline { background: transparent; color: inherit; border: 1px solid #bdb6a5; }
 
 @media (max-width: 760px) {
   .assistant-panels { grid-template-columns: 1fr; }
   /* On a phone, each detail goes under its label, so an email is not split. */
   .assistant-review dl { grid-template-columns: 1fr; gap: 0; }
   .assistant-review dd { margin-bottom: 8px; }
+}
+
+/* XI-Lab: the chat sits in a card like the rest of the page. */
+#agent-app { margin-top: 16px; }
+#agent-app.ns-composed-app [data-ns-slot="chat"] { height: min(600px, 78vh); }
+#agent-app [data-ns-slot="chat"], #agent-app [data-ns-slot="agents"] { border-radius: 4px; }
+@media (max-width: 760px) {
+  #agent-app.ns-composed-app [data-ns-slot="chat"] { height: 72vh; min-height: 420px; }
 }

@@ -3,62 +3,242 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>XI-Lab Selection Room</title>
+<title>XI-Lab Selection Room: pick a T20 XI with agents that argue about it</title>
+<meta name="description" content="Pick a men's T20 cricket XI with an optimiser, let an agent argue for who missed out and test it by simulation, see a calibrated win forecast, and publish the XI when you confirm. Runs in your browser on your own AI key.">
+<meta name="theme-color" content="#f3f0e8">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="alternate" type="application/json" href="agent-manifest.json" title="Agent manifest">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="assistant.css">
 <script type="module" src="app.js"></script>
 <script type="module" src="site.js"></script>
 </head>
 <body>
-<header><h1>XI-Lab <span>Selection Room</span></h1><p>Men's T20 team selection, tested by simulation.</p></header>
-<main>
-  <div class="controls">
-    <label>Your team <select id="team"></select></label>
-    <label>Opponent <select id="opponent"></select></label>
-    <label>Pitch <select id="pitch"></select></label>
-    <label>Toss <select id="toss"><option value="undecided">Undecided</option><option value="bat">We bat first</option><option value="bowl">We bowl first</option></select></label>
-    <button type="button" id="pick">Pick XI</button>
+<a class="skip" href="#main">Skip to the selection room</a>
+<header class="masthead">
+  <div class="wrap masthead-row">
+    <a class="brand" href="./" aria-label="XI-Lab Selection Room, home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 7v18M16 7v18M21 7v18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 7h14" stroke="#8d282b" stroke-width="2.4" stroke-linecap="round"/></svg>
+      <span class="brand-name">XI-Lab</span>
+      <span class="brand-sub">Selection Room</span>
+    </a>
+    <nav aria-label="Sections">
+      <a href="#room">The room</a>
+      <a href="#assistant">Selection meeting</a>
+      <a href="#limits">Limits</a>
+      <a href="#for-agents">For agent sites</a>
+    </nav>
   </div>
-  <p id="page-status" role="status"></p>
-  <div class="board">
-    <section aria-labelledby="xi-title">
-      <h2 id="xi-title">The XI</h2>
-      <p id="xi-empty">No XI yet.</p>
-      <ol id="xi"></ol>
-      <p id="chance"></p>
-      <p class="small">An estimate from simulation. Back-tests are often close to a coin flip. Not betting advice.</p>
-      <button type="button" id="publish" disabled>Publish XI</button>
-      <p id="published" role="status"></p>
-    </section>
-    <section aria-labelledby="swap-title">
-      <h2 id="swap-title">Challenge the selection</h2>
-      <div id="swap" hidden>
-        <label>Out <select id="swap-out"></select></label>
-        <label>In <select id="swap-in"></select></label>
-        <button type="button" id="test-swap">Test swap</button>
-        <button type="button" id="apply-swap" class="quiet">Make swap</button>
-      </div>
-      <p id="swap-result" role="status"></p>
-      <h2>Public log</h2>
-      <ul id="log"></ul>
-    </section>
-  </div>
-  <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
-  <h2 id="assistant-heading">Selection meeting</h2>
-  <p>Say who you are playing and on what pitch. Two agents pick the XI and argue about it.</p>
-  <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. You confirm anything that cannot be undone before it happens.</p>
-  <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
-  <div id="agent-app">
-    <div data-ns-slot="header"></div>
-    <div class="assistant-panels">
-      <div data-ns-slot="chat"></div>
-      <div data-ns-slot="agents"></div>
-    </div>
-    <div data-ns-slot="settings"></div>
-  </div>
-</section>
+</header>
 
+<main id="main">
+  <section class="hero wrap" aria-labelledby="hero-title">
+    <p class="eyebrow">Men's T20 · open agentic website</p>
+    <h1 id="hero-title" class="display">Pick the XI. Then let an agent argue with it.</h1>
+    <p class="lead">XI-Lab's optimiser picks a men's T20 XI from each team's recent line-ups. In the selection meeting below, a <strong>selector</strong> agent explains the pick and a <strong>challenger</strong> agent makes the case for the best player left out, then tests that swap over 10,000 simulated matches. A calibrated model gives the win chance, and says when it is a firm call. You publish the XI only after you confirm it.</p>
+    <ol class="steps" aria-label="How to start">
+      <li><span class="step-num" aria-hidden="true">1</span><div><strong>Set the match</strong><span>Choose both teams, the pitch and the toss, or just tell the agents.</span></div></li>
+      <li><span class="step-num" aria-hidden="true">2</span><div><strong>Add your AI key</strong><span>Open <em>AI model settings</em> in the meeting. The key stays in this browser and goes only to the provider you pick.</span></div></li>
+      <li><span class="step-num" aria-hidden="true">3</span><div><strong>Ask, challenge, publish</strong><span>Every swap is tested before you make it, and publishing asks you first.</span></div></li>
+    </ol>
+  </section>
+
+  <section id="room" class="room wrap" aria-labelledby="room-title">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">The room</p>
+        <h2 id="room-title" class="display">The match</h2>
+      </div>
+      <p class="small" id="team-count" aria-live="polite"></p>
+    </div>
+    <div class="offline" id="offline" role="alert" hidden>
+      <p><strong>The XI-Lab API did not answer.</strong> <span id="offline-reason"></span> The agents need it too.</p>
+      <button type="button" id="retry" class="btn">Try again</button>
+    </div>
+    <div class="controls" role="group" aria-label="Match settings">
+      <label class="field-label">Your team <select id="team" class="field" autocomplete="off"></select></label>
+      <label class="field-label">Opponent <select id="opponent" class="field" autocomplete="off"></select></label>
+      <label class="field-label">Pitch <select id="pitch" class="field" autocomplete="off"></select></label>
+      <label class="field-label">Toss <select id="toss" class="field" autocomplete="off"><option value="undecided">Undecided</option><option value="bat">We bat first</option><option value="bowl">We bowl first</option></select></label>
+      <div class="control-actions">
+        <button type="button" id="pick" class="btn btn-primary">Pick the XI</button>
+        <button type="button" id="stop" class="btn" hidden>Stop</button>
+      </div>
+    </div>
+    <div class="progress" id="progress" hidden aria-hidden="true"><span></span></div>
+    <p id="page-status" class="status" role="status" aria-live="polite"></p>
+
+    <div class="board">
+      <article class="card xi-card" aria-labelledby="xi-title">
+        <header class="card-head">
+          <div>
+            <p class="eyebrow">The XI</p>
+            <h3 id="xi-title" class="display"><span id="match-title">Choose a match</span></h3>
+            <p class="small" id="match-meta"></p>
+          </div>
+        </header>
+        <p id="xi-empty" class="empty">No XI yet. Press <strong>Pick the XI</strong>, or ask the selection meeting below.</p>
+        <ol id="xi" class="xi-list" aria-label="The XI in batting order"></ol>
+        <p id="xi-legend" class="small legend" hidden>In batting order. Ratings are relative within men's T20: higher is better, for bowling too. Overs come from the optimiser's bowling plan.</p>
+
+        <div id="forecast" class="forecast" hidden>
+          <div class="forecast-head">
+            <p class="eyebrow">Calibrated forecast</p>
+            <span id="forecast-call" class="badge neutral"></span>
+          </div>
+          <div class="forecast-teams tnum">
+            <span><span id="forecast-team"></span> <strong id="forecast-chance"></strong></span>
+            <span><strong id="forecast-opp-chance"></strong> <span id="forecast-opponent"></span></span>
+          </div>
+          <div id="forecast-bar" class="meter" role="meter" aria-label="Win chance" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span></span></div>
+          <p class="small" id="forecast-record"></p>
+          <p class="small">Against the opponent's 11 most-capped recent players. An estimate, not a certainty, and not betting advice.</p>
+        </div>
+
+        <div class="publish-row">
+          <button type="button" id="publish" class="btn btn-primary" disabled>Publish this XI</button>
+          <p class="small">Adds it to the public log with a timestamp and fingerprint. It cannot be removed.</p>
+        </div>
+        <p id="published" class="status ok" role="status"></p>
+      </article>
+
+      <div class="side">
+        <article class="card" aria-labelledby="swap-title">
+          <p class="eyebrow">Challenge</p>
+          <h3 id="swap-title" class="display">Test a swap</h3>
+          <p id="swap-empty" class="empty">Pick an XI first. Then test any bench player against anyone in the XI.</p>
+          <div id="swap" class="swap" hidden>
+            <label class="field-label">Out <select id="swap-out" class="field"></select></label>
+            <label class="field-label">In <select id="swap-in" class="field"></select></label>
+            <div class="control-actions">
+              <button type="button" id="test-swap" class="btn btn-primary">Test the swap</button>
+              <button type="button" id="apply-swap" class="btn">Make the swap</button>
+            </div>
+          </div>
+          <div id="swap-result" class="swap-result" aria-live="polite"></div>
+          <p class="small">The simulator plays both XIs against the same opponent with the same random draws, so the difference shows even when it is small. The range is 95%.</p>
+        </article>
+
+        <article class="card" aria-labelledby="log-title">
+          <div class="card-head">
+            <div>
+              <p class="eyebrow">Public log</p>
+              <h3 id="log-title" class="display">Published XIs</h3>
+            </div>
+            <button type="button" id="log-refresh" class="btn btn-quiet">Refresh</button>
+          </div>
+          <p id="log-empty" class="empty" hidden>Nothing published yet.</p>
+          <ul id="log" class="log"></ul>
+          <p class="small">Anyone can publish here without signing in. Entries are never edited or removed.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="assistant" class="assistant wrap" aria-labelledby="assistant-heading">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Selection meeting</p>
+        <h2 id="assistant-heading" class="display">Talk it through with the agents</h2>
+      </div>
+    </div>
+    <div class="assistant-intro">
+      <div>
+        <p>Say who you are playing and on what pitch. The <strong>selector</strong> sets up the match on this page, picks the XI and explains it. The <strong>challenger</strong> argues for the best player left out and tests the swap. Both read only what XI-Lab's tools return.</p>
+        <p class="assistant-note">The agents run in your browser on the AI model you choose under <strong>AI model settings</strong>, with your own key. The key is saved in this browser only and sent only to that provider. Your messages and the page data the agents read go to that provider too. You confirm anything that cannot be undone before it happens.</p>
+      </div>
+      <div class="samples" id="samples" hidden>
+        <p class="eyebrow" id="samples-label">Try asking</p>
+        <ul aria-labelledby="samples-label">
+          <li><button type="button" class="chip" data-sample>Pick India's XI against Pakistan on a spin friendly pitch, batting first.</button></li>
+          <li><button type="button" class="chip" data-sample>Who is the unluckiest player to miss out? Test the swap.</button></li>
+          <li><button type="button" class="chip" data-sample>Who wins Australia v England, and is it a firm call?</button></li>
+          <li><button type="button" class="chip" data-sample>How accurate are your forecasts?</button></li>
+          <li><button type="button" class="chip" data-sample>Publish this XI.</button></li>
+        </ul>
+        <p class="small">A sample goes into the message box. Nothing is sent until you press Send.</p>
+      </div>
+    </div>
+    <p id="assistant-status" class="status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+    <div id="agent-app">
+      <div data-ns-slot="header"></div>
+      <div class="assistant-panels">
+        <div data-ns-slot="chat"></div>
+        <div data-ns-slot="agents"></div>
+      </div>
+      <div data-ns-slot="settings"></div>
+    </div>
+  </section>
+
+  <section id="limits" class="limits wrap" aria-labelledby="limits-title">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Honest limits</p>
+        <h2 id="limits-title" class="display">What this can and cannot tell you</h2>
+      </div>
+    </div>
+    <div class="limit-grid">
+      <div class="card">
+        <h3>Men's T20 only</h3>
+        <p>Squads come from Cricsheet line-ups of the last 18 months. No women's cricket, ODIs or Tests here, and no live scores, injuries, weather or pitch reports: a player missing through injury still appears.</p>
+      </div>
+      <div class="card">
+        <h3>Win chances are estimates</h3>
+        <p>The headline number comes from a calibrated match model tested on matches it never saw. A <em>firm call</em> is made only when one side reaches the model's cut-off; most matches are too close to call. Ask the agents how accurate it was.</p>
+      </div>
+      <div class="card">
+        <h3>Not betting advice</h3>
+        <p>The agents will not give tips, odds or stakes, and nothing here should be used to place a bet. Swap tests compare two XIs; they do not predict a result.</p>
+      </div>
+      <div class="card">
+        <h3>Your key, your provider</h3>
+        <p>This site never sees your AI key. It is stored in your browser for this site only. Use a key with a low spending limit, and delete the saved setup under AI model settings when you are done.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="for-agents" class="for-agents wrap" aria-labelledby="agents-title">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">For other agentic websites</p>
+        <h2 id="agents-title" class="display">Call this network from your site</h2>
+      </div>
+    </div>
+    <div class="agents-grid">
+      <div>
+        <p>Another agentic website can run this network in its own visitor's browser, on that visitor's key, after the visitor agrees on a consent card. Add the network URL to an agent's <code>tools</code>, its origin to <code>allowed_peers</code>, and a label in <code>link_labels</code>.</p>
+        <p class="url-row"><span class="small">Network URL</span> <code id="network-url">selection_room</code> <button type="button" class="btn btn-quiet" id="copy-url">Copy</button></p>
+        <p>Calling sites get only these public reads, from any origin: the team list, a team's recent squad, a suggested XI for any match, the calibrated forecast, the model's track record and the public log. They never get this page's actions: publishing stays here, where the visitor confirms it.</p>
+      </div>
+      <ul class="file-list">
+        <li><a href="agent-manifest.json"><code>agent-manifest.json</code></a> the manifest</li>
+        <li><a href="selection_room.network.json"><code>selection_room.network.json</code></a> the agent network</li>
+        <li><a href="links.json"><code>links.json</code></a> links</li>
+        <li><a href=".well-known/nsdeploy.json"><code>.well-known/nsdeploy.json</code></a> discovery</li>
+        <li><a href="bridge/action-bridge.html"><code>bridge/</code></a> the action bridge</li>
+      </ul>
+    </div>
+  </section>
 </main>
-<footer>Match data: <a href="https://cricsheet.org">Cricsheet</a>, ODC-BY licence.</footer>
+
+<footer class="footer">
+  <div class="wrap footer-row">
+    <p>Match data from <a href="https://cricsheet.org">Cricsheet</a>, ODC-BY licence. The browser runtime is from the open agentic web's agentify-website skill, Apache-2.0 (<a href="runtime/LICENSE.txt">licence</a>).</p>
+    <p>XI-Lab · an estimate engine, not a tipster.</p>
+  </div>
+</footer>
+
+<dialog id="publish-dialog" class="assistant-review" aria-labelledby="publish-dialog-title">
+  <form method="dialog">
+    <h2 id="publish-dialog-title" tabindex="-1">Publish this XI?</h2>
+    <p>It goes on the public log with a timestamp and cannot be removed.</p>
+    <dl>
+      <dt>Match</dt><dd id="publish-match"></dd>
+      <dt>XI</dt><dd><ol id="publish-xi" class="dialog-xi"></ol></dd>
+    </dl>
+    <button value="confirm" class="btn btn-primary">Publish the XI</button>
+    <button value="decline" class="btn assistant-decline">Keep it private</button>
+  </form>
+</dialog>
 </body>
 </html>
