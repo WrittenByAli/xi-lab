@@ -31,6 +31,11 @@ class TestClassifyRole:
     def test_bowl_allrounder(self):
         assert classify_role(bat_balls=50, bowl_balls=100, is_keeper=False) == "bowl_allrounder"
 
+    def test_established_bowler_who_bats_is_bowl_allrounder(self):
+        # Regression: both volumes >= 60 used to always give bat_allrounder.
+        assert classify_role(bat_balls=80, bowl_balls=400, is_keeper=False) == "bowl_allrounder"
+        assert classify_role(bat_balls=400, bowl_balls=80, is_keeper=False) == "bat_allrounder"
+
     def test_keeper_bat(self):
         assert classify_role(bat_balls=100, bowl_balls=0, is_keeper=True) == "keeper_bat"
 
@@ -223,3 +228,72 @@ class TestApplyShrinkage:
         assert result["bat_rating"].iloc[0] == pytest.approx(100.0 * 0.6 + 15.0 * 0.4)
         assert result["bat_uncertainty"].iloc[0] == 1.0
         assert result["bowl_uncertainty"].iloc[0] == 1.0
+
+
+# ---------------------------------------------------------------------------
+# As-of shrinkage (audit fix: ratings for every month, priors as-of)
+# ---------------------------------------------------------------------------
+
+
+def _snap_rows(months, seed=0):
+    from ml.models.ability.train import classify_roles
+
+    rng = np.random.default_rng(seed)
+    rows = []
+    for m in months:
+        for i in range(30):
+            rows.append(
+                {
+                    "player_id": f"p{i}",
+                    "snapshot_month": pd.Timestamp(m),
+                    "format": "t20",
+                    "bat_balls_wtd": float(rng.integers(0, 400)),
+                    "bowl_balls_wtd": float(rng.integers(0, 400)),
+                    "bat_sr_wtd": float(rng.normal(125, 20)),
+                    "bat_avg_wtd": float(rng.normal(25, 8)),
+                    "bowl_econ_wtd": float(rng.normal(8, 1)),
+                    "bowl_sr_wtd": float(rng.normal(20, 4)),
+                    "is_keeper": False,
+                }
+            )
+    df = pd.DataFrame(rows)
+    df["role"] = classify_roles(df)
+    return df
+
+
+class TestAsOfShrinkage:
+    def test_ratings_for_every_month(self):
+        from ml.models.ability.train import apply_asof_shrinkage
+
+        months = pd.date_range("2023-01-01", "2026-12-01", freq="MS")
+        out, pri = apply_asof_shrinkage(_snap_rows(months), prior_n=30.0)
+        assert out["snapshot_month"].nunique() == len(months)
+        assert out["snapshot_month"].max() == months[-1]
+        assert len(pri) == len(months)
+        assert out[["bat_rating", "bowl_rating"]].notna().all().all()
+
+    def test_future_months_do_not_change_past_ratings(self):
+        from ml.models.ability.train import apply_asof_shrinkage
+
+        months = pd.date_range("2024-01-01", "2024-12-01", freq="MS")
+        df = _snap_rows(months)
+        base, _ = apply_asof_shrinkage(df, prior_n=30.0)
+        poisoned = df.copy()
+        fut = poisoned["snapshot_month"] >= "2024-07-01"
+        poisoned.loc[fut, ["bat_sr_wtd", "bat_avg_wtd", "bowl_econ_wtd"]] = 999.0
+        pois, _ = apply_asof_shrinkage(poisoned, prior_n=30.0)
+        past = ~fut
+        pd.testing.assert_frame_equal(base.loc[past], pois.loc[past])
+        assert not np.allclose(base.loc[fut, "bat_rating"], pois.loc[fut, "bat_rating"])
+
+    def test_vectorised_matches_scalar_shrink(self):
+        df = _snap_rows(["2024-01-01"])
+        priors = compute_group_priors(df)
+        out = apply_shrinkage(df, priors, prior_n=30.0)
+        for _, r in df.head(10).iterrows():
+            g = priors[r["role"]]["t20"]
+            sr, _ = shrink(r["bat_sr_wtd"], r["bat_balls_wtd"], g["bat_sr_wtd"]["mean"], 30.0)
+            av, _ = shrink(r["bat_avg_wtd"], r["bat_balls_wtd"], g["bat_avg_wtd"]["mean"], 30.0)
+            exp = 0.6 * sr + 0.4 * av
+            got = out.loc[(out.player_id == r.player_id), "bat_rating"].iloc[0]
+            assert got == pytest.approx(exp)

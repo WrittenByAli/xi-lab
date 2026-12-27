@@ -169,4 +169,28 @@ stages:
       - splits
       - simulator
     metrics:
-      - data/processed/metrics/backtest.json
+      - data/processed/metrics/backtest_legacy_t20_male.json
+
+  # ── Match-outcome model (audit) ───────────────────────────────────────────
+  match_info_t20:
+    cmd: python ml/ingest/match_info.py --format t20
+    deps:
+      - ml/ingest/match_info.py
+      - data/raw/cricsheet/t20s
+    outs:
+      - data/interim/t20/male/match_info.parquet
+      - data/interim/t20/male/playing_xi.parquet
+      - data/interim/t20/female/match_info.parquet
+      - data/interim/t20/female/playing_xi.parquet
+
+  match_model_t20_male:
+    cmd: python ml/experiments/train_final.py --choice ml/experiments/choice_t20_male.json
+    deps:
+      - ml/experiments/train_final.py
+      - ml/experiments/choice_t20_male.json
+      - ml/models/match/features.py
+      - ml/models/match/model.py
+      - ml/models/match/artifact.py
+      - data/interim/t20/male
+    outs:
+      - data/processed/models/match/t20_male

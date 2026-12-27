@@ -1,0 +1,375 @@
+{
+  "format": "odi",
+  "gender": "female",
+  "frozen_config": "ml\\experiments\\FROZEN_CONFIG_odi_female.json",
+  "frozen_at": "2026-12-27T07:28:20",
+  "evaluated_at": "2026-12-27T07:28:28",
+  "git_head_at_eval": "93efff06871a6e8e05803ae50cc73c223dd67852",
+  "artifact": "data\\processed\\models\\match\\odi_female",
+  "model_version": "match-odi-female-20261227",
+  "holdout_period": [
+    "2026-02-20",
+    "2026-12-21"
+  ],
+  "n_holdout_labelled": 56,
+  "n_holdout_excluded_no_label": 1,
+  "repeat_evaluation": false,
+  "results": {
+    "pre_toss": {
+      "n": 56,
+      "accuracy": 0.7679,
+      "brier": 0.14665,
+      "log_loss": 0.44817,
+      "ece": 0.0947,
+      "precision": 0.72,
+      "recall": 0.75,
+      "balanced_accuracy": 0.7656,
+      "macro_f1": 0.7642,
+      "weighted_f1": 0.7684,
+      "confusion_matrix": {
+        "tp": 18,
+        "fp": 7,
+        "tn": 25,
+        "fn": 6
+      },
+      "reliability": [
+        {
+          "bin_center": 0.05,
+          "predicted_mean": 0.0236,
+          "actual_mean": 0.0833,
+          "count": 12
+        },
+        {
+          "bin_center": 0.15,
+          "predicted_mean": 0.1412,
+          "actual_mean": 0.0,
+          "count": 3
+        },
+        {
+          "bin_center": 0.25,
+          "predicted_mean": 0.2581,
+          "actual_mean": 0.2,
+          "count": 5
+        },
+        {
+          "bin_center": 0.35,
+          "predicted_mean": 0.3471,
+          "actual_mean": 0.2,
+          "count": 5
+        },
+        {
+          "bin_center": 0.45,
+          "predicted_mean": 0.4691,
+          "actual_mean": 0.5,
+          "count": 6
+        },
+        {
+          "bin_center": 0.55,
+          "predicted_mean": 0.5151,
+          "actual_mean": 0.0,
+          "count": 2
+        },
+        {
+          "bin_center": 0.65,
+          "predicted_mean": 0.6459,
+          "actual_mean": 0.5,
+          "count": 2
+        },
+        {
+          "bin_center": 0.75,
+          "predicted_mean": 0.7423,
+          "actual_mean": 0.5,
+          "count": 4
+        },
+        {
+          "bin_center": 0.85,
+          "predicted_mean": 0.8489,
+          "actual_mean": 0.8333,
+          "count": 6
+        },
+        {
+          "bin_center": 0.95,
+          "predicted_mean": 0.9606,
+          "actual_mean": 0.9091,
+          "count": 11
+        }
+      ],
+      "base_rate_team_a": 0.4286,
+      "accuracy_ci95": [
+        0.6607,
+        0.8929
+      ],
+      "brier_ci95": [
+        0.0926,
+        0.2038
+      ],
+      "log_loss_ci95": [
+        0.2913,
+        0.611
+      ],
+      "n_boot": 1000,
+      "seed": 20260101,
+      "confidence_table": [
+        {
+          "min_confidence": 0.5,
+          "coverage": 1.0,
+          "n": 56,
+          "accuracy": 0.7679
+        },
+        {
+          "min_confidence": 0.55,
+          "coverage": 0.8571,
+          "n": 48,
+          "accuracy": 0.8333
+        },
+        {
+          "min_confidence": 0.6,
+          "coverage": 0.8571,
+          "n": 48,
+          "accuracy": 0.8333
+        },
+        {
+          "min_confidence": 0.65,
+          "coverage": 0.8036,
+          "n": 45,
+          "accuracy": 0.8444
+        },
+        {
+          "min_confidence": 0.7,
+          "coverage": 0.7321,
+          "n": 41,
+          "accuracy": 0.8537
+        },
+        {
+          "min_confidence": 0.75,
+          "coverage": 0.6071,
+          "n": 34,
+          "accuracy": 0.9118
+        },
+        {
+          "min_confidence": 0.8,
+          "coverage": 0.5714,
+          "n": 32,
+          "accuracy": 0.9062
+        }
+      ],
+      "subsets": {
+        "international": {
+          "n": 56,
+          "accuracy": 0.7679,
+          "brier": 0.14665,
+          "log_loss": 0.44817,
+          "ece": 0.0947,
+          "accuracy_ci95": [
+            0.6607,
+            0.8929
+          ]
+        },
+        "intl_full_vs_full": {
+          "n": 52,
+          "accuracy": 0.7692,
+          "brier": 0.14435,
+          "log_loss": 0.44125,
+          "ece": 0.1031,
+          "accuracy_ci95": [
+            0.6346,
+            0.8846
+          ]
+        },
+        "intl_associate_vs_associate": {
+          "n": 4,
+          "note": "fewer than 20 matches; not reported"
+        },
+        "season_2026": {
+          "n": 56,
+          "accuracy": 0.7679,
+          "brier": 0.14665,
+          "log_loss": 0.44817,
+          "ece": 0.0947,
+          "accuracy_ci95": [
+            0.6607,
+            0.8929
+          ]
+        }
+      }
+    },
+    "post_toss": {
+      "n": 56,
+      "accuracy": 0.8036,
+      "brier": 0.14195,
+      "log_loss": 0.43863,
+      "ece": 0.1109,
+      "precision": 0.7826,
+      "recall": 0.75,
+      "balanced_accuracy": 0.7969,
+      "macro_f1": 0.7984,
+      "weighted_f1": 0.803,
+      "confusion_matrix": {
+        "tp": 18,
+        "fp": 5,
+        "tn": 27,
+        "fn": 6
+      },
+      "reliability": [
+        {
+          "bin_center": 0.05,
+          "predicted_mean": 0.0243,
+          "actual_mean": 0.0769,
+          "count": 13
+        },
+        {
+          "bin_center": 0.15,
+          "predicted_mean": 0.1493,
+          "actual_mean": 0.0,
+          "count": 3
+        },
+        {
+          "bin_center": 0.25,
+          "predicted_mean": 0.2496,
+          "actual_mean": 0.1667,
+          "count": 6
+        },
+        {
+          "bin_center": 0.35,
+          "predicted_mean": 0.3167,
+          "actual_mean": 0.3333,
+          "count": 3
+        },
+        {
+          "bin_center": 0.45,
+          "predicted_mean": 0.4385,
+          "actual_mean": 0.375,
+          "count": 8
+        },
+        {
+          "bin_center": 0.55,
+          "predicted_mean": 0.5732,
+          "actual_mean": 1.0,
+          "count": 1
+        },
+        {
+          "bin_center": 0.65,
+          "predicted_mean": 0.6634,
+          "actual_mean": 0.5,
+          "count": 2
+        },
+        {
+          "bin_center": 0.75,
+          "predicted_mean": 0.7403,
+          "actual_mean": 0.25,
+          "count": 4
+        },
+        {
+          "bin_center": 0.85,
+          "predicted_mean": 0.8421,
+          "actual_mean": 1.0,
+          "count": 5
+        },
+        {
+          "bin_center": 0.95,
+          "predicted_mean": 0.9564,
+          "actual_mean": 0.9091,
+          "count": 11
+        }
+      ],
+      "base_rate_team_a": 0.4286,
+      "accuracy_ci95": [
+        0.7143,
+        0.9107
+      ],
+      "brier_ci95": [
+        0.0887,
+        0.1978
+      ],
+      "log_loss_ci95": [
+        0.2825,
+        0.6055
+      ],
+      "n_boot": 1000,
+      "seed": 20260101,
+      "confidence_table": [
+        {
+          "min_confidence": 0.5,
+          "coverage": 1.0,
+          "n": 56,
+          "accuracy": 0.8036
+        },
+        {
+          "min_confidence": 0.55,
+          "coverage": 0.9643,
+          "n": 54,
+          "accuracy": 0.7963
+        },
+        {
+          "min_confidence": 0.6,
+          "coverage": 0.8393,
+          "n": 47,
+          "accuracy": 0.8298
+        },
+        {
+          "min_confidence": 0.65,
+          "coverage": 0.8393,
+          "n": 47,
+          "accuracy": 0.8298
+        },
+        {
+          "min_confidence": 0.7,
+          "coverage": 0.75,
+          "n": 42,
+          "accuracy": 0.8571
+        },
+        {
+          "min_confidence": 0.75,
+          "coverage": 0.6607,
+          "n": 37,
+          "accuracy": 0.8919
+        },
+        {
+          "min_confidence": 0.8,
+          "coverage": 0.5714,
+          "n": 32,
+          "accuracy": 0.9375
+        }
+      ],
+      "subsets": {
+        "international": {
+          "n": 56,
+          "accuracy": 0.8036,
+          "brier": 0.14195,
+          "log_loss": 0.43863,
+          "ece": 0.1109,
+          "accuracy_ci95": [
+            0.7143,
+            0.9107
+          ]
+        },
+        "intl_full_vs_full": {
+          "n": 52,
+          "accuracy": 0.8077,
+          "brier": 0.13868,
+          "log_loss": 0.43001,
+          "ece": 0.1103,
+          "accuracy_ci95": [
+            0.6923,
+            0.9038
+          ]
+        },
+        "intl_associate_vs_associate": {
+          "n": 4,
+          "note": "fewer than 20 matches; not reported"
+        },
+        "season_2026": {
+          "n": 56,
+          "accuracy": 0.8036,
+          "brier": 0.14195,
+          "log_loss": 0.43863,
+          "ece": 0.1109,
+          "accuracy_ci95": [
+            0.7143,
+            0.9107
+          ]
+        }
+      }
+    }
+  }
+}

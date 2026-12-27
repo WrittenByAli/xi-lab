@@ -1,0 +1,407 @@
+{
+  "format": "odi",
+  "gender": "male",
+  "frozen_config": "ml\\experiments\\FROZEN_CONFIG_odi_male.json",
+  "frozen_at": "2026-12-27T07:27:51",
+  "evaluated_at": "2026-12-27T07:28:05",
+  "git_head_at_eval": "93efff06871a6e8e05803ae50cc73c223dd67852",
+  "artifact": "data\\processed\\models\\match\\odi_male",
+  "model_version": "match-odi-male-20261227",
+  "holdout_period": [
+    "2026-01-11",
+    "2026-12-21"
+  ],
+  "n_holdout_labelled": 150,
+  "n_holdout_excluded_no_label": 3,
+  "repeat_evaluation": false,
+  "results": {
+    "pre_toss": {
+      "n": 150,
+      "accuracy": 0.5733,
+      "brier": 0.23525,
+      "log_loss": 0.66711,
+      "ece": 0.0815,
+      "precision": 0.5949,
+      "recall": 0.5949,
+      "balanced_accuracy": 0.5721,
+      "macro_f1": 0.5721,
+      "weighted_f1": 0.5733,
+      "confusion_matrix": {
+        "tp": 47,
+        "fp": 32,
+        "tn": 39,
+        "fn": 32
+      },
+      "reliability": [
+        {
+          "bin_center": 0.15,
+          "predicted_mean": 0.1614,
+          "actual_mean": 0.0,
+          "count": 4
+        },
+        {
+          "bin_center": 0.25,
+          "predicted_mean": 0.2642,
+          "actual_mean": 0.2222,
+          "count": 9
+        },
+        {
+          "bin_center": 0.35,
+          "predicted_mean": 0.3542,
+          "actual_mean": 0.3448,
+          "count": 29
+        },
+        {
+          "bin_center": 0.45,
+          "predicted_mean": 0.4557,
+          "actual_mean": 0.6897,
+          "count": 29
+        },
+        {
+          "bin_center": 0.55,
+          "predicted_mean": 0.5503,
+          "actual_mean": 0.575,
+          "count": 40
+        },
+        {
+          "bin_center": 0.65,
+          "predicted_mean": 0.6415,
+          "actual_mean": 0.6154,
+          "count": 26
+        },
+        {
+          "bin_center": 0.75,
+          "predicted_mean": 0.745,
+          "actual_mean": 0.625,
+          "count": 8
+        },
+        {
+          "bin_center": 0.85,
+          "predicted_mean": 0.8731,
+          "actual_mean": 0.6667,
+          "count": 3
+        },
+        {
+          "bin_center": 0.95,
+          "predicted_mean": 0.9456,
+          "actual_mean": 0.5,
+          "count": 2
+        }
+      ],
+      "base_rate_team_a": 0.5267,
+      "accuracy_ci95": [
+        0.4933,
+        0.6467
+      ],
+      "brier_ci95": [
+        0.2147,
+        0.2573
+      ],
+      "log_loss_ci95": [
+        0.6174,
+        0.7222
+      ],
+      "n_boot": 1000,
+      "seed": 20260101,
+      "confidence_table": [
+        {
+          "min_confidence": 0.5,
+          "coverage": 1.0,
+          "n": 150,
+          "accuracy": 0.5733
+        },
+        {
+          "min_confidence": 0.55,
+          "coverage": 0.7467,
+          "n": 112,
+          "accuracy": 0.5982
+        },
+        {
+          "min_confidence": 0.6,
+          "coverage": 0.54,
+          "n": 81,
+          "accuracy": 0.6667
+        },
+        {
+          "min_confidence": 0.65,
+          "coverage": 0.3067,
+          "n": 46,
+          "accuracy": 0.8043
+        },
+        {
+          "min_confidence": 0.7,
+          "coverage": 0.1733,
+          "n": 26,
+          "accuracy": 0.7308
+        },
+        {
+          "min_confidence": 0.75,
+          "coverage": 0.0933,
+          "n": 14,
+          "accuracy": 0.7857
+        },
+        {
+          "min_confidence": 0.8,
+          "coverage": 0.06,
+          "n": 9,
+          "accuracy": 0.7778
+        }
+      ],
+      "subsets": {
+        "international": {
+          "n": 150,
+          "accuracy": 0.5733,
+          "brier": 0.23525,
+          "log_loss": 0.66711,
+          "ece": 0.0815,
+          "accuracy_ci95": [
+            0.4933,
+            0.6467
+          ]
+        },
+        "intl_full_vs_full": {
+          "n": 63,
+          "accuracy": 0.5079,
+          "brier": 0.24818,
+          "log_loss": 0.68907,
+          "ece": 0.1289,
+          "accuracy_ci95": [
+            0.3968,
+            0.6349
+          ]
+        },
+        "intl_full_vs_associate": {
+          "n": 8,
+          "note": "fewer than 20 matches; not reported"
+        },
+        "intl_associate_vs_associate": {
+          "n": 79,
+          "accuracy": 0.6076,
+          "brier": 0.23008,
+          "log_loss": 0.66158,
+          "ece": 0.0836,
+          "accuracy_ci95": [
+            0.4937,
+            0.7089
+          ]
+        },
+        "T20_World_Cup": {
+          "n": 47,
+          "accuracy": 0.5532,
+          "brier": 0.23107,
+          "log_loss": 0.65363,
+          "ece": 0.1289,
+          "accuracy_ci95": [
+            0.4043,
+            0.7021
+          ]
+        },
+        "season_2026": {
+          "n": 150,
+          "accuracy": 0.5733,
+          "brier": 0.23525,
+          "log_loss": 0.66711,
+          "ece": 0.0815,
+          "accuracy_ci95": [
+            0.4933,
+            0.6467
+          ]
+        }
+      }
+    },
+    "post_toss": {
+      "n": 150,
+      "accuracy": 0.5333,
+      "brier": 0.23807,
+      "log_loss": 0.67196,
+      "ece": 0.1234,
+      "precision": 0.5672,
+      "recall": 0.481,
+      "balanced_accuracy": 0.5363,
+      "macro_f1": 0.533,
+      "weighted_f1": 0.5323,
+      "confusion_matrix": {
+        "tp": 38,
+        "fp": 29,
+        "tn": 42,
+        "fn": 41
+      },
+      "reliability": [
+        {
+          "bin_center": 0.15,
+          "predicted_mean": 0.1391,
+          "actual_mean": 0.0,
+          "count": 4
+        },
+        {
+          "bin_center": 0.25,
+          "predicted_mean": 0.2598,
+          "actual_mean": 0.1765,
+          "count": 17
+        },
+        {
+          "bin_center": 0.35,
+          "predicted_mean": 0.3482,
+          "actual_mean": 0.48,
+          "count": 25
+        },
+        {
+          "bin_center": 0.45,
+          "predicted_mean": 0.4518,
+          "actual_mean": 0.7027,
+          "count": 37
+        },
+        {
+          "bin_center": 0.55,
+          "predicted_mean": 0.5488,
+          "actual_mean": 0.5,
+          "count": 36
+        },
+        {
+          "bin_center": 0.65,
+          "predicted_mean": 0.6379,
+          "actual_mean": 0.65,
+          "count": 20
+        },
+        {
+          "bin_center": 0.75,
+          "predicted_mean": 0.7441,
+          "actual_mean": 0.6667,
+          "count": 6
+        },
+        {
+          "bin_center": 0.85,
+          "predicted_mean": 0.8674,
+          "actual_mean": 0.6667,
+          "count": 3
+        },
+        {
+          "bin_center": 0.95,
+          "predicted_mean": 0.9438,
+          "actual_mean": 0.5,
+          "count": 2
+        }
+      ],
+      "base_rate_team_a": 0.5267,
+      "accuracy_ci95": [
+        0.4533,
+        0.6067
+      ],
+      "brier_ci95": [
+        0.2166,
+        0.2604
+      ],
+      "log_loss_ci95": [
+        0.6203,
+        0.7289
+      ],
+      "n_boot": 1000,
+      "seed": 20260101,
+      "confidence_table": [
+        {
+          "min_confidence": 0.5,
+          "coverage": 1.0,
+          "n": 150,
+          "accuracy": 0.5333
+        },
+        {
+          "min_confidence": 0.55,
+          "coverage": 0.7467,
+          "n": 112,
+          "accuracy": 0.5982
+        },
+        {
+          "min_confidence": 0.6,
+          "coverage": 0.5133,
+          "n": 77,
+          "accuracy": 0.6623
+        },
+        {
+          "min_confidence": 0.65,
+          "coverage": 0.34,
+          "n": 51,
+          "accuracy": 0.7255
+        },
+        {
+          "min_confidence": 0.7,
+          "coverage": 0.2133,
+          "n": 32,
+          "accuracy": 0.7812
+        },
+        {
+          "min_confidence": 0.75,
+          "coverage": 0.1267,
+          "n": 19,
+          "accuracy": 0.7895
+        },
+        {
+          "min_confidence": 0.8,
+          "coverage": 0.06,
+          "n": 9,
+          "accuracy": 0.7778
+        }
+      ],
+      "subsets": {
+        "international": {
+          "n": 150,
+          "accuracy": 0.5333,
+          "brier": 0.23807,
+          "log_loss": 0.67196,
+          "ece": 0.1234,
+          "accuracy_ci95": [
+            0.4533,
+            0.6067
+          ]
+        },
+        "intl_full_vs_full": {
+          "n": 63,
+          "accuracy": 0.4603,
+          "brier": 0.25007,
+          "log_loss": 0.6919,
+          "ece": 0.1732,
+          "accuracy_ci95": [
+            0.3488,
+            0.5873
+          ]
+        },
+        "intl_full_vs_associate": {
+          "n": 8,
+          "note": "fewer than 20 matches; not reported"
+        },
+        "intl_associate_vs_associate": {
+          "n": 79,
+          "accuracy": 0.5949,
+          "brier": 0.23257,
+          "log_loss": 0.66587,
+          "ece": 0.109,
+          "accuracy_ci95": [
+            0.481,
+            0.6962
+          ]
+        },
+        "T20_World_Cup": {
+          "n": 47,
+          "accuracy": 0.5532,
+          "brier": 0.23362,
+          "log_loss": 0.65912,
+          "ece": 0.1613,
+          "accuracy_ci95": [
+            0.4043,
+            0.7021
+          ]
+        },
+        "season_2026": {
+          "n": 150,
+          "accuracy": 0.5333,
+          "brier": 0.23807,
+          "log_loss": 0.67196,
+          "ece": 0.1234,
+          "accuracy_ci95": [
+            0.4533,
+            0.6067
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "format": "t20",
+  "gender": "female",
+  "chosen": {
+    "format": "t20",
+    "gender": "female",
+    "feature_config_name": "fc_hl180_k4",
+    "feature_config": {
+      "half_life_days": 180.0,
+      "player_k": 4.0,
+      "team_k": 8.0,
+      "newcomer_offset": -30.0,
+      "shrink_balls": 120.0,
+      "shrink_outs": 4.0,
+      "form_half_life_matches": 8.0,
+      "elo_scale": 400.0
+    },
+    "models": {
+      "pre_toss": {
+        "kind": "logit",
+        "features": [
+          "d_p_elo_mean",
+          "d_p_elo_top6",
+          "d_bat_rpb",
+          "d_bat_avg",
+          "d_bat_index",
+          "d_bowl_cpb",
+          "d_bowl_wpb",
+          "d_exp_log_matches",
+          "d_n_newcomers",
+          "d_bowl_depth",
+          "d_t_elo",
+          "d_city_share",
+          "d_venue_share",
+          "d_team_log_matches",
+          "h2h"
+        ],
+        "C": 1.0,
+        "platt": true
+      },
+      "post_toss": {
+        "kind": "logit",
+        "features": [
+          "d_p_elo_mean",
+          "d_p_elo_top6",
+          "d_bat_rpb",
+          "d_bat_avg",
+          "d_bat_index",
+          "d_bowl_cpb",
+          "d_bowl_wpb",
+          "d_exp_log_matches",
+          "d_n_newcomers",
+          "d_bowl_depth",
+          "d_t_elo",
+          "d_city_share",
+          "d_venue_share",
+          "d_team_log_matches",
+          "h2h",
+          "bat_first_a"
+        ],
+        "C": 1.0,
+        "platt": true
+      }
+    },
+    "selection_basis": "transferred unchanged from the frozen T20-men choice",
+    "validation_metrics": {
+      "pre_toss": {
+        "per_fold": {
+          "2023": {
+            "n": 360,
+            "accuracy": 0.6861,
+            "log_loss": 0.61068,
+            "brier": 0.21016
+          },
+          "2024": {
+            "n": 430,
+            "accuracy": 0.7512,
+            "log_loss": 0.53056,
+            "brier": 0.176
+          },
+          "2025": {
+            "n": 502,
+            "accuracy": 0.755,
+            "log_loss": 0.48699,
+            "brier": 0.16143
+          }
+        },
+        "mean_accuracy": 0.73077,
+        "mean_log_loss": 0.54274,
+        "mean_brier": 0.18253
+      },
+      "post_toss": {
+        "per_fold": {
+          "2023": {
+            "n": 360,
+            "accuracy": 0.6833,
+            "log_loss": 0.60915,
+            "brier": 0.20971
+          },
+          "2024": {
+            "n": 430,
+            "accuracy": 0.7419,
+            "log_loss": 0.529,
+            "brier": 0.17542
+          },
+          "2025": {
+            "n": 502,
+            "accuracy": 0.761,
+            "log_loss": 0.48879,
+            "brier": 0.16157
+          }
+        },
+        "mean_accuracy": 0.72873,
+        "mean_log_loss": 0.54231,
+        "mean_brier": 0.18223
+      }
+    }
+  },
+  "feature_config": {
+    "half_life_days": 180.0,
+    "player_k": 4.0,
+    "team_k": 8.0,
+    "newcomer_offset": -30.0,
+    "shrink_balls": 120.0,
+    "shrink_outs": 4.0,
+    "form_half_life_matches": 8.0,
+    "elo_scale": 400.0
+  },
+  "training_window": [
+    "2009-06-18",
+    "2025-12-31"
+  ],
+  "n_training_matches": 2504,
+  "holdout": "matches dated >= 2026-01-01 (not used for any choice)",
+  "seed": 42,
+  "frozen_at": "2026-12-27T07:26:57",
+  "git_head": "93efff06871a6e8e05803ae50cc73c223dd67852",
+  "dataset_hash": "9fc30e513a926fad"
+}

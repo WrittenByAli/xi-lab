@@ -217,6 +217,9 @@ def simulate_match(
     """
     Simulate a full T20 match: team1 bats first, team2 chases.
 
+    team1_ctx.bowling_attack is TEAM 2's attack (it bowls the 1st innings);
+    `team2_bowling` is TEAM 1's attack, used for the chase.
+
     Returns win probabilities and score distributions.
     """
     rng = np.random.default_rng(crn_seed)
@@ -229,9 +232,12 @@ def simulate_match(
     # work either way, but this drops the n_sims-times Python/object-creation
     # overhead of a fresh MatchContext + rng + simulate_innings() call each).
     targets = inn1.scores.astype(np.int64) + 1
+    # Team 1 bowls the chase. This used to pass team1_ctx.bowling_attack —
+    # which is TEAM 2's attack (it bowled the 1st innings) — so team 2
+    # chased against its own bowlers and team 1's bowling never mattered.
     ctx2 = MatchContext(
         batting_order=team2_batting,
-        bowling_attack=team1_ctx.bowling_attack,
+        bowling_attack=team2_bowling if team2_bowling else team1_ctx.bowling_attack,
         total_overs=team1_ctx.total_overs,
         target=targets,
         phases=team1_ctx.phases,

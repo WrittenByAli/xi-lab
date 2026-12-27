@@ -137,3 +137,33 @@ class TestSimulateMatch:
         # Same crn_seed -> identical draws -> identical outcome, the
         # strongest form of variance reduction.
         np.testing.assert_array_equal(res_a["team1_scores"], res_b["team1_scores"])
+
+
+class TestChaseUsesTeam1Bowlers:
+    """Regression: the chase must be bowled by team 1's attack (the
+    `team2_bowling` argument), not by team 2's own attack."""
+
+    def _cards(self, wicket_p: float) -> list[BowlingCard]:
+        p = np.array([0.35, 0.35, 0.05, 0.0, 0.1, 0.05, wicket_p, 0.0, 0.0])
+        p = p / p.sum()
+        return [
+            BowlingCard(player_id=f"b{i}", probs_by_phase={ph: p for ph in PHASE_NAMES})
+            for i in range(5)
+        ]
+
+    def test_team1_bowling_changes_chase(self):
+        bat = _batting_order()
+        ctx = MatchContext(
+            batting_order=bat,
+            bowling_attack=self._cards(0.05),
+            total_overs=20,
+            phases=PHASES,
+            phase_names=PHASE_NAMES,
+        )
+        weak = simulate_match(ctx, bat, self._cards(0.0001), n_sims=2000, crn_seed=3)
+        strong = simulate_match(ctx, bat, self._cards(0.40), n_sims=2000, crn_seed=3)
+        # Team-1 innings is identical (same attack, same seed) ...
+        np.testing.assert_array_equal(weak["team1_scores"], strong["team1_scores"])
+        # ... but a far more penetrative team-1 attack must lower team 2's chase.
+        assert strong["team2_mean_score"] < weak["team2_mean_score"] - 10
+        assert strong["team1_win_prob"] > weak["team1_win_prob"] + 0.2

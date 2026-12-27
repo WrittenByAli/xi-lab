@@ -1,0 +1,127 @@
+{
+  "format": "t20",
+  "gender": "female",
+  "n_matches": 3104,
+  "date_range": [
+    "2009-06-18",
+    "2026-12-15"
+  ],
+  "matches_per_year": {
+    "2009": 4,
+    "2010": 4,
+    "2011": 2,
+    "2012": 32,
+    "2013": 18,
+    "2014": 41,
+    "2015": 24,
+    "2016": 55,
+    "2017": 56,
+    "2018": 179,
+    "2019": 214,
+    "2020": 121,
+    "2021": 200,
+    "2022": 291,
+    "2023": 367,
+    "2024": 438,
+    "2025": 512,
+    "2026": 546
+  },
+  "dup_match_id": 0,
+  "result_type_counts": {
+    "normal": 3043,
+    "no_result": 61
+  },
+  "info_join_missing": 0,
+  "outcome_result_counts": {
+    "<winner>": 3015,
+    "no result": 61,
+    "tie": 28
+  },
+  "normal_with_null_winner": 28,
+  "ties": 28,
+  "ties_with_eliminator": 25,
+  "method_counts": {
+    "<none>": 2992,
+    "D/L": 111,
+    "Awarded": 1
+  },
+  "is_reduced_flag_true": 111,
+  "result_type_dls": 0,
+  "original_label_ties_counted_as_team2_win": 28,
+  "dup_date_team1_team2_rows": 56,
+  "dup_date_unordered_pair_rows": 92,
+  "dup_pair_groups_identical_scores_venue": 0,
+  "dup_pair_groups_different_scores": 46,
+  "true_duplicate_examples": [],
+  "dup_pair_competitions": {
+    "Mongolia Women tour of Indonesia": 6,
+    "Greece Women tour of Cyprus": 6,
+    "Botswana Women tour of Namibia": 4,
+    "Spain Women tour of Greece": 4,
+    "Cyprus Women tour of Czech Republic": 4,
+    "Germany Women tour of Greece": 4,
+    "Switzerland Women tour of Belgium": 4,
+    "Denmark Women tour of Greece": 4,
+    "Switzerland Women tour of Germany": 4,
+    "Canada Women tour of Argentina": 4
+  },
+  "official_xi_size_counts": {
+    "11": 6195,
+    "12": 13
+  },
+  "lineups_size_counts": {
+    "2": 12,
+    "3": 10,
+    "4": 10,
+    "5": 21,
+    "6": 46,
+    "7": 79,
+    "8": 262,
+    "9": 570,
+    "10": 968,
+    "11": 2055,
+    "12": 267,
+    "13": 258,
+    "14": 285,
+    "15": 235,
+    "16": 332
+  },
+  "matches_without_official_xi": 0,
+  "lineup_size_leak_accuracy": 0.7250821467688937,
+  "lineup_size_leak_coverage": 0.9084577114427861,
+  "xi_missing_registry_id": 0,
+  "registry_ids_with_multiple_names": 11,
+  "names_with_multiple_registry_ids": 4,
+  "names_with_multiple_ids_examples": {
+    "A Hartley": 2,
+    "J Hicks": 2,
+    "LK Hamilton": 2,
+    "P Bhandari": 2
+  },
+  "lineup_rows_not_in_official_xi": 0,
+  "team1_win_rate": 0.5097844112769486,
+  "toss_winner_win_rate": 0.5054726368159204,
+  "team1_is_toss_winner_rate": 0.4716417910447761,
+  "bat_first_win_rate": 0.5041459369817579,
+  "team1_bats_first_rate": 0.9266998341625208,
+  "missing_values_matches": {
+    "winner": 89
+  },
+  "team_type_counts": {
+    "international": 2257,
+    "club": 847
+  },
+  "is_international_vs_team_type": {
+    "club": {
+      "false": 847,
+      "true": 0
+    },
+    "international": {
+      "false": 3,
+      "true": 2254
+    }
+  },
+  "future_dated_matches_after_2026_12_27": 0,
+  "n_teams": 110,
+  "n_venues": 281
+}
