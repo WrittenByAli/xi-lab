@@ -1,0 +1,38 @@
+# For deploy/hf-space/Dockerfile (BuildKit reads <Dockerfile>.dockerignore
+# in place of the root .dockerignore). build_space.sh also copies it to the
+# Space repository as .dockerignore. Unlike the API image, this one needs
+# frontend/ and agentic/.
+.git
+.github
+.venv
+venv
+.env
+.env.*
+secrets
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.mypy_cache
+.ruff_cache
+*.egg-info
+**/node_modules
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+tests
+live
+models
+mlruns
+mlflow.db
+docs
+deploy
+data/raw
+data/published
+# Old copies and experiments, not read by the API.
+data/processed/_*
+# data/interim: only the line-up/match tables (teams, squads, venues) are
+# served; the ball-by-ball tables are training inputs.
+data/interim/**/balls.parquet
+data/interim/**/innings.parquet
+data/interim/**/match_info.parquet
+data/interim/**/playing_xi.parquet
