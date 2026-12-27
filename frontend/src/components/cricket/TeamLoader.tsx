@@ -6,6 +6,7 @@ import { api } from '../../lib/api'
 import type { Gender, TeamSquad, TeamSummary } from '../../lib/api'
 import Segmented from '../ui/Segmented'
 import Skeleton from '../ui/Skeleton'
+import Input from '../ui/Input'
 import { EASE } from '../ui/motion'
 
 /**
@@ -118,12 +119,13 @@ export default function TeamLoader({
                 onChange={setScope}
                 label="Squad scope"
               />
-              <input
+              <Input
                 autoFocus
-                className="field"
+                icon
                 placeholder="Filter teams"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
+                onClear={() => setFilter('')}
                 aria-label="Filter teams"
               />
             </div>

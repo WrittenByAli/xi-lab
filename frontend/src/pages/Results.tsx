@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import clsx from 'clsx'
 import PageHeader from '../components/ui/PageHeader'
 import Segmented from '../components/ui/Segmented'
+import Toggle from '../components/ui/Toggle'
 import Skeleton from '../components/ui/Skeleton'
 import Notice, { EmptyState, apiErrorText } from '../components/ui/Notice'
 import { CountUp, Reveal } from '../components/ui/motion'
@@ -349,10 +350,7 @@ export default function Results() {
                   : 'Nothing logged yet'
                 : ''}
             </span>
-            <label className="inline-flex items-center gap-2 text-[12px] text-ink-2 cursor-pointer">
-              <input type="checkbox" className="accent-[var(--color-oxblood)]" checked={live} onChange={(e) => setLive(e.target.checked)} />
-              Auto-refresh every minute
-            </label>
+            <Toggle checked={live} onChange={setLive} label="Auto-refresh every minute" />
             <button
               type="button"
               onClick={() => {

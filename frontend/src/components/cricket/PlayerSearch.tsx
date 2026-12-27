@@ -67,6 +67,7 @@ export default function PlayerSearch({
         value={q}
         disabled={disabled}
         onChange={(e) => setQ(e.target.value)}
+        onClear={() => setQ('')}
         onKeyDown={(e) => {
           if (!shown.length) return
           if (e.key === 'ArrowDown') {
@@ -102,11 +103,16 @@ export default function PlayerSearch({
                     type="button"
                     onMouseEnter={() => setActive(i)}
                     onClick={() => pick(p)}
-                    className={`flex w-full items-center gap-3 px-3.5 py-2 text-left cursor-pointer ${i === active ? 'bg-paper-2' : ''}`}
+                    className="relative flex w-full items-center gap-3 px-3.5 py-2 text-left cursor-pointer"
                   >
-                    <Plus className="h-3.5 w-3.5 shrink-0 text-oxblood" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] text-ink">{p.name}</span>
+                    {i === active && (
+                      <motion.span layoutId={`${listId}-hl`} className="absolute inset-x-1 inset-y-0 rounded-[3px] bg-ink/[0.07]" transition={{ type: 'spring', stiffness: 600, damping: 42 }} />
+                    )}
+                    <Plus className="relative h-3.5 w-3.5 shrink-0 text-oxblood" />
+                    <span className="relative min-w-0 flex-1">
+                      <span className="block truncate text-[13px] text-ink">
+                        <Highlight text={p.name} query={q.trim()} />
+                      </span>
                       {meta.length > 0 && <span className="block truncate text-[11px] text-ink-3">{meta.join(' · ')}</span>}
                     </span>
                   </button>
@@ -117,5 +123,18 @@ export default function PlayerSearch({
         )}
       </AnimatePresence>
     </div>
+  )
+}
+
+/** Emphasises the part of a name that matches the query. */
+function Highlight({ text, query }: { text: string; query: string }) {
+  const i = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1
+  if (i < 0) return <>{text}</>
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark className="bg-transparent font-semibold text-oxblood">{text.slice(i, i + query.length)}</mark>
+      {text.slice(i + query.length)}
+    </>
   )
 }

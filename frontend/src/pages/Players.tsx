@@ -10,6 +10,8 @@ import Skeleton from '../components/ui/Skeleton'
 import Avatar from '../components/ui/Avatar'
 import Badge, { roleBadgeVariant } from '../components/ui/Badge'
 import Input from '../components/ui/Input'
+import Select from '../components/ui/Select'
+import Toggle from '../components/ui/Toggle'
 import Notice, { EmptyState, apiErrorText } from '../components/ui/Notice'
 import { CountUp, EASE } from '../components/ui/motion'
 import { useGender } from '../lib/genderContext'
@@ -150,7 +152,7 @@ export default function Players() {
 
           {mode === 'search' ? (
             <>
-              <Input icon placeholder="Type at least two letters, e.g. Kohli" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus aria-label="Search players" />
+              <Input icon placeholder="Type at least two letters, e.g. Kohli" value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} autoFocus aria-label="Search players" />
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Segmented size="sm" label="Batting hand" options={[{ value: 'all', label: 'Any hand' }, { value: 'R', label: 'Right' }, { value: 'L', label: 'Left' }]} value={hand} onChange={setHand} />
                 <Segmented
@@ -165,10 +167,7 @@ export default function Players() {
                   value={bowlF}
                   onChange={setBowlF}
                 />
-                <label className="ml-1 inline-flex items-center gap-2 text-[12px] text-ink-2 cursor-pointer">
-                  <input type="checkbox" className="accent-[var(--color-oxblood)]" checked={keeperOnly} onChange={(e) => setKeeperOnly(e.target.checked)} />
-                  Keepers only
-                </label>
+                <Toggle className="ml-1" checked={keeperOnly} onChange={setKeeperOnly} label="Keepers only" />
               </div>
               <div className="mt-4">
                 {debounced.length < 2 ? (
@@ -216,15 +215,17 @@ export default function Players() {
           ) : (
             <>
               <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-                <select className="field" value={team} onChange={(e) => pickTeam(e.target.value)} aria-label="Team">
-                  <option value="">{teams.isLoading ? 'Loading teams…' : 'Choose a team'}</option>
-                  {team && !(teams.data ?? []).some((t) => t.team === team) && <option value={team}>{team}</option>}
-                  {(teams.data ?? []).map((t) => (
-                    <option key={t.team} value={t.team}>
-                      {t.team} ({t.recent_matches} matches)
-                    </option>
-                  ))}
-                </select>
+                <Select
+                  label="Team"
+                  searchable
+                  placeholder={teams.isLoading ? 'Loading teams…' : 'Choose a team'}
+                  value={team || null}
+                  onChange={pickTeam}
+                  options={[
+                    ...(team && !(teams.data ?? []).some((t) => t.team === team) ? [{ value: team, label: team }] : []),
+                    ...(teams.data ?? []).map((t) => ({ value: t.team, label: t.team, meta: `${t.recent_matches}m` })),
+                  ]}
+                />
                 <Segmented size="sm" label="Squad scope" options={[{ value: 'current', label: 'Current' }, { value: 'all', label: 'All-time' }]} value={allTime ? 'all' : 'current'} onChange={(v) => setAllTime(v === 'all')} />
               </div>
               {team && (
@@ -242,7 +243,7 @@ export default function Players() {
                     value={roleF}
                     onChange={setRoleF}
                   />
-                  <input className="field max-w-[200px] py-1.5!" placeholder="Filter by name" value={nameFilter} onChange={(e) => setNameFilter(e.target.value)} aria-label="Filter squad by name" />
+                  <Input wrapperClassName="w-full max-w-[220px]" className="py-1.5!" icon placeholder="Filter by name" value={nameFilter} onChange={(e) => setNameFilter(e.target.value)} onClear={() => setNameFilter('')} aria-label="Filter squad by name" />
                 </div>
               )}
               <div className="mt-4">
@@ -283,7 +284,9 @@ export default function Players() {
                               <Badge variant={roleBadgeVariant(p.is_keeper ? 'keeper' : p.role)}>{p.is_keeper ? 'WK' : roleLabel(p.role)}</Badge>
                             </td>
                             {isUnrated(p) ? (
-                              <td colSpan={2} className="pr-3 text-[12px] text-ink-4">Unrated: no rating snapshot in this format</td>
+                              <td colSpan={2} className="pr-3 text-[12px] text-ink-4" title="No rating snapshot in this format">
+                                Unrated<span className="hidden sm:inline">: no rating snapshot in this format</span>
+                              </td>
                             ) : (
                             <>
                             <td className="pr-3">

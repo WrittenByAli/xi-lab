@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import clsx from 'clsx'
 import { api } from '../../lib/api'
+import Select from '../ui/Select'
 import type { Gender, PitchCondition, TossDecision, TeamSummary, Venue } from '../../lib/api'
 
 export const PITCH_OPTIONS: { value: PitchCondition; label: string; hint: string }[] = [
@@ -38,7 +39,7 @@ interface Props {
 function Field({ label, children, id }: { label: string; children: React.ReactNode; id: string }) {
   return (
     <div className="min-w-0">
-      <label htmlFor={id} className="eyebrow block mb-1.5">
+      <label htmlFor={id} className="eyebrow mb-1.5 block">
         {label}
       </label>
       {children}
@@ -89,69 +90,50 @@ export default function MatchContextPanel({
       >
         {showOpponent && (
           <Field label="Opponent" id={`${uid}-opp`}>
-            <select
+            <Select
               id={`${uid}-opp`}
-              className="field"
+              label="Opponent"
+              searchable
               value={opponentTeam ?? ''}
-              onChange={(e) => onOpponentChange?.(e.target.value || null)}
-            >
-              <option value="">None (rating-based)</option>
-              {teams
-                .filter((t) => t.team !== excludeTeam)
-                .map((t) => (
-                  <option key={t.team} value={t.team}>
-                    {t.team}
-                  </option>
-                ))}
-            </select>
+              onChange={(v) => onOpponentChange?.(v || null)}
+              options={[
+                { value: '', label: 'None (rating-based)', hint: 'Rank XIs on player ratings alone' },
+                ...teams.filter((t) => t.team !== excludeTeam).map((t) => ({ value: t.team, label: t.team, meta: `${t.recent_matches}m` })),
+              ]}
+            />
           </Field>
         )}
 
         <Field label="Ground" id={`${uid}-venue`}>
-          <select
+          <Select
             id={`${uid}-venue`}
-            className="field"
+            label="Ground"
+            searchable
             value={venue ?? ''}
-            onChange={(e) => onVenueChange(e.target.value || null)}
-          >
-            <option value="">Any venue</option>
-            {venues.map((v) => (
-              <option key={v.venue_id} value={v.venue_id}>
-                {v.name} ({v.match_count})
-              </option>
-            ))}
-          </select>
+            onChange={(v) => onVenueChange(v || null)}
+            options={[{ value: '', label: 'Any venue' }, ...venues.map((v) => ({ value: v.venue_id, label: v.name, meta: `${v.match_count}m` }))]}
+          />
         </Field>
 
         <Field label="Pitch" id={`${uid}-pitch`}>
-          <select
+          <Select
             id={`${uid}-pitch`}
-            className="field"
+            label="Pitch"
             value={pitchCondition}
-            onChange={(e) => onPitchChange(e.target.value as PitchCondition)}
-          >
-            {PITCH_OPTIONS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => onPitchChange(v as PitchCondition)}
+            options={PITCH_OPTIONS.map((p) => ({ value: p.value, label: p.label, hint: p.hint }))}
+          />
         </Field>
 
         {showToss && (
           <Field label="Toss" id={`${uid}-toss`}>
-            <select
+            <Select
               id={`${uid}-toss`}
-              className="field"
+              label="Toss"
               value={tossDecision ?? 'auto'}
-              onChange={(e) => onTossChange?.(e.target.value === 'auto' ? null : (e.target.value as TossDecision))}
-            >
-              {TOSS_OPTIONS.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => onTossChange?.(v === 'auto' ? null : (v as TossDecision))}
+              options={TOSS_OPTIONS.map((t) => ({ value: t.value, label: t.label }))}
+            />
           </Field>
         )}
       </div>

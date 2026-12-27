@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { NavLink, useLocation, useOutlet } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
+import { useIsFetching } from '@tanstack/react-query'
 import { Menu, Moon, Sun, X } from 'lucide-react'
 import clsx from 'clsx'
 import { useGender, type Gender } from '../../lib/genderContext'
@@ -138,11 +139,40 @@ function ThemeToggle() {
   )
 }
 
+/** Thin line under the header while any query is loading. */
+function FetchProgress() {
+  const fetching = useIsFetching()
+  return (
+    <AnimatePresence>
+      {fetching > 0 && (
+        <motion.div
+          className="pointer-events-none absolute inset-x-0 -bottom-px h-[2px] overflow-hidden"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0, transition: { duration: 0.4 } }}
+          role="progressbar"
+          aria-label="Loading data"
+        >
+          <div className="progress-slide h-full w-1/2 bg-oxblood" />
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}
+
 export default function Shell() {
   const { gender, setGender } = useGender()
   const location = useLocation()
   const outlet = useOutlet()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
 
   useEffect(() => {
     setMenuOpen(false)
@@ -157,7 +187,13 @@ export default function Shell() {
       >
         Skip to content
       </a>
-      <header className="sticky top-0 z-50 h-16 border-b border-rule bg-paper/95 backdrop-blur-[2px]">
+      <header
+        className={clsx(
+          'sticky top-0 z-50 h-16 border-b transition-[background-color,box-shadow,border-color] duration-300',
+          scrolled ? 'border-rule bg-paper/95 shadow-[0_10px_30px_-18px_rgba(0,0,0,0.55)]' : 'border-transparent bg-paper',
+        )}
+      >
+        <FetchProgress />
         <div className="mx-auto flex h-full max-w-[1400px] items-center justify-between gap-6 px-5 sm:px-8">
           <Wordmark />
           <DesktopNav />
