@@ -12,6 +12,9 @@ env:
   API_IMAGE: ghcr.io/writtenbyali/xi-lab-api
   FRONTEND_IMAGE: ghcr.io/writtenbyali/xi-lab-frontend
 
+permissions:
+  contents: read
+
 jobs:
   ci-gate:
     name: CI gate
@@ -51,6 +54,9 @@ jobs:
         with:
           context: .
           file: backend/Dockerfile
+          # runtime target: artifacts are not in Git, so they're mounted at
+          # deploy time (see docs/DEPLOYMENT.md).
+          target: runtime
           push: true
           tags: ${{ steps.meta-api.outputs.tags }}
           cache-from: type=gha,scope=api

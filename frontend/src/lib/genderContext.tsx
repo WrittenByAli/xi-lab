@@ -15,7 +15,7 @@ function readStored(): Gender {
   try {
     const v = localStorage.getItem(STORAGE_KEY)
     return v === 'female' ? 'female' : 'male'
-  } catch (_) {
+  } catch {
     return 'male'
   }
 }
@@ -26,7 +26,7 @@ export function GenderProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, gender)
-    } catch (_) {
+    } catch {
       /* ignore (private browsing, blocked storage, etc.) */
     }
   }, [gender])

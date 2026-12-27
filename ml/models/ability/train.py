@@ -53,9 +53,14 @@ def classify_role(
       - keeper_bat: is_keeper and bat_balls >= 30
       - pure_bat: bat >= 60 and bowl < 30
       - pure_bowl: bowl >= 60 and bat < 30
-      - bat_allrounder: bat >= 60 and bowl >= 30
-      - bowl_allrounder: bowl >= 60 and bat >= 30
+      - all-rounder: both >= 30 and at least one >= 60; bowl_allrounder
+        when bowl >= bat, otherwise bat_allrounder
       - fallback: if bat > bowl -> pure_bat else pure_bowl
+
+    The all-rounder split used to test "bat >= 60 and bowl >= 30" first, so
+    a front-line bowler who had faced 60+ weighted balls (Arshdeep Singh,
+    Kuldeep Yadav) was always a *batting* all-rounder and bowl_allrounder
+    was reachable only for players with 30-60 batting balls.
     """
     bat_balls = bat_balls if not np.isnan(bat_balls) else 0.0
     bowl_balls = bowl_balls if not np.isnan(bowl_balls) else 0.0
@@ -67,10 +72,8 @@ def classify_role(
         return "pure_bat"
     if bowl_balls >= 60 and bat_balls < 30:
         return "pure_bowl"
-    if bat_balls >= 60 and bowl_balls >= 30:
-        return "bat_allrounder"
-    if bowl_balls >= 60 and bat_balls >= 30:
-        return "bowl_allrounder"
+    if bat_balls >= 30 and bowl_balls >= 30 and max(bat_balls, bowl_balls) >= 60:
+        return "bowl_allrounder" if bowl_balls >= bat_balls else "bat_allrounder"
 
     # Fallback for low-volume players
     if bat_balls >= bowl_balls:
@@ -126,54 +129,102 @@ def shrink(
     return rating, uncertainty
 
 
+def _shrink_vec(
+    player_mean: np.ndarray, n: np.ndarray, group_mean: np.ndarray, prior_n: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Vectorised `shrink`: identical semantics (NaN mean or n <= 0 -> prior)."""
+    no_data = np.isnan(player_mean) | (n <= 0)
+    n_safe = np.where(no_data, 0.0, n)
+    pm = np.where(no_data, 0.0, player_mean)
+    total = n_safe + prior_n
+    rating = np.where(no_data, group_mean, (n_safe * pm + prior_n * group_mean) / total)
+    unc = np.where(no_data, 1.0, prior_n / total)
+    return rating, unc
+
+
+def _prior_column(df: pd.DataFrame, priors: dict, metric: str) -> np.ndarray:
+    keys = list(zip(df["role"].to_numpy(), df["format"].to_numpy(), strict=False))
+    return np.array(
+        [priors.get(r, {}).get(f, {}).get(metric, {}).get("mean", 0.0) for r, f in keys],
+        dtype=float,
+    )
+
+
+def _col(df: pd.DataFrame, name: str, fill: float) -> np.ndarray:
+    if name not in df.columns:
+        return np.full(len(df), fill, dtype=float)
+    return pd.to_numeric(df[name], errors="coerce").to_numpy(dtype=float)
+
+
 def apply_shrinkage(df: pd.DataFrame, priors: dict, prior_n: float) -> pd.DataFrame:
-    """Apply shrinkage to all rows and return the ratings table."""
-    bat_ratings = np.full(len(df), np.nan)
-    bat_uncerts = np.full(len(df), np.nan)
-    bowl_ratings = np.full(len(df), np.nan)
-    bowl_uncerts = np.full(len(df), np.nan)
+    """Apply shrinkage to all rows and return the ratings table.
 
-    for pos, (_, row) in enumerate(df.iterrows()):
-        role = row["role"]
-        fmt = row["format"]
-        group = priors.get(role, {}).get(fmt, {})
+    Vectorised (the previous per-row iterrows loop took minutes on the full
+    snapshot table); numerically identical to applying `shrink` row by row.
+    """
+    bat_n = np.nan_to_num(_col(df, "bat_balls_wtd", 0.0), nan=0.0)
+    bowl_n = np.nan_to_num(_col(df, "bowl_balls_wtd", 0.0), nan=0.0)
 
-        sr_prior = group.get("bat_sr_wtd", {}).get("mean", 0.0)
-        avg_prior = group.get("bat_avg_wtd", {}).get("mean", 0.0)
-
-        bat_n = row.get("bat_balls_wtd", 0.0)
-        bat_n = bat_n if not np.isnan(bat_n) else 0.0
-
-        sr_val = row.get("bat_sr_wtd", np.nan)
-        avg_val = row.get("bat_avg_wtd", np.nan)
-
-        sr_shrunk, sr_unc = shrink(sr_val, bat_n, sr_prior, prior_n)
-        avg_shrunk, avg_unc = shrink(avg_val, bat_n, avg_prior, prior_n)
-
-        bat_ratings[pos] = sr_shrunk * 0.6 + avg_shrunk * 0.4
-        bat_uncerts[pos] = (sr_unc + avg_unc) / 2.0
-
-        econ_prior = group.get("bowl_econ_wtd", {}).get("mean", 0.0)
-        bowl_sr_prior = group.get("bowl_sr_wtd", {}).get("mean", 0.0)
-
-        bowl_n = row.get("bowl_balls_wtd", 0.0)
-        bowl_n = bowl_n if not np.isnan(bowl_n) else 0.0
-
-        econ_val = row.get("bowl_econ_wtd", np.nan)
-        bowl_sr_val = row.get("bowl_sr_wtd", np.nan)
-
-        econ_shrunk, econ_unc = shrink(econ_val, bowl_n, econ_prior, prior_n)
-        bowl_sr_shrunk, bowl_sr_unc = shrink(bowl_sr_val, bowl_n, bowl_sr_prior, prior_n)
-
-        bowl_ratings[pos] = -(econ_shrunk * 0.5 + bowl_sr_shrunk * 0.5)
-        bowl_uncerts[pos] = (econ_unc + bowl_sr_unc) / 2.0
+    sr_s, sr_u = _shrink_vec(
+        _col(df, "bat_sr_wtd", np.nan), bat_n, _prior_column(df, priors, "bat_sr_wtd"), prior_n
+    )
+    avg_s, avg_u = _shrink_vec(
+        _col(df, "bat_avg_wtd", np.nan), bat_n, _prior_column(df, priors, "bat_avg_wtd"), prior_n
+    )
+    ec_s, ec_u = _shrink_vec(
+        _col(df, "bowl_econ_wtd", np.nan),
+        bowl_n,
+        _prior_column(df, priors, "bowl_econ_wtd"),
+        prior_n,
+    )
+    bs_s, bs_u = _shrink_vec(
+        _col(df, "bowl_sr_wtd", np.nan), bowl_n, _prior_column(df, priors, "bowl_sr_wtd"), prior_n
+    )
 
     return df.assign(
-        bat_rating=bat_ratings,
-        bat_uncertainty=bat_uncerts,
-        bowl_rating=bowl_ratings,
-        bowl_uncertainty=bowl_uncerts,
+        bat_rating=sr_s * 0.6 + avg_s * 0.4,
+        bat_uncertainty=(sr_u + avg_u) / 2.0,
+        bowl_rating=-(ec_s * 0.5 + bs_s * 0.5),
+        bowl_uncertainty=(ec_u + bs_u) / 2.0,
     )
+
+
+def apply_asof_shrinkage(df: pd.DataFrame, prior_n: float) -> tuple[pd.DataFrame, dict]:
+    """Shrink every snapshot row toward priors computed *from that same
+    snapshot month* only.
+
+    A snapshot row for month M aggregates deliveries strictly before M, so
+    group means over the rows of month M use no information from M or later:
+    the prior is as-of, exactly like the player statistics it shrinks. This
+    lets ratings be produced for every month up to the latest data month
+    (previously ratings stopped at the validation end, 2023-12, so every
+    later prediction and the API served frozen, years-old ratings).
+
+    Returns (ratings, priors_by_month) where priors_by_month maps
+    "YYYY-MM-DD" -> priors dict.
+    """
+    parts = []
+    priors_by_month: dict[str, dict] = {}
+    for month, grp in df.groupby("snapshot_month", sort=True):
+        pri = compute_group_priors(grp)
+        priors_by_month[str(pd.Timestamp(month).date())] = pri
+        parts.append(apply_shrinkage(grp, pri, prior_n))
+    if not parts:
+        return df.assign(
+            bat_rating=np.nan, bat_uncertainty=np.nan, bowl_rating=np.nan, bowl_uncertainty=np.nan
+        ), {}
+    return pd.concat(parts).loc[df.index], priors_by_month
+
+
+def classify_roles(df: pd.DataFrame) -> list[str]:
+    bat = _col(df, "bat_balls_wtd", 0.0)
+    bowl = _col(df, "bowl_balls_wtd", 0.0)
+    keep = (
+        df["is_keeper"].fillna(False).astype(bool).to_numpy()
+        if "is_keeper" in df.columns
+        else np.zeros(len(df), dtype=bool)
+    )
+    return [classify_role(a, b, k) for a, b, k in zip(bat, bowl, keep, strict=False)]
 
 
 # ---------------------------------------------------------------------------
@@ -309,17 +360,12 @@ def main() -> None:
     print(f"Train rows: {len(train_df):,}  |  Val rows: {len(val_df):,}")
 
     # ── Classify roles ────────────────────────────────────────────────────
+    snapshots["role"] = classify_roles(snapshots)
     for df in (train_df, val_df):
-        df["role"] = [
-            classify_role(
-                row.get("bat_balls_wtd", 0.0),
-                row.get("bowl_balls_wtd", 0.0),
-                bool(row.get("is_keeper", False)),
-            )
-            for _, row in df.iterrows()
-        ]
+        df["role"] = snapshots.loc[df.index, "role"].to_numpy()
 
-    # ── Compute group priors on training data ─────────────────────────────
+    # ── Compute group priors on training data (used for the validation
+    #    correlation report only, kept for continuity) ─────────────────────
     priors = compute_group_priors(train_df)
     print(f"Groups: {sum(len(v) for v in priors.values())} (role x format)")
 
@@ -337,13 +383,16 @@ def main() -> None:
         "bowl_rating",
         "bowl_uncertainty",
     ]
-    ratings_out = train_ratings[out_cols].copy()
-
-    # ── Also produce ratings for val set (using train priors) ─────────────
-    val_ratings = apply_shrinkage(val_df, priors, prior_n)
-    all_ratings = pd.concat(
-        [ratings_out, val_ratings[out_cols]],
-        ignore_index=True,
+    # ── Production ratings: EVERY snapshot month up to the latest data
+    #    month, each shrunk toward priors computed from that month's own
+    #    (as-of) snapshot rows. See apply_asof_shrinkage for why this is
+    #    leak-free. The old behaviour (ratings only up to val_end) froze
+    #    every post-2023 prediction at Dec-2023 ratings.
+    asof_ratings, priors_by_month = apply_asof_shrinkage(snapshots, prior_n)
+    all_ratings = asof_ratings[out_cols].reset_index(drop=True)
+    print(
+        f"As-of ratings for {all_ratings['snapshot_month'].nunique()} months, "
+        f"{all_ratings['snapshot_month'].min().date()} .. {all_ratings['snapshot_month'].max().date()}"
     )
 
     # ── Save model artifacts ──────────────────────────────────────────────
@@ -364,8 +413,19 @@ def main() -> None:
         print(f"Combined ratings ({gender}): {len(merged):,} rows across {len(parts)} format(s)")
 
     priors_path = model_dir / "group_priors.json"
+    latest_month = max(priors_by_month) if priors_by_month else None
     with open(priors_path, "w") as fh:
-        json.dump(priors, fh, indent=2)
+        json.dump(
+            {
+                "train_window_priors": priors,
+                "latest_month": latest_month,
+                "latest_month_priors": priors_by_month.get(latest_month, {}),
+                "prior_policy": "as-of: priors for snapshot month M use only month-M snapshot "
+                "rows (deliveries strictly before M)",
+            },
+            fh,
+            indent=2,
+        )
     print(f"Group priors written to {priors_path}")
 
     # ── Evaluate ──────────────────────────────────────────────────────────

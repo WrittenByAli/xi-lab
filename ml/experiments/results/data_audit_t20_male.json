@@ -1,0 +1,140 @@
+{
+  "format": "t20",
+  "gender": "male",
+  "n_matches": 9271,
+  "date_range": [
+    "2005-02-17",
+    "2026-12-21"
+  ],
+  "matches_per_year": {
+    "2005": 3,
+    "2006": 8,
+    "2007": 36,
+    "2008": 73,
+    "2009": 105,
+    "2010": 116,
+    "2011": 106,
+    "2012": 197,
+    "2013": 198,
+    "2014": 307,
+    "2015": 325,
+    "2016": 391,
+    "2017": 384,
+    "2018": 390,
+    "2019": 619,
+    "2020": 414,
+    "2021": 671,
+    "2022": 847,
+    "2023": 855,
+    "2024": 1102,
+    "2025": 1064,
+    "2026": 1060
+  },
+  "dup_match_id": 0,
+  "result_type_counts": {
+    "normal": 9094,
+    "no_result": 177
+  },
+  "info_join_missing": 0,
+  "outcome_result_counts": {
+    "<winner>": 8993,
+    "no result": 177,
+    "tie": 101
+  },
+  "normal_with_null_winner": 101,
+  "ties": 101,
+  "ties_with_eliminator": 68,
+  "method_counts": {
+    "<none>": 8948,
+    "D/L": 319,
+    "Awarded": 3,
+    "Lost fewer wickets": 1
+  },
+  "is_reduced_flag_true": 319,
+  "result_type_dls": 0,
+  "original_label_ties_counted_as_team2_win": 101,
+  "dup_date_team1_team2_rows": 116,
+  "dup_date_unordered_pair_rows": 188,
+  "dup_pair_groups_identical_scores_venue": 0,
+  "dup_pair_groups_different_scores": 94,
+  "true_duplicate_examples": [],
+  "dup_pair_competitions": {
+    "Cambodia tour of Indonesia": 18,
+    "Estonia tour of Cyprus": 8,
+    "Sweden tour of Indonesia": 8,
+    "Cyprus T20 Tri-Series": 6,
+    "Gibraltar tour of Malta": 6,
+    "Germany tour of Spain": 4,
+    "Belgium tour of Malta": 4,
+    "Sweden tour of Finland": 4,
+    "Isle of Man tour of Spain": 4,
+    "Mdina Cup": 4
+  },
+  "official_xi_size_counts": {
+    "10": 5,
+    "11": 17578,
+    "12": 952,
+    "13": 7
+  },
+  "lineups_size_counts": {
+    "1": 3,
+    "2": 27,
+    "3": 37,
+    "4": 28,
+    "5": 62,
+    "6": 72,
+    "7": 103,
+    "8": 349,
+    "9": 808,
+    "10": 2091,
+    "11": 7663,
+    "12": 1289,
+    "13": 946,
+    "14": 882,
+    "15": 850
+  },
+  "matches_without_official_xi": 0,
+  "lineup_size_leak_accuracy": 0.6731593776797746,
+  "lineup_size_leak_coverage": 0.9077059935505393,
+  "xi_missing_registry_id": 0,
+  "registry_ids_with_multiple_names": 19,
+  "names_with_multiple_registry_ids": 66,
+  "names_with_multiple_ids_examples": {
+    "A Mishra": 2,
+    "A Shukla": 2,
+    "Abdul Samad": 3,
+    "Abdul Shakoor": 2,
+    "Abdullah Al Mamun": 2,
+    "Adil Butt": 2,
+    "Aftab Ahmed": 2,
+    "Ahmed Hassan": 2,
+    "Ali Raza": 2,
+    "Amir Hamza": 2
+  },
+  "lineup_rows_not_in_official_xi": 0,
+  "team1_win_rate": 0.48993661736906485,
+  "toss_winner_win_rate": 0.5115089514066496,
+  "team1_is_toss_winner_rate": 0.40020015567663736,
+  "bat_first_win_rate": 0.4814855999110419,
+  "team1_bats_first_rate": 0.8854664739241632,
+  "missing_values_matches": {
+    "winner": 278
+  },
+  "team_type_counts": {
+    "club": 5574,
+    "international": 3697
+  },
+  "is_international_vs_team_type": {
+    "club": {
+      "false": 5574,
+      "true": 0
+    },
+    "international": {
+      "false": 10,
+      "true": 3687
+    }
+  },
+  "future_dated_matches_after_2026_12_27": 0,
+  "n_teams": 255,
+  "n_venues": 294
+}

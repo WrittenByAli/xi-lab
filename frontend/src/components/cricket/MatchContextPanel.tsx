@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react'
-import { MapPin, Users2, Sprout, Coins } from 'lucide-react'
-import Card, { CardTitle } from '../ui/Card'
+import { useId } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import clsx from 'clsx'
 import { api } from '../../lib/api'
-import type { Gender, PitchCondition, TossDecision, TeamSummary, Venue } from '../../lib/api'
+import Select from '../ui/Select'
+import type { Gender, PitchCondition, TossDecision } from '../../lib/api'
 
-const PITCH_OPTIONS: { value: PitchCondition; label: string; hint: string }[] = [
-  { value: 'auto', label: 'Auto (venue history)', hint: "Uses the ground's own learned scoring/wicket tendency — no manual override" },
-  { value: 'balanced', label: 'Balanced', hint: 'No pitch adjustment either way' },
-  { value: 'batting_friendly', label: 'Batting-friendly', hint: 'Flat deck: fewer dots/wickets, more boundaries' },
-  { value: 'bowling_friendly', label: 'Bowling-friendly', hint: 'Juicier deck: more dots/wickets, fewer boundaries' },
-  { value: 'spin_friendly', label: 'Spin-friendly (turning)', hint: 'Extra bite for spinners specifically' },
-  { value: 'seam_friendly', label: 'Seam-friendly (green)', hint: 'Extra bite for pace bowlers specifically' },
+export const PITCH_OPTIONS: { value: PitchCondition; label: string; hint: string }[] = [
+  { value: 'auto', label: 'Auto (venue history)', hint: "Uses the ground's own learned scoring and wicket tendency, with no manual override." },
+  { value: 'balanced', label: 'Balanced', hint: 'No pitch adjustment either way.' },
+  { value: 'batting_friendly', label: 'Batting-friendly', hint: 'Flat deck: fewer dots and wickets, more boundaries.' },
+  { value: 'bowling_friendly', label: 'Bowling-friendly', hint: 'Livelier deck: more dots and wickets, fewer boundaries.' },
+  { value: 'spin_friendly', label: 'Spin-friendly (turning)', hint: 'Extra bite for spinners specifically.' },
+  { value: 'seam_friendly', label: 'Seam-friendly (green)', hint: 'Extra bite for pace bowlers specifically.' },
 ]
 
 const TOSS_OPTIONS: { value: TossDecision | 'auto'; label: string }[] = [
@@ -19,138 +20,119 @@ const TOSS_OPTIONS: { value: TossDecision | 'auto'; label: string }[] = [
   { value: 'bowl', label: 'Bowl first' },
 ]
 
-const selectCls =
-  'w-full px-3 py-2 rounded-lg bg-surface-2 border border-surface-border text-[12px] ' +
-  'text-text-primary focus:outline-none focus:border-accent/40 cursor-pointer'
-
 interface Props {
   format: string
   gender: Gender
   showOpponent?: boolean
+  showToss?: boolean
   excludeTeam?: string
-  opponentTeam: string | null
-  onOpponentChange: (team: string | null) => void
+  opponentTeam?: string | null
+  onOpponentChange?: (team: string | null) => void
   venue: string | null
   onVenueChange: (venueId: string | null) => void
   pitchCondition: PitchCondition
   onPitchChange: (p: PitchCondition) => void
-  tossDecision: TossDecision | null
-  onTossChange: (t: TossDecision | null) => void
+  tossDecision?: TossDecision | null
+  onTossChange?: (t: TossDecision | null) => void
+  className?: string
+}
+
+function Field({ label, children, id }: { label: string; children: React.ReactNode; id: string }) {
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id} className="eyebrow mb-1.5 block">
+        {label}
+      </label>
+      {children}
+    </div>
+  )
 }
 
 export default function MatchContextPanel({
   format,
   gender,
   showOpponent = true,
+  showToss = true,
   excludeTeam,
-  opponentTeam,
+  opponentTeam = null,
   onOpponentChange,
   venue,
   onVenueChange,
   pitchCondition,
   onPitchChange,
-  tossDecision,
+  tossDecision = null,
   onTossChange,
+  className,
 }: Props) {
-  const [teams, setTeams] = useState<TeamSummary[]>([])
-  const [venues, setVenues] = useState<Venue[]>([])
-
-  useEffect(() => {
-    if (!showOpponent) return
-    api.listTeams(format, gender, 100).then(setTeams).catch(() => setTeams([]))
-  }, [format, gender, showOpponent])
-
-  useEffect(() => {
-    api.getVenues(format, gender).then(setVenues).catch(() => setVenues([]))
-  }, [format, gender])
+  const uid = useId()
+  // Cached and shared through React Query (same keys as the Players page and
+  // TeamLoader), instead of a fresh fetch on every mount of every page.
+  const teams =
+    useQuery({ queryKey: ['teams', format, gender, 200], queryFn: () => api.listTeams(format, gender, 200), enabled: showOpponent }).data ?? []
+  const venues = useQuery({ queryKey: ['venues', format, gender], queryFn: () => api.getVenues(format, gender) }).data ?? []
 
   const selectedPitch = PITCH_OPTIONS.find((p) => p.value === pitchCondition)
+  const cols = 2 + (showOpponent ? 1 : 0) + (showToss ? 1 : 0)
 
   return (
-    <Card padding="sm">
-      <CardTitle className="px-2 pt-1">Match Context</CardTitle>
+    <div className={clsx('rounded-[4px] border border-rule bg-card p-4 sm:p-5', className)}>
       <div
-        className={`grid gap-3 p-2 mt-2 ${showOpponent ? 'grid-cols-4' : 'grid-cols-3'}`}
+        className={clsx(
+          'grid gap-4 grid-cols-1 sm:grid-cols-2',
+          cols === 4 && 'xl:grid-cols-4',
+          cols === 3 && 'xl:grid-cols-3',
+        )}
       >
         {showOpponent && (
-          <div>
-            <label className="flex items-center gap-1.5 text-[11px] text-text-tertiary mb-1.5">
-              <Users2 className="w-3 h-3" /> Opponent
-            </label>
-            <select
-              className={selectCls}
+          <Field label="Opponent" id={`${uid}-opp`}>
+            <Select
+              id={`${uid}-opp`}
+              label="Opponent"
+              searchable
               value={opponentTeam ?? ''}
-              onChange={(e) => onOpponentChange(e.target.value || null)}
-            >
-              <option value="">None (rating-based)</option>
-              {teams
-                .filter((t) => t.team !== excludeTeam)
-                .map((t) => (
-                  <option key={t.team} value={t.team}>
-                    {t.team}
-                  </option>
-                ))}
-            </select>
-          </div>
+              onChange={(v) => onOpponentChange?.(v || null)}
+              options={[
+                { value: '', label: 'None (rating-based)', hint: 'Rank XIs on player ratings alone' },
+                ...teams.filter((t) => t.team !== excludeTeam).map((t) => ({ value: t.team, label: t.team, meta: `${t.recent_matches}m` })),
+              ]}
+            />
+          </Field>
         )}
 
-        <div>
-          <label className="flex items-center gap-1.5 text-[11px] text-text-tertiary mb-1.5">
-            <MapPin className="w-3 h-3" /> Ground
-          </label>
-          <select
-            className={selectCls}
+        <Field label="Ground" id={`${uid}-venue`}>
+          <Select
+            id={`${uid}-venue`}
+            label="Ground"
+            searchable
             value={venue ?? ''}
-            onChange={(e) => onVenueChange(e.target.value || null)}
-          >
-            <option value="">Any venue</option>
-            {venues.map((v) => (
-              <option key={v.venue_id} value={v.venue_id}>
-                {v.name} ({v.match_count})
-              </option>
-            ))}
-          </select>
-        </div>
+            onChange={(v) => onVenueChange(v || null)}
+            options={[{ value: '', label: 'Any venue' }, ...venues.map((v) => ({ value: v.venue_id, label: v.name, meta: `${v.match_count}m` }))]}
+          />
+        </Field>
 
-        <div>
-          <label className="flex items-center gap-1.5 text-[11px] text-text-tertiary mb-1.5">
-            <Sprout className="w-3 h-3" /> Pitch condition
-          </label>
-          <select
-            className={selectCls}
+        <Field label="Pitch" id={`${uid}-pitch`}>
+          <Select
+            id={`${uid}-pitch`}
+            label="Pitch"
             value={pitchCondition}
-            onChange={(e) => onPitchChange(e.target.value as PitchCondition)}
-          >
-            {PITCH_OPTIONS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-          {selectedPitch && (
-            <p className="text-[10px] text-text-tertiary/70 mt-1 leading-snug">{selectedPitch.hint}</p>
-          )}
-        </div>
+            onChange={(v) => onPitchChange(v as PitchCondition)}
+            options={PITCH_OPTIONS.map((p) => ({ value: p.value, label: p.label, hint: p.hint }))}
+          />
+        </Field>
 
-        <div>
-          <label className="flex items-center gap-1.5 text-[11px] text-text-tertiary mb-1.5">
-            <Coins className="w-3 h-3" /> Toss
-          </label>
-          <select
-            className={selectCls}
-            value={tossDecision ?? 'auto'}
-            onChange={(e) =>
-              onTossChange(e.target.value === 'auto' ? null : (e.target.value as TossDecision))
-            }
-          >
-            {TOSS_OPTIONS.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        {showToss && (
+          <Field label="Toss" id={`${uid}-toss`}>
+            <Select
+              id={`${uid}-toss`}
+              label="Toss"
+              value={tossDecision ?? 'auto'}
+              onChange={(v) => onTossChange?.(v === 'auto' ? null : (v as TossDecision))}
+              options={TOSS_OPTIONS.map((t) => ({ value: t.value, label: t.label }))}
+            />
+          </Field>
+        )}
       </div>
-    </Card>
+      {selectedPitch && <p className="mt-3 text-[12px] text-ink-3">{selectedPitch.hint}</p>}
+    </div>
   )
 }

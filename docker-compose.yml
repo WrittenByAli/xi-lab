@@ -1,12 +1,28 @@
+# Local full stack: API on :8000, frontend (nginx, proxies /api) on :3000.
+# Artifacts come from ./data (read-only); run the pipeline or `dvc pull` first.
 services:
   api:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      target: runtime
     ports:
       - "8000:8000"
+    environment:
+      # The browser talks to nginx on :3000, which proxies /api same-origin,
+      # so cross-origin access is only needed for a Vite dev server.
+      - CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+      - LOG_LEVEL=INFO
     volumes:
       - ./data:/app/data:ro
+      # The /publish log is the only thing the API writes.
+      - published:/app/data/published
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
     restart: unless-stopped
 
   frontend:
@@ -16,5 +32,9 @@ services:
     ports:
       - "3000:80"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     restart: unless-stopped
+
+volumes:
+  published:

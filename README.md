@@ -2,36 +2,32 @@
 
 **Context-aware cricket team selection engine, for men's and women's cricket.**
 
-Given a gender, ground, opponent, toss decision, pitch condition, and
-available squad, XI-Lab recommends the XI with the highest simulated win
-probability — for any team, in T20I, ODI, and Test cricket. Squads can be
-built from a team's current roster or its all-time player pool.
+Given a gender, ground, opponent, toss decision, pitch condition and available
+squad, XI-Lab recommends an XI, its batting order and bowling plan, and gives
+a calibrated win probability for the match-up. Squads can be built from a
+team's current roster or its all-time player pool.
 
-> Data: [Cricsheet](https://cricsheet.org) (ODC-BY licence)
+> Data: [Cricsheet](https://cricsheet.org) (ODC-BY licence). Model estimates, not betting advice.
 
 ---
 
-## Status
+## Status (after the December 2026 audit)
 
 | Component | Status |
 |-----------|--------|
-| Data pipeline (Cricsheet parse/normalize, men's + women's) | Done |
-| Player coverage (6,303+ players, 98.9% T20) | Done |
-| Monthly as-of snapshots (leakage-proof, per gender) | Done |
-| Ability model (Empirical Bayes shrinkage, per gender) | Done |
-| Ball-outcome model (LightGBM 9-class, venue/toss-aware, per gender) | Done |
-| Policy models (batting order + bowling plan, per gender) | Done |
-| Monte Carlo simulator (CRN, ground/pitch/toss-aware, fully vectorized) | Done |
-| ILP optimizer + racing search (opponent-aware when selected) | Done |
-| Backtest evaluator (calibrated logistic, per gender) | Done |
-| FastAPI backend (7 routers, 16 endpoints) | Done |
-| CI/CD (GitHub Actions, Docker Compose) | Done |
-| T20 format — men's & women's | Done |
-| ODI format — men's & women's | Done |
-| Test format — men's & women's (ability + ball + policy; backtest men's only, see Limitations) | Done |
-| React frontend (dark theme, 6 pages, men's/women's toggle) | Done |
-| Live prediction pipeline (`publish.py` → GitHub Release → `record_result.py` → `/live`) | Done |
-| Tests passing | Done |
+| Data pipeline (Cricsheet parse/normalise) | T20, ODI and Test, men's and women's, parsed |
+| Monthly as-of player snapshots and ability ratings | T20 men and women; ratings now run to the latest data month (they used to stop at 2023-12) |
+| Calibrated match-outcome model (`ml/models/match`) | T20 men, T20 women, ODI men, ODI women |
+| Ball-outcome model + Monte Carlo simulator | T20 men only |
+| ILP optimiser + racing search | All formats for rating-based selection; opponent-aware selection needs the simulator (T20 men) |
+| FastAPI backend | 9 routers; input limits, CORS allowlist, security headers, `/ready` |
+| React frontend | 6 pages; Playwright e2e at desktop, tablet and mobile |
+| Tests | see [Testing](#testing) |
+
+The full audit is in [docs/](docs/): [data leakage](docs/DATA_LEAKAGE_AUDIT.md),
+[model evaluation](docs/MODEL_EVALUATION.md), [model card](docs/MODEL_CARD.md),
+[experiments](docs/EXPERIMENTS.md), [API](docs/API.md), [security](docs/SECURITY.md),
+[deployment](docs/DEPLOYMENT.md) and [frontend testing](docs/FRONTEND_TESTING.md).
 
 ---
 
@@ -48,11 +44,14 @@ make download
 make parse
 make features
 
-# 4. Train all models (T20 + ODI + Test)
+# 4. Train the ability, ball and policy models
 make train
 
-# 5. Backtest
-make backtest
+# 5. Match-outcome model: official XIs, then the frozen recipe
+python ml/ingest/match_info.py --format t20
+python ml/experiments/train_final.py --choice ml/experiments/choice_t20_male.json
+#    full reproduction, including the one-time holdout evaluation: docs/EXPERIMENTS.md
+#    (`make backtest` now only writes the legacy backtest_legacy_*.json files)
 
 # 6. Tests
 make test
@@ -73,17 +72,24 @@ docker compose up
 ## Architecture
 
 ```
-DATA      Cricsheet JSON → Parquet (balls, innings, matches, lineups)
-FEATURES  Monthly as-of snapshots (leakage-proof, 730-day decay)
-MODELS    A. Ability ratings (empirical Bayes shrinkage, per-format)
-          B. Ball-outcome model (LightGBM 9-class multiclass)
-          C. Batting-order + bowling-allocation policies
-          D. Match simulator (vectorized Monte Carlo, CRN)
-          E. Selection optimizer (ILP shortlist → racing search → tie set)
-EVAL      Calibrated logistic regression on z-scored team rating diffs
+DATA      Cricsheet JSON → Parquet (balls, innings, matches, official playing XIs)
+FEATURES  Monthly as-of player snapshots (data strictly before each month)
+MODELS    A. Ability ratings (empirical Bayes shrinkage, as-of priors)
+          B. Match-outcome model: antisymmetric logistic regression on
+             walk-forward XI/team features (player Elo, batting/bowling rates,
+             experience, team Elo, venue familiarity, head-to-head), Platt-scaled
+          C. Ball-outcome model (LightGBM 9-class) → Monte Carlo simulator
+             (score distributions, paired XI comparisons)
+          D. Batting-order + bowling-allocation policies
+          E. Selection optimiser (ILP shortlist → racing search → tie set)
+EVAL      Rolling-origin validation (2023, 2024, 2025) + a frozen 2026 holdout
 SERVING   FastAPI backend + React/TypeScript frontend
-DEPLOY    Docker Compose, GitHub Actions CI
+DEPLOY    Docker (runtime / bundled targets), Render, Fly.io, GitHub Actions CI
 ```
+
+The headline win probability comes from model B. The simulator (C) is still
+used for score ranges and for ranking XIs against an opponent, but on its own
+it scored 54.0% on 300 held-out matches (docs/MODEL_EVALUATION.md).
 
 ---
 
@@ -98,8 +104,8 @@ DEPLOY    Docker Compose, GitHub Actions CI
   so comparisons are paired and noise is minimal.
 - **Tie sets.** The output is the best XI *and* every XI statistically
   indistinguishable from it — with a core (always selected) and flexible players.
-- **Calibrated backtest.** Logistic regression fitted on validation set with
-  z-score normalization, evaluated on held-out test set.
+- **Honest evaluation.** Walk-forward features, rolling-origin validation and
+  a frozen holdout scored once (docs/MODEL_EVALUATION.md).
 
 ---
 
@@ -147,6 +153,8 @@ uvicorn backend.app.main:app --reload
 | `/health` | GET | Liveness check |
 | `/recommend` | POST | Best XI from squad (ILP + racing search); response includes `warnings` for degenerate squads (e.g. no recognized keeper) |
 | `/simulate` | POST | Match simulation with score distributions |
+| `/predict` | POST | Calibrated match-outcome probability (T20/ODI, men's and women's) |
+| `/ready` | GET | Readiness: which artifacts and models are available, with versions |
 | `/compare` | POST | Paired delta-WP between two XI variants (simulates a full match for each — see Limitations for a fixed bug where this used to compare projected 1st-innings scores instead) |
 | `/player/{id}` | GET | Player profile with phase ratings |
 | `/player/search?q=` | GET | Search players by name |
@@ -206,62 +214,103 @@ All pages support T20/ODI/Test format toggle, and men's/women's.
 
 ## Model performance
 
-Backtest: calibrated logistic fit on validation-period matches (2023),
-evaluated on held-out test-period matches (2024 onwards). Numbers below are
-measured directly off the current data snapshot — this table is
-regenerated by `make backtest`, not hand-maintained, so it won't drift out
-of sync with the data again.
+All numbers come from `docs/MODEL_EVALUATION.md`. Protocol: every feature is
+computed walk-forward (only matches strictly before the one being predicted).
+Model selection used rolling folds 2023, 2024 and 2025. The final model was
+frozen and then scored **once** on every match from 2026-01-01 onwards.
 
-### Match-outcome backtest
+### T20 men, frozen 2026 holdout (n = 1,043, 95% bootstrap CIs)
 
-| Format | Gender | Test matches | Brier (baseline 0.250) | Accuracy | Kelly ROI |
-|--------|--------|--------------|-------------------------|----------|-----------|
-| T20  | male   | 2,939 | 0.245 | 55.3% | 1.5% |
-| T20  | female | 1,193 | 0.225 | 61.8% | 10.8% |
-| ODI  | male   | 271   | 0.259 | 46.9% | -1.4% |
-| ODI  | female | 198   | 0.228 | 62.6% | 8.3% |
-| Test | male   | 109   | 0.292 | 52.3% | 1.3% |
-| Test | female | —     | insufficient data (24 women's Tests exist, ever) | — | — |
+| Model | Accuracy | Brier | Log loss |
+|---|---|---|---|
+| Always the side batting first (validation) | 52.4% | — | 0.692 |
+| Original logistic (shipped weights) | 58.0% [54.9, 61.1] | — | 0.676 |
+| Plain team Elo | 61.8% | — | 0.641 |
+| **Match-outcome model, pre-toss** | **61.9% [59.0, 65.0]** | 0.2195 [0.2085, 0.2305] | 0.623 [0.597, 0.650] |
+| Match-outcome model, post-toss | 62.5% [59.5, 65.6] | 0.2192 | 0.622 |
 
-ODI men's is the one format currently **worse than baseline**, and it's
-traceable to a specific cause, not generic noise. The 2023 validation
-window is 56% ICC World Cup / World Cup Qualifier matches — mostly
-full-member teams. The 2024+ test window is 42% **ICC Men's Cricket World
-Cup League 2** (Nepal, Oman, Namibia, UAE, Canada, Netherlands, Scotland,
-USA), which barely registers in validation (10%) and has visibly worse
-player-rating coverage (80.6% of lineup players rated, vs 94.3%
-elsewhere) — fewer recorded matches for these players means noisier
-ability ratings feeding the win-probability fit. Splitting the test set
-confirms it: League 2 matches score 44.3% accuracy / 0.265 Brier, while
-every other test match scores 48.7% accuracy / 0.255 Brier — both close
-to baseline, neither anywhere near as alarming as the blended 0.259
-number alone suggests. The fit itself is calibrated on whichever
-population the validation window happens to contain, and 2024+ simply
-shifted which population dominates the test window. Filtering those
-matches out of the backtest would flatter the headline number, but this
-project's whole design point is that ratings should generalize to
-low-data players — so that's reported here instead of quietly excluded.
+Balanced accuracy 0.619, macro F1 0.619, ECE 0.069. By subset: internationals
+67.9% (n=577), franchise/domestic 54.5% (n=466; IPL 49.3%, n=73). When the
+model is at least 75% confident (30% of matches), it is right 79.7% of the time.
 
-### Ball-outcome model (9-class, per legal delivery)
+**Firm calls.** The app names a winner only when the model is sure enough, and shows
+"too close to call" otherwise. The cut-off was chosen on 2023–25 data only (the lowest one
+where 2025's firm calls were at least 80% right even at the bottom of their 95% interval),
+then scored once on 2026:
 
-| Format | Gender | Log loss | Accuracy |
-|--------|--------|----------|----------|
-| T20  | male   | 1.580 | 41.6% |
-| T20  | female | 1.483 | 44.8% |
-| ODI  | male   | 1.323 | 50.9% |
-| ODI  | female | 1.265 | 53.1% |
-| Test | male   | 1.013 | 69.8% |
-| Test | female | 0.996 | 71.2% |
+| | Cut-off | Firm-call accuracy, 2026 [95% CI] | Matches with a call |
+|---|---|---|---|
+| T20 men, pre-toss | 78% | **85.5%** [80.6, 89.4] | 249 of 1,043 (24%) |
+| T20 men, post-toss | 80% | **87.8%** [82.9, 91.5] | 222 of 1,043 (21%) |
+| T20 women, pre-toss | 69% | **79.8%** [75.4, 83.6] | 366 of 535 (68%) |
+| ODI | — | no firm calls (too few recent matches to show 80%) | — |
 
-Test cricket's higher accuracy reflects its outcome mix (far more dot
-balls), not an easier prediction task — argmax collapses toward "dot" for
-every format here once a class's base rate dominates; the simulator
-samples from the full probability vector, not the argmax, which is what
-these models are trained and used for.
+This is accuracy on the calls the app makes, not on every match. See section 8 of
+[docs/MODEL_EVALUATION.md](docs/MODEL_EVALUATION.md) for the rule and its caveats.
+
+**The 75–80% target is not met overall, and the audit explains why it is not
+realistic for pre-match T20 prediction from public data.** Many matches are
+close to even: 44% of the holdout gets a prediction within 0.40–0.60, and a
+perfectly calibrated version of this model would be expected to score about 64%.
+The old pipeline's numbers were partly inflated by a post-match line-up leak:
+the line-up-size difference alone "predicts" 67.3% (see the leakage audit).
+
+### Other formats (same recipe, not re-tuned; 2026 holdout, pre-toss)
+
+| Format | n | Accuracy [95% CI] |
+|---|---|---|
+| T20 women | 535 | 71.8% [67.9, 75.3] |
+| ODI men | 150 | 57.3% [49.3, 64.7] |
+| ODI women | 56 | 76.8% [66.1, 89.3] |
+| Test men | 26 | 50.0% (draws not modelled; not served) |
+
+### Ball-outcome model (T20 men, 9-class, per legal delivery, validation 2023)
+
+Log loss 1.578, accuracy 41.7%. The simulator samples from the full
+probability vector, so argmax accuracy is not what it is used for.
+
+---
+
+## Testing
+
+```bash
+# Python: unit, leakage, ML stress, simulator and API tests
+PYTHONPATH=. python -m pytest -q
+
+# Frontend (from frontend/)
+npm run test:unit        # vitest
+npm run test:e2e         # Playwright; needs the API on :8000 and Vite on :3000
+npx oxlint src && npx tsc -b && npx vite build
+```
+
+See [docs/FRONTEND_TESTING.md](docs/FRONTEND_TESTING.md) for the e2e setup.
+
+## Deployment
+
+Nothing deploys automatically. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+for images, environment variables ([.env.example](.env.example)), health
+checks (`/health`, `/ready`), the deployment checklist and rollback. The
+trained artifacts under `data/` are not in Git and there is no DVC remote yet,
+so a deployment must ship them, for example with the `bundled` image target.
 
 ---
 
 ## Limitations
+
+- Pre-match T20 outcome accuracy is about 62% on unseen 2026 matches and close
+  to a coin flip in franchise leagues. Use the probabilities as estimates with
+  wide uncertainty.
+- Ratings and the match model's state are as of the last match in the data
+  (2026-12-21). They need a pipeline re-run as new matches arrive.
+- `player_id` is the Cricsheet display name. 66 names map to more than one
+  registry person, so a few namesakes share a rating (docs/DATA_LEAKAGE_AUDIT.md).
+- The ball model and simulator are trained for T20 men only. Known ball-model
+  issues (the bowler's type is taken from the batter's snapshot, and a constant
+  toss feature) need a retrain plus a new simulator backtest.
+- Venue country covers only about 10% of matches, so true home advantage is not modelled.
+- `/publish` (agentic layer) has no authentication; it must not be exposed publicly as is.
+
+### Fix history (earlier rounds)
 
 - Cricsheet has no pitch reports. Conditions are approximated from venue history.
 - Uncapped players with little data get wide uncertainty intervals.
@@ -302,19 +351,6 @@ these models are trained and used for.
   nonsense, but it was computing a different, mislabeled statistic.
   Fixed to `nlargest`, matching `bat_top3`. Regression-tested in
   `tests/unit/test_backtest.py`.
-- ODI men's backtest is currently below baseline — concentrated in
-  associate-nation fixtures with lower rating coverage that are
-  over-represented in the test window relative to validation (see Model
-  performance for the breakdown). Not a calibration bug introduced this
-  round: the unmodified original fit reproduces the identical number on
-  the current data (verified by literally reverting the regularization
-  change and rerunning).
-- Women's Test backtest is unavailable, not just weak: Cricsheet has 24
-  women's Tests ever recorded, which leaves 3 matches in the validation
-  window — too few to fit, let alone calibrate, a 4-feature logistic model.
-  Ability, ball-outcome, and policy models still train fine for women's
-  Test; it's specifically the backtest's date-split validation step that
-  has nothing to work with.
 - The live-prediction pipeline (`publish.py` + `record_result.py`) has one
   real, verified run end-to-end as of this writing (South Africa vs India,
   2026-02-22 T20 World Cup) — real 15-man squads, real opponent/venue/toss
@@ -369,7 +405,24 @@ these models are trained and used for.
   Every "unknown rating" default that relied on the old sign (frontend
   and backend) was updated to match (`-50.0`, not `0.5`/`-0.5`).
   Regression-tested in `tests/unit/test_selector.py`.
-- **Remaining, deliberately not fixed:** even with both of the above
+- **Audit (2026-12): roles, front-line bowlers and the bowling scale.**
+  `classify_role` tested "bat >= 60 and bowl >= 30" before the bowling
+  all-rounder rule, so any front-line bowler who had faced 60+ weighted balls
+  (Arshdeep Singh, Kuldeep Yadav) was a *batting* all-rounder. It now picks
+  the dominant discipline; T20 ratings were retrained, and the validation
+  correlations barely moved (bowl SR 0.4231 → 0.4235). The ILP's "5 bowling
+  options" rule was met by batting all-rounders alone, and the recommended
+  India XI had no specialist bowler; every XI now needs at least 4
+  front-line bowlers (`params.yaml` `optimizer.min_frontline_bowlers`).
+  The selector's bowling scale was re-based on the real rating spread
+  (−20 → 0, −11 → 1; the old one assumed non-bowlers at −50 to −110).
+  **Still open:** the objective adds per-player scores, so a batter with a
+  small, lucky bowling sample (Rinku Singh at −14.9) scores like a specialist
+  even though he will rarely bowl, and India's recommended XI still leaves out
+  Bumrah and Varun Chakravarthy. Fixing it needs a team-level objective (best
+  batting plus best five bowlers, with each bowling rating weighted by its
+  uncertainty) that is checked against real results. That has not been done.
+- **Remaining, deliberately not fixed (earlier round):** even with both of the above
   corrected, the objective still sums normalized bat + bowl in equal
   weight, which structurally favors all-rounders over pure specialists —
   a specialist's weak secondary skill drags their sum below an

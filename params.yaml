@@ -37,6 +37,10 @@ optimizer:
   racing_rounds: 4                # halve field each round → final 2 at ~8k sims
   n_opponent_draws: 5
   tie_set_alpha: 0.05             # CI level for tie-set inclusion
+  # Front-line bowlers (pure_bowl / bowl_allrounder) every XI must include, when the
+  # squad has them. "5 bowling options" alone was met by batting all-rounders, and the
+  # rating objective then dropped every specialist (India: no Bumrah, Arshdeep or Varun).
+  min_frontline_bowlers: 4
 
 # ── Formats ───────────────────────────────────────────────────────────────────
 formats:
@@ -61,3 +65,12 @@ leakage:
   n_truncation_samples: 50
   poison_date: "2023-06-01"
   poison_value: 99               # artificial run value injected after poison_date
+
+# ── Match-outcome model (audit, frozen 2026-12-27) ───────────────────────────
+# Informational copy; the source of truth is ml/experiments/FROZEN_CONFIG.json.
+match_model:
+  holdout_start: "2026-01-01"
+  validation_folds: [2023, 2024, 2025]
+  feature_config: {half_life_days: 180, player_k: 4, team_k: 8, newcomer_offset: -30,
+                   shrink_balls: 120, shrink_outs: 4, elo_scale: 400}
+  model: "antisymmetric L2 logistic (C=1), Platt slope on inner 20% time split"

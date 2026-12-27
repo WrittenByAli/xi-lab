@@ -1,21 +1,40 @@
+# Production-style compose: pre-built images, resource limits, healthchecks.
+#   docker compose -f docker-compose.prod.yml up -d
+# The API image is the `runtime` target (no artifacts inside); mount them.
 services:
   api:
-    image: ghcr.io/writtenbyali/xi-lab-api:latest
+    image: ghcr.io/writtenbyali/xi-lab-api:${API_TAG:-latest}
     build:
       context: .
       dockerfile: backend/Dockerfile
+      target: runtime
     ports:
       - "${API_PORT:-8000}:8000"
     volumes:
       - ./data:/app/data:ro
+      - published:/app/data/published
     environment:
-      - PYTHONDONTWRITEBYTECODE=1
+      # Same-origin behind the frontend's nginx; leave empty unless the UI
+      # is served from a different origin.
+      - CORS_ORIGINS=${CORS_ORIGINS:-}
+      - WEB_CONCURRENCY=${WEB_CONCURRENCY:-1}
+      - RATE_LIMIT_PER_MINUTE=${RATE_LIMIT_PER_MINUTE:-60}
+      - MAX_BODY_BYTES=${MAX_BODY_BYTES:-262144}
+      - ENABLE_DOCS=${ENABLE_DOCS:-false}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      # /ready is 503 until a match model is loadable, so the frontend
+      # doesn't start in front of an API that can only return errors.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=4)"]
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 15s
+      start_period: 60s
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
     deploy:
       resources:
         limits:
@@ -24,7 +43,7 @@ services:
     restart: unless-stopped
 
   frontend:
-    image: ghcr.io/writtenbyali/xi-lab-frontend:latest
+    image: ghcr.io/writtenbyali/xi-lab-frontend:${FRONTEND_TAG:-latest}
     build:
       context: ./frontend
       dockerfile: Dockerfile
@@ -39,3 +58,6 @@ services:
           memory: 128m
           cpus: "0.5"
     restart: unless-stopped
+
+volumes:
+  published:

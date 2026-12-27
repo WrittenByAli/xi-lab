@@ -1,0 +1,18 @@
+# Runtime dependencies of the API server only (what backend/Dockerfile
+# installs). The full research/training stack (mlflow, dvc, pymc, shap,
+# optuna, ...) lives in pyproject.toml and is not needed to serve.
+# Pinned to the versions the test suite was run against.
+fastapi==0.168.5
+starlette==1.11.2
+pydantic==2.14.4
+uvicorn[standard]==0.58.0
+numpy==2.4.6
+pandas==3.1.2
+pyarrow==27.0.0
+lightgbm==4.7.0
+# Only imported because ml/models/ball/train.py (whose feature lists the
+# API reads) imports sklearn at module level.
+scikit-learn==1.9.1
+scipy==1.17.1
+PuLP==3.3.2
+PyYAML==6.0.5

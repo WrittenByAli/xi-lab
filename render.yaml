@@ -1,15 +1,34 @@
+# Render blueprint. NOTE: Render builds from the Git repo, and the model /
+# data artifacts are not in Git (DVC-tracked, and this repo has no DVC
+# remote configured). A Render build therefore produces an API with no
+# models: /health passes but /ready returns 503 and simulation endpoints
+# return 503. Use a pre-built `bundled` image (see docs/DEPLOYMENT.md)
+# or attach a disk and copy the artifacts onto it before going live.
 services:
   - type: web
     name: xi-lab-api
     runtime: docker
     dockerfilePath: backend/Dockerfile
     dockerContext: .
-    healthCheckPath: /health
+    # Readiness, not liveness: don't route traffic to an instance that has
+    # no loadable model.
+    healthCheckPath: /ready
     envVars:
       - key: PYTHONPATH
         value: /app
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+      - key: CORS_ORIGINS
+        # Set to the frontend service's public URL, e.g. https://xi-lab-frontend.onrender.com
+        sync: false
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "60"
+      - key: ENABLE_DOCS
+        value: "false"
     scaling:
-      minInstances: 0
+      minInstances: 1
       maxInstances: 1
 
   - type: web
@@ -18,3 +37,7 @@ services:
     dockerfilePath: frontend/Dockerfile
     dockerContext: frontend
     healthCheckPath: /
+    # Known issue (frontend/nginx.conf, owned by the frontend): it proxies
+    # /api to http://api:8000, a docker-compose hostname that does not
+    # exist on Render. Until the proxy target is configurable, the
+    # frontend on Render cannot reach the API.
