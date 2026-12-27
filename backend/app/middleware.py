@@ -60,6 +60,20 @@ def configure_logging(level: str = "INFO") -> None:
     root.propagate = False
 
 
+def route_path(scope) -> str:
+    """The request path relative to where this app is mounted.
+
+    When the API is mounted under a prefix (backend/app/space.py mounts it at
+    /api), Starlette keeps the full path in scope["path"] and puts the prefix
+    in scope["root_path"]. Path-based checks must strip it, or "/api/simulate"
+    would never match "/simulate"."""
+    path = scope.get("path", "")
+    root = scope.get("root_path", "")
+    if root and path.startswith(root) and (len(path) == len(root) or path[len(root)] == "/"):
+        return path[len(root) :] or "/"
+    return path
+
+
 def _client_ip(scope) -> str:
     client = scope.get("client")
     return client[0] if client else "unknown"
@@ -121,7 +135,7 @@ class SecurityHeadersMiddleware:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        path = scope.get("path", "")
+        path = route_path(scope)
         is_docs = path in ("/docs", "/redoc") or path.startswith("/docs/")
 
         async def send_wrapper(message):
@@ -231,7 +245,7 @@ class RateLimitMiddleware:
             scope["type"] != "http"
             or self.per_minute <= 0
             or scope.get("method") == "OPTIONS"
-            or not scope.get("path", "").startswith(self.paths)
+            or not route_path(scope).startswith(self.paths)
         ):
             return await self.app(scope, receive, send)
         now = time.monotonic()
