@@ -8,10 +8,17 @@ from dataclasses import dataclass
 
 log = logging.getLogger("xilab.config")
 
-# The Vite dev server and `vite preview`. In production the frontend is
-# served from the same origin as the API (nginx proxies /api), so CORS is
-# not needed there at all; set CORS_ORIGINS only for a split-origin deploy.
-DEFAULT_CORS_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000")
+# Local development only: the Vite dev server / `vite preview` (:3000) and the
+# agentic site served by the agentify-website skill's serve_site.mjs (:8080).
+# In production the frontend is served from the same origin as the API (nginx
+# proxies /api; the Space serves everything from one app), so CORS is not
+# needed there at all; set CORS_ORIGINS only for a split-origin deploy.
+DEFAULT_CORS_ORIGINS = (
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:8080",
+    "http://127.0.0.1:8080",
+)
 
 
 @dataclass(frozen=True)
