@@ -442,7 +442,7 @@ test("the match look-ups use the API's GET routes when it has them", async () =>
   assert.equal(forecast.win_chance, "81%");
   const get = FakeApi.requests.findLast((r) => r.url.includes("/match/predict"));
   assert.equal(get.method, "GET");
-  const params = new URL(get.url).searchParams;
+  const params = new URL(get.url, "http://127.0.0.1").searchParams;
   assert.equal(params.get("team"), "India");
   assert.equal(params.get("opponent"), "Pakistan");
   assert.equal(params.get("toss_decision"), "bat");
