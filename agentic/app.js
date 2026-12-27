@@ -467,7 +467,12 @@ class PageView {
       ? `${PITCH_LABELS[page.pitch]} pitch · ${page.toss === "undecided" ? "toss undecided" : page.toss === "bat" ? `${page.team} bat first` : `${page.team} bowl first`} · squad of ${page.squad.length}`
       : "";
 
-    $("xi").replaceChildren(...state.xi.map(PageView.playerRow));
+    // The rows are rebuilt on every render; they animate in only when the XI changes.
+    const xiList = $("xi");
+    const xiKey = state.xi.map((p) => p.name).join("|");
+    xiList.classList.toggle("is-new", xiList.dataset.key !== xiKey && state.xi.length > 0);
+    xiList.dataset.key = xiKey;
+    xiList.replaceChildren(...state.xi.map(PageView.playerRow));
     $("xi-empty").hidden = state.xi.length > 0;
     $("xi-legend").hidden = state.xi.length === 0;
     PageView.renderForecast(state.forecast);
@@ -493,6 +498,7 @@ class PageView {
   static playerRow(p) {
     const li = document.createElement("li");
     li.className = "player";
+    li.style.setProperty("--i", String(p.batting_position));
     const num = Object.assign(document.createElement("span"), { className: "player-num", textContent: String(p.batting_position) });
     const main = document.createElement("span");
     main.className = "player-main";
