@@ -16,14 +16,91 @@ const swapSchema = {
   },
 };
 
+// What the agents read of the page. Every model call in a turn resends every earlier
+// tool result, and a free tier's tokens per minute (8,000 on Groq) run out within one
+// turn, so the agents get a compact view: no option lists they already have in the tool
+// schemas, short player entries, no bench before there is an XI, and a forecast without
+// the fields only the page uses. The page's own state (App.page.getState) is unchanged.
+export function agentPlayer(p, overs) {
+  const out = { name: p.name, role: p.role, bat: p.bat_rating, bowl: p.bowl_rating };
+  if (overs !== undefined && overs !== null) out.overs = overs;
+  if (p.keeper) out.keeper = true;
+  if (p.rated === false) out.unrated = true;
+  return out;
+}
+
+export function agentForecast(f) {
+  if (!f) return null;
+  const out = {
+    win_chance: f.win_chance,
+    opponent_win_chance: f.opponent_win_chance,
+    firm_call: f.firm_call,
+    reading: f.reading,
+    moment: f.moment,
+    firm_call_record: f.firm_call_record,
+  };
+  if (f.warnings?.length) out.warnings = f.warnings;
+  return out;
+}
+
+// A swap test for the agents. The page's "out" and "in" read as "left out" to a model,
+// which then named the XI player as the one who missed out, so the names say which side
+// each player is on, and a sentence gives the result to quote.
+export function agentSwap(t) {
+  if (!t || t.ok === false) return t;
+  const sign = (n) => (n > 0 ? `+${n}` : `${n}`);
+  const model =
+    t.model_change_points == null
+      ? "the calibrated model gave no change"
+      : `calibrated model ${sign(t.model_change_points)} points, to ${t.model_win_chance_after}`;
+  const out = {
+    bench_player_in: t.in,
+    xi_player_out: t.out,
+    summary:
+      `${t.in} (from the bench) for ${t.out} (in the XI): ${t.verdict}. Simulator ${sign(t.simulated_change_points)} ` +
+      `points (95% range ${t.simulated_range_points.join(" to ")}) over ${t.simulations} paired matches; ${model}.`,
+    verdict: t.verdict,
+    simulated_change_points: t.simulated_change_points,
+    simulated_range_points: t.simulated_range_points,
+    model_change_points: t.model_change_points,
+    model_win_chance_after: t.model_win_chance_after,
+  };
+  if (t.warnings?.length) out.warnings = t.warnings;
+  if (t.ok) out.ok = true;
+  return out;
+}
+
+export function agentState(state) {
+  if (!state || state.ok === false) return state;
+  const out = { version: state.version, team: state.team, opponent: state.opponent, pitch: state.pitch, toss: state.toss };
+  if (state.busy) out.busy = state.busy;
+  if (state.xi?.length) {
+    out.xi_in_batting_order = state.xi.map((p) => agentPlayer(p, p.overs));
+    out.bowling_plan = state.bowling_plan;
+    out.bench = state.bench.map((p) => agentPlayer(p));
+    out.forecast = agentForecast(state.forecast);
+    out.opponent_basis = state.opponent_basis;
+    out.ratings = "Relative within men's T20: higher is better, for bowling too.";
+  } else {
+    out.xi_in_batting_order = [];
+    out.squad_size = state.bench?.length ?? 0;
+    out.next = "No XI yet: website_pick_xi picks one.";
+  }
+  if (state.last_swap_test) out.last_swap_test = agentSwap(state.last_swap_test);
+  if (state.last_published) out.last_published = state.last_published;
+  if (state.warnings?.length) out.warnings = state.warnings;
+  if (state.ok) out.ok = true;
+  return out;
+}
+
 export function registerActions(actions) {
   actions.register({
     name: "get_selection_state",
     description:
-      "Read the page: both teams, pitch, toss, the XI in batting order with overs, the bench with ratings, the calibrated forecast with its firm call, the last swap test, the last published XI and the version. Changes nothing. Call it before answering about the page's XI.",
+      "Read the page: both teams, pitch, toss, the XI in batting order with overs, the bench with ratings, the calibrated forecast with its firm call, the last swap test, the last published XI and the version. Changes nothing.",
     effect: "read",
     inputSchema: none,
-    execute: () => App.page.getState(),
+    execute: () => agentState(App.page.getState()),
   });
   actions.register({
     name: "choose_match",
@@ -41,7 +118,7 @@ export function registerActions(actions) {
         toss: { type: "string", enum: TOSSES, description: "What the visitor's team does first. Use undecided if the visitor did not say." },
       },
     },
-    execute: (args) => App.page.setContext(args),
+    execute: async (args) => agentState(await App.page.setContext(args)),
   });
   actions.register({
     name: "pick_xi",
@@ -50,7 +127,7 @@ export function registerActions(actions) {
     effect: "write",
     timeoutMs: 150000,
     inputSchema: none,
-    execute: (args, context) => App.page.pickXI({ signal: context?.signal }),
+    execute: async (args, context) => agentState(await App.page.pickXI({ signal: context?.signal })),
   });
   actions.register({
     name: "test_swap",
@@ -58,7 +135,7 @@ export function registerActions(actions) {
       "Test swapping one XI player for one bench player: the simulator's paired change in win chance with its 95% range and verdict, and the calibrated model's change. The XI is not changed.",
     effect: "read",
     inputSchema: swapSchema,
-    execute: (args) => App.page.testSwap(args.out, args.in),
+    execute: async (args) => agentSwap(await App.page.testSwap(args.out, args.in)),
   });
   actions.register({
     name: "apply_swap",
@@ -66,7 +143,7 @@ export function registerActions(actions) {
       "Change the page's XI by swapping one player, and update the forecast. Call it only when the visitor asks for that change.",
     effect: "write",
     inputSchema: swapSchema,
-    execute: (args) => App.page.applySwap(args.out, args.in),
+    execute: async (args) => agentState(await App.page.applySwap(args.out, args.in)),
   });
   actions.register({
     name: "publish_xi",

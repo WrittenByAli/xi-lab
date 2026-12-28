@@ -123,6 +123,9 @@ export function createTurnEventStream(trace, runTurn, streamToken) {
         source: { origin: ev.origin, network: ev.network, agent: ev.agent, invocationId: ev.invocation },
         visibility: "user",
       }));
+    } else if (ev.phase === "update" && ev.kind === "model_call" && ev.waitMs && !ev.streamChunk) {
+      // XI-Lab edit: the provider asked us to wait (a rate limit); say so, not "working".
+      queue.push(base("model.waiting", ev, { source, waitMs: ev.waitMs, httpStatus: ev.httpStatus, visibility: "user" }));
     } else if (ev.phase === "update" && ev.kind === "model_call" && ev.streamChunk) {
       queue.push(base("agent.output.delta", ev, {
         source,

@@ -104,8 +104,26 @@ function timeIsUp(composition, now) {
   return composition.clock ? composition.clock.isUp(now) : now >= composition.deadline;
 }
 
+// What the visitor reads when a model answers twice with nothing.
+export const EMPTY_ANSWER = "The AI model gave an empty answer twice. Try again, or choose another model in ⚙ AI model settings.";
+
 // What the visitor reads when a message's 90 seconds run out before its agents finish.
 export const OUT_OF_TIME = "The agents did not finish within the 90 seconds each message gets. Try again, or if your AI model is slow, choose a faster one in ⚙ AI model settings.";
+
+// XI-Lab edit: while a model call waits out the provider's rate limit, the message's
+// clock stops and its deadline moves on by the wait, as for a dialog (Engine.askVisitor).
+// A free tier's per-minute limit would otherwise spend the 90 seconds on waiting.
+export function rateLimitWaitHooks(composition) {
+  const clock = composition?.clock;
+  if (!clock) return null;
+  return {
+    pause: () => clock.pause(),
+    resume: (ms) => {
+      if (Number.isFinite(composition.deadline)) composition.deadline += ms;
+      clock.resume();
+    },
+  };
+}
 
 // The message's deadline as a signal for its model calls, on this site and in partner
 // networks. It aborts when the agents' 90 seconds are up, so a model call still running
@@ -805,13 +823,14 @@ export async function runAgentManual(ctx, agentName, userText, parentSpan, chain
 
     let finalText = "";
     let answered = false;
+    let nudged = false;
     for (let step = 0; step < maxSteps; step++) {
       if (isTopFrontMan) {
         applyPendingSteering(ctx.turnControl, (text) => messages.push({ role: "user", content: text }));
       }
       const onContentDelta = isTopFrontMan ? (t) => ctx.onAnswerDelta?.(t) : undefined;
       const attempt = await runModelCallInTime(ctx.composition, isTopFrontMan ? ctx.turnControl : null, (signal) =>
-        llm.chat({ model, messages, tools: toolSchemas, origin, parentSpan: agentSpan, onContentDelta, signal }));
+        llm.chat({ model, messages, tools: toolSchemas, origin, parentSpan: agentSpan, onContentDelta, signal, waitHooks: rateLimitWaitHooks(ctx.composition) }));
       if (attempt.interrupted) {
         step -= 1; // steering retries the same model step; it is not an agent step
         continue;
@@ -822,6 +841,15 @@ export async function runAgentManual(ctx, agentName, userText, parentSpan, chain
         continue;
       }
       if (res.toolCalls.length === 0) {
+        // XI-Lab edit: a small model sometimes ends a turn with no text and no tool call
+        // (gpt-oss-20b did, after its first tool call), and the visitor saw no reply at
+        // all. Ask once for the rest; a second empty answer fails with a reason.
+        if (!String(res.content || "").trim()) {
+          if (nudged) throw new Error(EMPTY_ANSWER);
+          nudged = true;
+          messages.push({ role: "user", content: "(You gave no answer. Finish the request with your tools, then answer.)" });
+          continue;
+        }
         finalText = res.content;
         answered = true;
         break;

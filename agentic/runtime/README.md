@@ -171,6 +171,25 @@ Edited files. Each one has a line near its top saying that it was changed:
   calls tools on every step until its steps run out fails, instead of giving an empty
   answer. The LangChain runner (`?runner=langchain`) still gives the empty answer: its
   loop is in the prebuilt `generated/agent-runner.bundle.js`.
+- `llm.js` retries a model call the provider refuses for its rate limit or as busy (HTTP
+  429, 500, 502, 503 or 504), after the wait it asks for (a `retry-after` header, "try
+  again in 12.66s", or Gemini's `retryDelay`), or 2 s doubling to 16 s when it gives
+  none. It retries at most six times, waits at most a minute at a time and 75 s in all,
+  and stops waiting when the message is stopped. `runner.js` stops the message's clock
+  during the wait and moves its deadline on by as long (`rateLimitWaitHooks`), and
+  `execution-stream.js` and `turn-status.js` tell the visitor it is waiting. A free tier
+  (Groq allows 8,000 tokens a minute) otherwise failed the first message.
+- `engine.js` sends the model the last six messages of the chat, each cut to 1,200
+  characters (`boundHistory`). The stored history is unchanged. One request over a free
+  tier's per-minute limit is refused outright (HTTP 413), so such a request is sent once
+  more without the earlier turns (`dropEarlierTurns` in `llm.js`).
+- `llm.js` reads an error the provider sends inside the stream (Groq's `event: error`),
+  which used to look like an empty answer. When the model wrote a tool call the provider
+  could not parse (`tool_use_failed`, common with gpt-oss-20b), the call is sent again,
+  at most twice, while no text has reached the visitor. Any other error is shown with
+  the provider's reason.
+- `runner.js` asks a model that answers with no text and no tool call once more to
+  finish, and fails with a reason (`EMPTY_ANSWER`) if it answers with nothing again.
 
 Private context. A value such as a booking code can go to the visitor without any model
 seeing it, as neuro-san's sly_data does. No model request ever holds sly_data.
