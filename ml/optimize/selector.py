@@ -452,12 +452,19 @@ def select_xi(
     max_overseas: int = 4,
     total_overs: int = 20,
     max_overs_per_bowler: int | None = None,
+    n_candidates: int | None = None,
+    swap_matrix: bool = True,
 ) -> SelectionResult:
     """
     Full selection pipeline: ILP candidates → racing search → batting/bowling plans.
 
     evaluate_fn(xi: list[PlayerOption], n_sims: int) -> float
     If None, uses a simple rating-sum heuristic.
+
+    n_candidates: how many ILP candidates the racing search compares (default
+    params.yaml's optimizer.ilp_n_candidates). swap_matrix=False skips the
+    (bench x XI) swap table, which costs more simulations than the search
+    itself; the result then has an empty swap_matrix.
     """
     opt_params = PARAMS["optimizer"]
 
@@ -475,7 +482,7 @@ def select_xi(
 
     candidates = generate_candidate_xis(
         squad,
-        n_candidates=opt_params["ilp_n_candidates"],
+        n_candidates=n_candidates or opt_params["ilp_n_candidates"],
         max_overseas=max_overseas,
     )
 
@@ -505,5 +512,7 @@ def select_xi(
         batting_order=suggest_batting_order(best_xi),
         bowling_plan=suggest_bowling_plan(best_xi, total_overs, max_overs_per_bowler),
         tie_set=tie_set,
-        swap_matrix=compute_swap_matrix(best_xi, bench, evaluate_fn) if bench else {},
+        swap_matrix=compute_swap_matrix(best_xi, bench, evaluate_fn)
+        if bench and swap_matrix
+        else {},
     )

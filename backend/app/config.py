@@ -33,6 +33,11 @@ class Settings:
     publish_rate_limit_per_minute: int = 5
     publish_max_per_hour: int = 120
     publish_max_entries: int = 5000
+    # POST /recommend's search (backend/app/routers/recommend.py). A small host
+    # (a fraction of a CPU) cannot afford the full search: 0 candidates means
+    # params.yaml's optimizer.ilp_n_candidates.
+    recommend_candidates: int = 0
+    recommend_swap_matrix: bool = True
 
 
 def _int(name: str, default: int, minimum: int = 0) -> int:
@@ -78,4 +83,6 @@ def load() -> Settings:
         publish_rate_limit_per_minute=_int("PUBLISH_RATE_LIMIT_PER_MINUTE", 5),
         publish_max_per_hour=_int("PUBLISH_MAX_PER_HOUR", 120),
         publish_max_entries=_int("PUBLISH_MAX_ENTRIES", 5000, minimum=1),
+        recommend_candidates=_int("RECOMMEND_CANDIDATES", 0),
+        recommend_swap_matrix=_bool("RECOMMEND_SWAP_MATRIX", True),
     )

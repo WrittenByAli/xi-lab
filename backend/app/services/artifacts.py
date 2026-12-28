@@ -125,9 +125,22 @@ def cached_file(key: tuple, path: Path, loader: Callable[[Path], Any], what: str
     except Exception as exc:  # corrupt/truncated/wrong-format artifact
         log.error("failed to load artifact", extra={"artifact": what, "error": type(exc).__name__})
         raise ArtifactCorruptError(f"{what} could not be loaded (the file is unreadable).") from exc
+    _release_arrow_memory()
     with _lock:
         _cache[key] = (stamp, value)
     return value
+
+
+def _release_arrow_memory() -> None:
+    """Hand Arrow's freed buffers back to the system. Its allocator keeps
+    them for reuse, so after a parquet load the process holds 100-200 MB it
+    no longer needs: harmless on a big machine, fatal on a 512 MB host."""
+    try:
+        import pyarrow as pa
+
+        pa.default_memory_pool().release_unused()
+    except Exception:  # an allocator without release_unused: nothing to free
+        pass
 
 
 def optional(fn: Callable[..., Any], *args: Any) -> Any:
@@ -160,6 +173,81 @@ def _latest_by_player(df: pd.DataFrame) -> dict[str, dict]:
     return {str(r["player_id"]): r for r in latest.to_dict(orient="records")}
 
 
+# Columns read at once by _latest_by_player_file. A 551k-row float column is
+# about 4 MB, so a slice of 8 stays near 35 MB while it is cut down.
+_LATEST_COLUMN_SLICE = 8
+
+
+def _latest_by_player_file(path: Path, fmt: str | None = None) -> dict[str, dict]:
+    """_latest_by_player(pd.read_parquet(path)), optionally after keeping only
+    rows whose ``format`` is `fmt`, without holding the whole table in memory.
+
+    Reading the full snapshot table into pandas to keep one row per player
+    peaked near 500 MB, which a small host (512 MB) cannot afford. This reads
+    only the key columns to find each player's latest row (the first one, on
+    a tie, as idxmax does), then reads the other columns a few at a time and
+    keeps only those rows. The result is the same rows, in the same order,
+    with the same pandas types.
+    """
+    import numpy as np
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    schema = pq.read_schema(path)
+    names = [n for n in schema.names if not n.startswith("__index_level_")]
+    filter_on_format = fmt is not None and "format" in names
+    keys = pq.read_table(
+        path, columns=["player_id", "snapshot_month"] + (["format"] if filter_on_format else [])
+    )
+    positions = np.arange(keys.num_rows, dtype=np.int64)
+    if filter_on_format:
+        keep = pc.equal(pc.utf8_lower(pc.cast(keys.column("format"), pa.large_string())), fmt)
+        keep = pc.fill_null(keep, False).to_numpy(zero_copy_only=False)
+        keys = keys.filter(pa.array(keep))
+        positions = positions[keep]
+    if keys.num_rows == 0:
+        return {}
+    month = keys.column("snapshot_month")
+    if month.null_count or not pa.types.is_timestamp(month.type):
+        # Not the shape this path is written for: do what idxmax does on a frame.
+        frame = keys.select(["player_id", "snapshot_month"]).to_pandas()
+        frame.index = positions
+        rows = frame.groupby("player_id", sort=False)["snapshot_month"].idxmax().to_numpy()
+    else:
+        # Codes number the players in order of first appearance, as groupby(sort=False)
+        # orders its groups. Sorting by (code, latest month first, file position)
+        # puts each player's chosen row first in its run: the first row with the
+        # latest month, as idxmax picks.
+        # Combined first, so every row is coded against one dictionary.
+        ids = keys.column("player_id").combine_chunks()
+        codes = pc.dictionary_encode(ids).indices.to_numpy(zero_copy_only=False)
+        stamps = pc.cast(month, pa.int64()).to_numpy()
+        order = np.lexsort((positions, -stamps, codes))
+        firsts = np.ones(order.size, dtype=bool)
+        firsts[1:] = codes[order][1:] != codes[order][:-1]
+        rows = positions[order[firsts]]
+    del keys
+    take = pa.array(np.asarray(rows, dtype=np.int64))
+
+    columns: dict[str, pa.ChunkedArray] = {}
+    for start in range(0, len(names), _LATEST_COLUMN_SLICE):
+        part = pq.read_table(path, columns=names[start : start + _LATEST_COLUMN_SLICE])
+        part = part.take(take)
+        for name in part.column_names:
+            columns[name] = part.column(name)
+        del part
+        _release_arrow_memory()  # between slices, so they don't pile up
+    latest = pa.table(
+        {name: columns[name] for name in names},
+        schema=pa.schema([schema.field(n) for n in names]).with_metadata(schema.metadata),
+    ).to_pandas()
+    latest = latest.reset_index(drop=True)
+    result = {str(r["player_id"]): r for r in latest.to_dict(orient="records")}
+    del latest, columns, take
+    return result
+
+
 def latest_ratings(fmt: str, gender: str) -> dict[str, dict]:
     """player_id -> latest ability-model rating row for (fmt, gender).
 
@@ -170,10 +258,7 @@ def latest_ratings(fmt: str, gender: str) -> dict[str, dict]:
     path = ratings_path(gender, fmt)
 
     def load(p: Path) -> dict[str, dict]:
-        df = pd.read_parquet(p)
-        if "format" in df.columns:
-            df = df[df["format"].astype(str).str.lower() == fmt]
-        return _latest_by_player(df)
+        return _latest_by_player_file(p, fmt)
 
     return cached_file(
         ("latest_ratings", fmt, gender, str(path)), path, load, f"Player ratings ({fmt}/{gender})"
@@ -182,11 +267,12 @@ def latest_ratings(fmt: str, gender: str) -> dict[str, dict]:
 
 def latest_snapshots(fmt: str, gender: str) -> dict[str, dict]:
     """player_id -> latest feature snapshot row. Only the reduced per-player
-    dict is cached (not the 500k-row frame), which keeps memory down."""
+    dict is cached (not the 500k-row frame), and the frame is never loaded
+    whole (see _latest_by_player_file), which keeps memory down."""
     return cached_file(
         ("latest_snapshots", fmt, gender),
         snapshots_path(fmt, gender),
-        lambda p: _latest_by_player(pd.read_parquet(p)),
+        _latest_by_player_file,
         f"Player feature snapshots ({fmt}/{gender})",
     )
 

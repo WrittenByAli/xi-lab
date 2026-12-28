@@ -98,14 +98,48 @@ Measured: about 0.35 GB RSS steady and about 0.9 GB peak while loading. The
 previous 1 GB VM left no headroom. Set `CORS_ORIGINS` to the frontend's URL.
 `fly deploy` is a manual step.
 
-### Render
-`render.yaml` builds from Git, which has no artifacts, so the resulting API
-fails `/ready` (by design) until artifacts are provided. Options: deploy a
-prebuilt `bundled` image from a registry, or attach a disk and copy the
-artifacts onto it. **Known blocker:** `frontend/nginx.conf` proxies to
-`http://api:8000`, a docker-compose hostname that doesn't exist on Render,
-so the Render frontend can't reach the API until that target is
-configurable (frontend-owned).
+### Render (the whole product, one free web service)
+`render.yaml` deploys the same one-container layout as the Hugging Face
+Space (`/` agentic site, `/api` API, `/app/` React app) from
+`deploy/render/Dockerfile`, on Render's free plan: 512 MB of memory and a
+tenth of a CPU. Create it with **New > Blueprint** in the Render dashboard,
+pointed at this repository; pushes to `master` then redeploy it.
+
+**Artifacts.** They are not in Git, so the Dockerfile downloads them from the
+GitHub release `artifacts-v1` (`xi-lab-artifacts.tar.gz`, the same files
+`deploy/hf-space/build_space.sh` copies) and checks the archive's SHA-256.
+After retraining, pack the files again, publish them as a new release, and
+update `ARTIFACTS_URL` and `ARTIFACTS_SHA256` in the Dockerfile together:
+
+```bash
+{ for d in models metrics snapshots predictions; do find -L data/processed/$d -type f ! -name '*.tmp'; done
+  find -L data/interim -type f \( -name lineups.parquet -o -name matches.parquet \); } | sort > files.txt
+tar -czf xi-lab-artifacts.tar.gz -T files.txt && sha256sum xi-lab-artifacts.tar.gz
+gh release create artifacts-v2 xi-lab-artifacts.tar.gz --title "Trained artifacts v2"
+```
+
+**Fitting 512 MB and 0.1 CPU.** Measured locally (Windows working set):
+
+| | Before | After |
+|---|---|---|
+| Peak while loading ratings and snapshots | ~890 MB | ~470 MB |
+| Steady | ~430 MB | ~320 MB |
+| CPU for one `GET /match/recommend` | 20-40 s | ~3.6 s |
+
+- `artifacts._latest_by_player_file` reads the 551k-row snapshot and ratings
+  tables a few columns at a time, keeping only each player's latest row, and
+  returns Arrow's freed buffers. The result is identical (tests in
+  `tests/unit/test_latest_by_player_file.py`); this applies everywhere.
+- `RECOMMEND_CANDIDATES=8` races 8 ILP candidates instead of 30, and
+  `RECOMMEND_SWAP_MATRIX=false` skips the bench-by-XI swap table (about 80%
+  of the simulations), so `swap_matrix` comes back empty and the XI Builder
+  shows no swap suggestions. On five matchups the 8-candidate XI differed
+  from the full search's by at most two players, with win chances within
+  0.01. Only the Render Dockerfile sets these; the defaults are the full
+  search.
+- At 0.1 CPU, expect about 30 s to pick an XI and about 30 s to test a swap (CI measured 30 s and 31 s in a container limited to 512 MB and 0.1 CPU; peak memory was about 382 MiB).
+  The free service sleeps after 15 idle minutes and takes about a minute to
+  wake; the `/publish` log is lost on each restart.
 
 ### Hugging Face Space (the whole product, one container)
 
