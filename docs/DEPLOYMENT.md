@@ -137,7 +137,7 @@ gh release create artifacts-v2 xi-lab-artifacts.tar.gz --title "Trained artifact
   from the full search's by at most two players, with win chances within
   0.01. Only the Render Dockerfile sets these; the defaults are the full
   search.
-- At 0.1 CPU, expect about 30-40 s to pick an XI and 15-25 s to test a swap.
+- At 0.1 CPU, expect about 30 s to pick an XI and about 30 s to test a swap (CI measured 30 s and 31 s in a container limited to 512 MB and 0.1 CPU; peak memory was about 382 MiB).
   The free service sleeps after 15 idle minutes and takes about a minute to
   wake; the `/publish` log is lost on each restart.
 
