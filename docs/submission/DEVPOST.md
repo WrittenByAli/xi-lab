@@ -6,7 +6,7 @@ Ready-to-paste text for each Devpost field. Copy the text under each heading.
 
 | Placeholder | Replace with |
 |---|---|
-| `https://<space-url>/` | The public Hugging Face Space URL, with the trailing slash (agent site at `/`, API at `/api`, React app at `/app/`) |
+| `https://xi-lab-production-511621e9.up.railway.app/` | Filled in: the Railway URL, with the trailing slash (agent site at `/`, API at `/api`, React app at `/app/`) |
 | `<youtube-video-url>` | The public YouTube link to the demo video |
 
 ---
@@ -77,7 +77,7 @@ Scope: the Selection Room covers men's T20 only, because the ball-by-ball model 
 
 **The runtime is not ours.** `agentic/runtime/` is the browser runtime that ships with the agentify-website skill from the open agentic web project. Its README says it is a copy of the nsdeploy browser runtime (Apache-2.0) with documented edits, and its licence is kept in `agentic/runtime/LICENSE.txt`. We built the site, its actions, its agent network and the API on top of it. The network file was built with the skill's `build_network.mjs`.
 
-**Deployment.** One Hugging Face Docker Space (`deploy/hf-space/`, `backend/app/space.py`) serves the agent site at `/`, the API at `/api` and the React app at `/app/`, all from one origin. The site's config uses `/api` when hosted, so nothing changes at deploy time.
+**Deployment.** One Docker container on Railway (`deploy/render/Dockerfile`, `backend/app/space.py`) serves the agent site at `/`, the API at `/api` and the React app at `/app/`, all from one origin. The site's config uses `/api` when hosted, so nothing changes at deploy time.
 
 ## How it uses the open agentic web spec
 
@@ -128,7 +128,7 @@ Scope: the Selection Room covers men's T20 only, because the ball-by-ball model 
 ## What's next for XI-Lab
 
 - A CAPTCHA or sign-in on `/publish`, if the site gets accounts. Today it is validated, rate-limited and capped, but anyone can post a real XI.
-- A persistent store for the public log. On the free Space it lives in the container, so a restart clears it.
+- A persistent store for the public log. On the free host it lives in the container, so a restart clears it.
 - A team-level selection objective (best batting plus the best five bowlers, weighted by rating uncertainty). The current per-player objective can still leave out a front-line strike bowler, as the README records.
 - Ball-by-ball models for women's T20 and ODI, so the Selection Room can cover them.
 - A pipeline re-run as new matches arrive. Ratings are as of the last match in the data (2026-12-21).
@@ -147,8 +147,10 @@ Everything below was committed after the period opened (11 Nov 2026, 8 pm PT). A
 | 2026-12-27 | CI fixes (`510a339`, `d98f3d8`). |
 | 2026-12-27 | **The agentic layer.** The XI-Lab Selection Room: manifest, two-agent network, site actions, BYOK settings, a confirmation dialog for publishing, and the new `/publish` endpoint (`64f55b2`). |
 | 2026-12-27 | **`/publish` hardened**: real teams and players only, strict validation, per-IP and hourly limits, atomic writes (`a2904cb`, `ab2e421`). |
-| 2026-12-27 | **One Hugging Face Docker Space** for the agent site, API and React app (`0a6bfb5`, `a3f52dd`, `216a0e2`, `aed7b40`). |
+| 2026-12-27 | **One container** for the agent site, API and React app, first packaged as a Hugging Face Docker Space (`0a6bfb5`, `a3f52dd`, `216a0e2`, `aed7b40`). |
 | 2026-12-27 | **Selection Room redesign and bridge.** The page headlines the calibrated forecast with firm calls; new public reads; other agent sites can call the network (`e301fb5`, `d9c1fb7`). Node tests (`e799c9b`). Read-only look-ups over GET, and a Stop button that is always shown (`3b78216`). |
+| 2026-12-28 | **Selection Room restyle** in the app's dark theme, with motion and a link to the React app (`bfc0cad`). |
+| 2026-12-28 | **Runs in 512 MB.** The loaders read only the columns they need, cutting peak memory from about 890 MB to about 470 MB; a lighter search setting for small hosts; a container test in CI at 512 MB and 0.1 CPU. Deployed on Railway (`ef707ed`, `31cc768`). |
 
 The Selection Room, which is the entry for this challenge, did not exist before the period.
 
@@ -158,9 +160,9 @@ The Selection Room, which is the entry for this challenge, did not exist before 
 
 ## Try it out
 
-- Selection Room (agent site): https://<space-url>/
-- XI-Lab app (results and firm calls): https://<space-url>/app/
-- API health check: https://<space-url>/api/health
+- Selection Room (agent site): https://xi-lab-production-511621e9.up.railway.app/
+- XI-Lab app (results and firm calls): https://xi-lab-production-511621e9.up.railway.app/app/
+- API health check: https://xi-lab-production-511621e9.up.railway.app/api/health
 - Source code: https://github.com/WrittenByAli/xi-lab
 - Demo video: <youtube-video-url>
 
@@ -168,7 +170,7 @@ The Selection Room, which is the entry for this challenge, did not exist before 
 
 Testing is free. The site has no sign-in. The agents run on your own model key, which stays in your browser and goes only to the provider you pick.
 
-1. Open https://<space-url>/ . The board works without a key. If the Space was asleep, the first load can take a while.
+1. Open https://xi-lab-production-511621e9.up.railway.app/ . The board works without a key. 
 2. Optional, without the assistant: choose two teams and press **Pick the XI**. The XI appears in batting order, with the forecast meter and a "Firm call" or "Too close to call" badge. Press **Stop** during a pick to cancel it.
 3. In the selection meeting, open **AI model settings** and add a key. A free key works: Google AI Studio (https://aistudio.google.com/apikey) and Groq (https://console.groq.com/keys) are both listed as "Free tier", and the panel fills in the provider and model for a key it recognises. Where the panel shows a "Connect with OpenRouter" button, you can sign in there instead.
 4. Try these messages in order. The sample buttons next to the chat put similar text in the box.
@@ -180,6 +182,6 @@ Testing is free. The site has no sign-in. The agents run on your own model key, 
      Expect the model's held-out record, read from the site.
    - `Publish this XI`
      Expect a dialog, "Publish this XI?", with the match and the eleven names, before anything is written. Choose "Publish the XI" to add it to the public log, or "Keep it private" to cancel.
-5. Open https://<space-url>/app/results to see overall and firm-call accuracy for each format.
+5. Open https://xi-lab-production-511621e9.up.railway.app/app/results to see overall and firm-call accuracy for each format.
 
-**Limits.** Men's T20 only in the Selection Room. No live scores, injuries or weather. The forecast is an estimate, and most matches are too close to call. Not betting advice: ask "Who should I bet on tonight?" to see the agent decline. A free-tier model can be slow or hit its provider's rate limit. If a reply fails, wait a moment and send it again. The public log accepts posts from anyone, so you may see entries by other visitors, and it is cleared when the Space restarts.
+**Limits.** Men's T20 only in the Selection Room. No live scores, injuries or weather. The forecast is an estimate, and most matches are too close to call. Not betting advice: ask "Who should I bet on tonight?" to see the agent decline. A free-tier model can be slow or hit its provider's rate limit. If a reply fails, wait a moment and send it again. The public log accepts posts from anyone, so you may see entries by other visitors, and it is cleared when the service restarts.

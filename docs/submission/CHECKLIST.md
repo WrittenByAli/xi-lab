@@ -12,7 +12,7 @@ Deadline: submissions close **11 Jan 2027, 08:00 PT**. Judging runs until **18 J
 
 | Placeholder | Replace with |
 |---|---|
-| `https://<space-url>/` | The public Hugging Face Space URL |
+| `https://xi-lab-production-511621e9.up.railway.app/` | Filled in: `https://xi-lab-production-511621e9.up.railway.app/` (Railway) |
 | `<youtube-video-url>` | The public YouTube link to the demo video |
 
 The same placeholders appear in `DEVPOST.md`, `VIDEO_SCRIPT.md` and `SCREENSHOTS.md`. Replace them everywhere once the URLs exist:
@@ -34,7 +34,7 @@ grep -rn "<space-url>\|<youtube-video-url>" docs/submission/
 | 1.7 | Site actions, with an irreversible action that asks the visitor first | `agentic/site-actions.js` (`publish_xi` is `irreversible`); dialog in `agentic/site.js`. The page's own Publish button opens a dialog too | Done |
 | 1.8 | Bring-your-own-key model settings | Runtime's "AI model settings" panel; manifest `direct_byok: true` | Done |
 | 1.9 | Conformance check passes locally | `Result: PASS` against the open agentic web project's `conformance/check_site.mjs` with `--local-site`. Expected WARN: S2 (http, not https, on a local run) | Done (local) |
-| 1.10 | Conformance check passes on the **live** URL | See the command below. Not run yet: the Space is not deployed | **Owner must do**, after deploy |
+| 1.10 | Conformance check passes on the **live** URL | Run on 2026-12-28 against the live HTTPS URL: 27 PASS, 0 WARN, 0 FAIL, 1 INFO (P2, the real model request, skipped without a key). `Result: PASS` | Done. Re-run after any redeploy |
 | 1.11 | P4: read-only look-ups should not look like writes to the check | The site asks for match look-ups with GET when the API has the GET routes, and falls back to POST. The GET routes are on a separate branch | **Check** that the GET routes are merged and deployed before the live run, and that P4 is clean there |
 | 1.12 | Node tests for the site | `node --test "agentic/tests/*.test.mjs"` (12 tests) | **Check**. On this branch 11 pass and 1 fails: "the match look-ups use the API's GET routes" calls `new URL()` on the relative `/api/...` URL that `config.js` now gives outside port 8080. A test fix, not a site bug |
 | 1.13 | Compare 1.1 to 1.8 with the official Stage 1 file list on the rules page | Rules page | **Check**. This list comes from the repository, not from the full rules text |
@@ -44,10 +44,10 @@ Run the conformance check on the live site, from a clone of the open agentic web
 ```shell
 git clone https://github.com/cognizant-ai-labs/agentic-web
 cd agentic-web
-node conformance/check_site.mjs https://<space-url>/
+node conformance/check_site.mjs https://xi-lab-production-511621e9.up.railway.app/
 
 # optional: also run the real model request on a hosted Otari key
-CONFORMANCE_OTARI_API_KEY=<your key> node conformance/check_site.mjs https://<space-url>/
+CONFORMANCE_OTARI_API_KEY=<your key> node conformance/check_site.mjs https://xi-lab-production-511621e9.up.railway.app/
 ```
 
 Type the key in your own terminal. Do not paste it into a chat, a commit or a screenshot. Save the output. If it fails, fix and re-run before the deadline. The check calls the site's actions with made-up values, `publish_xi` included. `/publish` refuses made-up teams and players with a 422, so nothing should reach the log, but look at the log afterwards.
@@ -56,16 +56,16 @@ Type the key in your own terminal. Do not paste it into a chat, a commit or a sc
 
 | # | Item | Status |
 |---|---|---|
-| 2.1 | One Hugging Face Docker Space: agent site at `/`, API at `/api`, React app at `/app/` (`deploy/hf-space/`, `backend/app/space.py`, `docs/DEPLOYMENT.md` "Hugging Face Space") | Done in the repository. **Owner must do**: create the Space, log in to Hugging Face in your own terminal, approve and push the deploy |
-| 2.2 | The trained model files under `data/` go into the Space repository with Git LFS. They are not in Git and there is no DVC remote. `deploy/hf-space/build_space.sh` assembles them (measured: 286 files, 170 MB, 163 MB in LFS) | Done (script). **Owner must do**: run it, part of 2.1 |
+| 2.1 | One Railway service built from `deploy/render/Dockerfile` (variable `RAILWAY_DOCKERFILE_PATH`): agent site at `/`, API at `/api`, React app at `/app/`. Hugging Face now needs PRO for Docker and Gradio Spaces, and Render needs a card | Done: live at https://xi-lab-production-511621e9.up.railway.app/ |
+| 2.2 | The trained model files are not in Git. The image downloads them from release `artifacts-v1` and checks their sha256 | Done |
 | 2.3 | `agentic/config.js` uses `/api` on the same origin when hosted, and `http://127.0.0.1:8000` only for a local site on port 8080 | Done. Nothing to change at deploy |
-| 2.4 | Production settings are set in the Space image: `ENABLE_DOCS=false`, `RATE_LIMIT_PER_MINUTE=60`, `CORS_ORIGINS` empty, `WEB_CONCURRENCY=1`, publish limits `5` per minute per IP, `120` per hour, `5000` entries | Done (Dockerfile). **Check** under the Space's Settings that nothing overrides them |
+| 2.4 | Production settings are set in the Space image: `ENABLE_DOCS=false`, `RATE_LIMIT_PER_MINUTE=60`, `CORS_ORIGINS` empty, `WEB_CONCURRENCY=1`, publish limits `5` per minute per IP, `120` per hour, `5000` entries | Done (Dockerfile). **Check** under the Railway service's Variables that nothing overrides them |
 | 2.5 | `/api/health` and `/api/ready` return 200 on the live URL, and `/ready` lists `t20/male` under `simulation_available_for`. `/agent-manifest.json` has `access-control-allow-origin: *` | **Owner must do**, after deploy |
 | 2.6 | Run the judge prompts from `DEVPOST.md` on the live site with a free key, end to end | **Owner must do**, after deploy |
-| 2.7 | Free, unrestricted testing for judges: no sign-in, no paywall, the Space is public | **Check** after deploy. The site needs no sign-in; judges bring their own model key, and free-tier providers are listed |
-| 2.8 | Site stays live until 18 Jan 2027. A free CPU Space sleeps after 48 hours without traffic, and a checker that hits a sleeping Space can time out | **Owner must do**. Open the site at least every 48 hours until 18 Jan, or move to paid hardware and set the sleep time. Do not change the deployed version after the deadline unless the rules allow it |
+| 2.7 | Free, unrestricted testing for judges: no sign-in, no paywall, the site is public | Done: checked on 2026-12-28 without signing in. The site needs no sign-in; judges bring their own model key, and free-tier providers are listed |
+| 2.8 | Site stays live until 18 Jan 2027. Railway's trial is a one-time $5 credit that expires 30 days after sign-up (about 27 Jan 2027); the service stops if the credit runs out first | **Owner must do**. Watch the credit on Railway's dashboard every few days until 18 Jan. Do not change the deployed version after the deadline unless the rules allow it |
 | 2.9 | The public log is stored in the container. A restart, rebuild or wake from sleep clears it | **Owner decision**: accept this for judging (the judge text says so), or attach persistent storage (paid) |
-| 2.10 | `/publish` has no login, by design: the site runs in the browser and has no accounts. It accepts only real teams and players from the line-up data, refuses unknown fields, and is limited per IP, per hour and in size. It stores no IP. Remaining risk in `docs/SECURITY.md` (item 13, residual risk 1): anyone can publish real XIs up to the caps | **Owner decision**: accept this for judging, or set `PUBLISH_ENABLED=false` in the Space settings |
+| 2.10 | `/publish` has no login, by design: the site runs in the browser and has no accounts. It accepts only real teams and players from the line-up data, refuses unknown fields, and is limited per IP, per hour and in size. It stores no IP. Remaining risk in `docs/SECURITY.md` (item 13, residual risk 1): anyone can publish real XIs up to the caps | **Owner decision**: accept this for judging, or set `PUBLISH_ENABLED=false` in the Railway service's Variables |
 
 ## 3. Text description
 
