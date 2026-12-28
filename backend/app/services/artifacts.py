@@ -18,6 +18,7 @@ Paths are never put into error messages or API responses.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import threading
 from collections.abc import Callable
@@ -182,6 +183,25 @@ def _latest_by_player_file(path: Path, fmt: str | None = None) -> dict[str, dict
     """_latest_by_player(pd.read_parquet(path)), optionally after keeping only
     rows whose ``format`` is `fmt`, without holding the whole table in memory.
 
+    Reads the latest-rows file written at image build (``write_latest_rows``)
+    when it matches `path`; otherwise cuts the full table down here.
+    """
+    table = _read_latest_rows(path, fmt)
+    if table is None:
+        table = _latest_table(path, fmt)
+    if table is None or table.num_rows == 0:
+        return {}
+    latest = table.to_pandas().reset_index(drop=True)
+    del table
+    result = {str(r["player_id"]): r for r in latest.to_dict(orient="records")}
+    del latest
+    return result
+
+
+def _latest_table(path: Path, fmt: str | None = None):
+    """Each player's latest row of `path` as an Arrow table (None if no rows),
+    optionally after keeping only rows whose ``format`` is `fmt`.
+
     Reading the full snapshot table into pandas to keep one row per player
     peaked near 500 MB, which a small host (512 MB) cannot afford. This reads
     only the key columns to find each player's latest row (the first one, on
@@ -207,7 +227,7 @@ def _latest_by_player_file(path: Path, fmt: str | None = None) -> dict[str, dict
         keys = keys.filter(pa.array(keep))
         positions = positions[keep]
     if keys.num_rows == 0:
-        return {}
+        return None
     month = keys.column("snapshot_month")
     if month.null_count or not pa.types.is_timestamp(month.type):
         # Not the shape this path is written for: do what idxmax does on a frame.
@@ -238,14 +258,71 @@ def _latest_by_player_file(path: Path, fmt: str | None = None) -> dict[str, dict
             columns[name] = part.column(name)
         del part
         _release_arrow_memory()  # between slices, so they don't pile up
-    latest = pa.table(
+    return pa.table(
         {name: columns[name] for name in names},
         schema=pa.schema([schema.field(n) for n in names]).with_metadata(schema.metadata),
-    ).to_pandas()
-    latest = latest.reset_index(drop=True)
-    result = {str(r["player_id"]): r for r in latest.to_dict(orient="records")}
-    del latest, columns, take
-    return result
+    )
+
+
+# ── latest-rows files ────────────────────────────────────────────────────────
+# Cutting a 551k-row history down to one row per player briefly needs about
+# 145 MB, more than a third of a 512 MB host, on a cold start. The images do
+# it once at build time (backend/app/services/precompute.py) and save the
+# result beside the source. The file records the source's size and mtime, and
+# is used only while they still match, so a retrained file is never served
+# from a stale cut-down.
+
+_LATEST_SOURCE_KEY = b"xilab_latest_source"
+
+
+def latest_rows_path(path: Path, fmt: str | None) -> Path:
+    return path.with_name(f"{path.stem}.latest-{fmt or 'all'}.parquet")
+
+
+def _source_stamp(path: Path) -> bytes:
+    st = path.stat()
+    return json.dumps({"size": st.st_size, "mtime_ns": st.st_mtime_ns}).encode()
+
+
+def write_latest_rows(path: Path, fmt: str | None = None) -> Path:
+    """Save each player's latest row of `path` beside it, and return the new
+    file. With no matching rows it saves an empty table, so the API does not
+    read the source again to find that out."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    table = _latest_table(path, fmt)
+    if table is None:
+        schema = pq.read_schema(path)
+        keep = [f for f in schema if not f.name.startswith("__index_level_")]
+        table = pa.schema(keep).with_metadata(schema.metadata).empty_table()
+    meta = dict(table.schema.metadata or {})
+    meta[_LATEST_SOURCE_KEY] = _source_stamp(path)
+    out = latest_rows_path(path, fmt)
+    tmp = out.with_name(out.name + ".tmp")
+    pq.write_table(table.replace_schema_metadata(meta), tmp)
+    tmp.replace(out)
+    return out
+
+
+def _read_latest_rows(path: Path, fmt: str | None):
+    """The saved latest rows for `path`, or None when there is no file, it is
+    unreadable, or it was cut from a different version of `path`."""
+    side = latest_rows_path(path, fmt)
+    if not side.exists():
+        return None
+    try:
+        import pyarrow.parquet as pq
+
+        table = pq.read_table(side)
+        meta = dict(table.schema.metadata or {})
+        if meta.pop(_LATEST_SOURCE_KEY, None) != _source_stamp(path):
+            log.warning("latest-rows file is stale; cutting the source down instead")
+            return None
+    except Exception as exc:  # corrupt file: the full source is still there
+        log.warning("latest-rows file unreadable", extra={"error": type(exc).__name__})
+        return None
+    return table.replace_schema_metadata(meta)
 
 
 def latest_ratings(fmt: str, gender: str) -> dict[str, dict]:

@@ -18,13 +18,19 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
 import yaml
-from sklearn.metrics import accuracy_score, log_loss, precision_recall_fscore_support
-from sklearn.preprocessing import LabelEncoder
+
+if TYPE_CHECKING:
+    from sklearn.preprocessing import LabelEncoder
+
+# scikit-learn is imported inside the training functions that use it. The API imports this
+# module only for its feature lists, and loading scikit-learn there cost about 60 MB, on a
+# host with 512 MB. The API image does not install scikit-learn.
 
 ROOT = Path(__file__).resolve().parents[3]
 PARAMS = yaml.safe_load((ROOT / "params.yaml").read_text())
@@ -176,6 +182,8 @@ def encode_categoricals(
     fit: bool = True,
 ) -> tuple[pd.DataFrame, dict[str, LabelEncoder]]:
     """Label-encode categorical columns in-place, returning fitted encoders."""
+    from sklearn.preprocessing import LabelEncoder
+
     if encoders is None:
         encoders = {}
     df = df.copy()
@@ -282,6 +290,8 @@ def evaluate_model(
     split_name: str,
 ) -> dict:
     """Compute metrics for a given split."""
+    from sklearn.metrics import accuracy_score, log_loss, precision_recall_fscore_support
+
     y_true = df[target_col].values
     y_pred_proba = model.predict(df[features])
     y_pred = np.argmax(y_pred_proba, axis=1)

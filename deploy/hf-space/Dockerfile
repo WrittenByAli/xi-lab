@@ -76,6 +76,12 @@ COPY data/ ./data/
 # data/published (the /publish log) is the only path the app writes to.
 # Space storage is ephemeral: the log is lost when the Space restarts or
 # rebuilds (docs/DEPLOYMENT.md, "Hugging Face Space").
+# Save each player's latest ratings and feature row beside the 551k-row
+# histories, so a cold start reads small files instead of cutting the
+# histories down (about 145 MB each, on a 512 MB host). The API checks each
+# saved file against its source and cuts the source down itself if they differ.
+RUN python -m backend.app.services.precompute
+
 RUN mkdir -p /app/data/published \
     && chown 1000:1000 /app/data/published
 
