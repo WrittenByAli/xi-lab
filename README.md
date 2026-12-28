@@ -476,3 +476,7 @@ so a deployment must ship them, for example with the `bundled` image target.
 ```
 Cricsheet (https://cricsheet.org) — Open Data Commons Attribution Licence (ODC-BY)
 ```
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). Third-party parts keep their own licences: the browser runtime in `agentic/runtime/` is Apache-2.0 ([licence](agentic/runtime/LICENSE.txt)), and the Cricsheet match data is ODC-BY (see Citation above).
