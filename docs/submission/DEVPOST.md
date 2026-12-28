@@ -67,11 +67,11 @@ Scope: the Selection Room covers men's T20 only, because the ball-by-ball model 
 **The Selection Room (built during the submission period).** Plain HTML, CSS and JavaScript in `agentic/`:
 
 - `app.js` holds the page state (match, squads, XI, forecast, last swap test, a version number) and the page's buttons.
-- `xi-api.js` calls the XI-Lab API: teams, squads, `/recommend`, `/predict`, `/compare`, `/results` and `/publish`. The match look-ups are read-only, so they are being moved to GET routes, with the POST routes as a fallback.
+- `xi-api.js` calls the XI-Lab API: teams, squads, `/recommend`, `/predict`, `/compare`, `/results` and `/publish`. The match look-ups are read-only, so they use GET routes, with the POST routes as a fallback.
 - `site-actions.js` registers the page's actions. `shared-actions.js` holds the public reads, used by the page and by the action bridge.
 - `selection_room.hocon` defines the two-agent network, with grounding rules: every player, rating, forecast and result must come from a tool result.
 - `site.js` mounts the browser runtime, adds the page's own publish dialog, and starts the greeting.
-- `agentic/tests/` has 12 Node tests for the network, the actions, the publish dialog, cancellation and the bridge.
+- `agentic/tests/` has 13 Node tests for the network, the actions, the publish dialog, cancellation and the bridge.
 
 **The `/publish` endpoint.** It is append-only, with no update or delete route. It has no login, by design: the site runs in the browser and has no accounts. Instead it is strict. Unknown fields are refused. The team, the opponent and all eleven players must exist in the line-up data, so made-up entries are rejected. It allows 5 posts per IP per minute, 120 new entries per hour in total, and 5,000 entries at most. Writes are atomic. A record stores no IP address or headers. The remaining risk, that anyone can publish a real XI up to those limits, is written down in `docs/SECURITY.md`.
 
@@ -96,7 +96,7 @@ Scope: the Selection Room covers men's T20 only, because the ball-by-ball model 
 - **Cancellation.** Long tools take the runtime's cancel signal. Stop on the page cancels a pick, and the page stays as it was.
 - **Linking and the action bridge.** The manifest exports `selection_room` for linking (`nsdeploy-link/v1`). `bridge/bridge-actions.js` shares the six public reads with any origin, since they return only data the public page already shows. A calling site's visitor sees a consent card first, and the network runs on that visitor's key. No write is shared. The Selection Room calls no other sites itself, so `links.json` binds no peers and the peer policy is `closed`.
 - **Well-known files.** `.well-known/nsdeploy.json` and `.well-known/nsdeploy-agent.json` are published, with `agent-mcp.json`. The public MCP facade is marked unavailable, because the site is a static bundle.
-- **Conformance.** Run locally against the open agentic web project's `conformance/check_site.mjs`, the site gets `Result: PASS`. The one warning is S2, because a local check uses http instead of https.
+- **Conformance.** Run against the live HTTPS site on 2026-12-28, the open agentic web project's `conformance/check_site.mjs` gives `Result: PASS`: 27 checks pass, with no warnings and no failures. The one note is that it skipped the real model request, because no key was given to the check.
 
 ## Challenges we ran into
 
@@ -151,12 +151,13 @@ Everything below was committed after the period opened (11 Nov 2026, 8 pm PT). A
 | 2026-12-27 | **Selection Room redesign and bridge.** The page headlines the calibrated forecast with firm calls; new public reads; other agent sites can call the network (`e301fb5`, `d9c1fb7`). Node tests (`e799c9b`). Read-only look-ups over GET, and a Stop button that is always shown (`3b78216`). |
 | 2026-12-28 | **Selection Room restyle** in the app's dark theme, with motion and a link to the React app (`bfc0cad`). |
 | 2026-12-28 | **Runs in 512 MB.** The loaders read only the columns they need, cutting peak memory from about 890 MB to about 470 MB; a lighter search setting for small hosts; a container test in CI at 512 MB and 0.1 CPU. Deployed on Railway (`ef707ed`, `31cc768`). |
+| 2026-12-28 | **MIT licence** for the code (`3da368c`). Screenshots retaken on the live site (`0392303`). |
 
 The Selection Room, which is the entry for this challenge, did not exist before the period.
 
 ## Built with
 
-`javascript` `html` `css` `python` `fastapi` `pydantic` `uvicorn` `starlette` `react` `typescript` `vite` `tailwindcss` `lightgbm` `scikit-learn` `scipy` `pandas` `numpy` `duckdb` `pulp` `docker` `hugging-face-spaces` `playwright` `vitest` `cricsheet` `open-agentic-web` `nsdeploy`
+`javascript` `html` `css` `python` `fastapi` `pydantic` `uvicorn` `starlette` `react` `typescript` `vite` `tailwindcss` `lightgbm` `scikit-learn` `scipy` `pandas` `numpy` `pyarrow` `pulp` `docker` `railway` `playwright` `vitest` `cricsheet` `open-agentic-web` `nsdeploy`
 
 ## Try it out
 
@@ -170,12 +171,12 @@ The Selection Room, which is the entry for this challenge, did not exist before 
 
 Testing is free. The site has no sign-in. The agents run on your own model key, which stays in your browser and goes only to the provider you pick.
 
-1. Open https://xi-lab-production-511621e9.up.railway.app/ . The board works without a key. 
+1. Open https://xi-lab-production-511621e9.up.railway.app/ . The board works without a key.
 2. Optional, without the assistant: choose two teams and press **Pick the XI**. The XI appears in batting order, with the forecast meter and a "Firm call" or "Too close to call" badge. Press **Stop** during a pick to cancel it.
 3. In the selection meeting, open **AI model settings** and add a key. A free key works: Google AI Studio (https://aistudio.google.com/apikey) and Groq (https://console.groq.com/keys) are both listed as "Free tier", and the panel fills in the provider and model for a key it recognises. Where the panel shows a "Connect with OpenRouter" button, you can sign in there instead.
 4. Try these messages in order. The sample buttons next to the chat put similar text in the box.
    - `Pick Pakistan's XI against India on a spin friendly pitch`
-     Expect the board to switch the match, then show an XI and the forecast within about a minute. The selector explains the XI and reports the challenger's case with its tested result.
+     Expect the board to switch the match, then show an XI and the forecast, usually within a few seconds. The selector explains the XI and reports the challenger's case with its tested result.
    - `Who is the unluckiest player to miss out? Test the swap.`
      Expect a swap test: the change in win chance in points, a 95% range, a verdict ("swap looks better", "swap looks worse" or "no clear difference") and the model's change. The XI does not change.
    - `How accurate are your forecasts?`
