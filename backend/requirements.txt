@@ -10,9 +10,8 @@ numpy==2.4.6
 pandas==3.1.2
 pyarrow==27.0.0
 lightgbm==4.7.0
-# Only imported because ml/models/ball/train.py (whose feature lists the
-# API reads) imports sklearn at module level.
-scikit-learn==1.9.1
+# No scikit-learn: the API never uses it, and when it is installed lightgbm imports it,
+# which costs about 60 MB on a 512 MB host. tests/unit/test_api_imports.py checks this.
 scipy==1.17.1
 PuLP==3.3.2
 PyYAML==6.0.5

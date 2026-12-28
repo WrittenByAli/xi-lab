@@ -163,16 +163,23 @@ jobs:
           for i in $(seq 1 90); do curl -fsS -o /dev/null http://127.0.0.1:10000/api/ready && break; sleep 2; done
           curl -fsS http://127.0.0.1:10000/api/ready
           # Cold start under load: a page load fires several API calls at once, and on a
-          # fresh container each loads different data files in parallel. Locally (Windows)
-          # ten at once peaked at about 447 MB, close to the 512 MB limit.
+          # fresh container each loads different data files in parallel.
           for u in 'match/recommend?team=England&opponent=Australia' 'results/all?format=t20&gender=male' \
                    'results?format=t20&gender=male' 'live' 'teams?limit=200' 'match/predict?team=India&opponent=England' \
                    'teams/South%20Africa/squad' 'live/stats' 'results/ball' 'match/predict?team=Australia&opponent=England&gender=female'; do
             curl -fsS --max-time 600 -o /dev/null "http://127.0.0.1:10000/api/$u" & pids="$pids $!"
           done
           for p in $pids; do wait "$p"; done  # each must succeed
-          echo "peak memory after the cold burst: $(docker exec render cat /sys/fs/cgroup/memory.peak 2>/dev/null || docker exec render cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes) bytes"
+          peak=$(docker exec render cat /sys/fs/cgroup/memory.peak 2>/dev/null || docker exec render cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes)
+          echo "peak memory after the cold burst: $peak bytes"
           test "$(docker inspect -f '{{.State.OOMKilled}}' render)" = "false"
+          # Before the latest-rows files, with scikit-learn installed, this was 489 MB.
+          ceiling=$((450 * 1024 * 1024))
+          [ "$peak" -le "$ceiling" ] || { echo "cold-burst peak $peak bytes is over the $ceiling-byte ceiling"; exit 1; }
+          docker exec render sh -c 'ls data/processed/snapshots/t20/male/snapshots.latest-all.parquet data/processed/models/ability/male/ratings_t20.latest-t20.parquet'
+          # (bash's -e ignores a command negated with !, so these use if)
+          if docker exec render python -c "import sklearn" 2>/dev/null; then echo "scikit-learn is installed in the API image"; exit 1; fi
+          if docker logs render 2>&1 | grep "latest-rows file"; then echo "a latest-rows file was stale or unreadable"; exit 1; fi
           curl -fsS http://127.0.0.1:10000/ | grep -q 'href="app/"'
           curl -fsS http://127.0.0.1:10000/app/ | grep -q '/app/assets/'
           start=$(date +%s)

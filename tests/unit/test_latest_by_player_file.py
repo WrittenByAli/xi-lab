@@ -117,3 +117,76 @@ def test_wide_tables_are_read_in_slices(tmp_path, monkeypatch):
     df.to_parquet(path)
     monkeypatch.setattr(artifacts, "_LATEST_COLUMN_SLICE", 3)
     _same(_old(path), _latest_by_player_file(path))
+
+
+# ── latest-rows files written at image build ─────────────────────────────────
+
+
+@pytest.mark.parametrize("fmt", [None, "t20", "odi", "test"])
+def test_the_saved_latest_rows_give_the_same_result(tmp_path, fmt):
+    path = tmp_path / "r.parquet"
+    _frame(seed=4).to_parquet(path)
+    expected = _old(path, fmt)
+    out = artifacts.write_latest_rows(path, fmt)
+    assert out == artifacts.latest_rows_path(path, fmt) and out.exists()
+    assert artifacts._read_latest_rows(path, fmt) is not None  # the file is used
+    _same(expected, _latest_by_player_file(path, fmt))
+
+
+def test_saved_rows_are_used_instead_of_the_source(tmp_path, monkeypatch):
+    path = tmp_path / "s.parquet"
+    _frame(seed=5).to_parquet(path)
+    artifacts.write_latest_rows(path)
+
+    def no_cut_down(*a, **k):
+        raise AssertionError("cut the full source down despite a matching latest-rows file")
+
+    monkeypatch.setattr(artifacts, "_latest_table", no_cut_down)
+    _same(_old(path), _latest_by_player_file(path))
+
+
+def test_a_changed_source_is_not_served_from_old_saved_rows(tmp_path):
+    path = tmp_path / "s.parquet"
+    _frame(seed=6).to_parquet(path)
+    artifacts.write_latest_rows(path)
+    _frame(seed=7).to_parquet(path)  # a retrain replaces the source
+    assert artifacts._read_latest_rows(path, None) is None
+    _same(_old(path), _latest_by_player_file(path))
+
+
+def test_an_unreadable_saved_file_falls_back_to_the_source(tmp_path):
+    path = tmp_path / "s.parquet"
+    _frame(seed=8).to_parquet(path)
+    artifacts.latest_rows_path(path, None).write_bytes(b"not parquet")
+    assert artifacts._read_latest_rows(path, None) is None
+    _same(_old(path), _latest_by_player_file(path))
+
+
+def test_no_matching_rows_saves_an_empty_file(tmp_path, monkeypatch):
+    path = tmp_path / "r.parquet"
+    _frame(seed=9).to_parquet(path)
+    artifacts.write_latest_rows(path, "test")  # no Test rows in the frame
+    monkeypatch.setattr(artifacts, "_latest_table", lambda *a, **k: pytest.fail("read the source"))
+    assert _latest_by_player_file(path, "test") == {}
+
+
+def test_precompute_writes_a_file_for_every_source(tmp_path, monkeypatch):
+    from backend.app.services import precompute
+
+    ratings = tmp_path / "ratings.parquet"
+    snaps = tmp_path / "snapshots.parquet"
+    _frame(seed=10).to_parquet(ratings)
+    _frame(seed=11).to_parquet(snaps)
+    monkeypatch.setattr(artifacts, "ROOT", tmp_path)
+    monkeypatch.setattr(
+        artifacts, "ratings_path", lambda g, f="t20": ratings if g == "male" else tmp_path / "x"
+    )
+    monkeypatch.setattr(
+        artifacts,
+        "snapshots_path",
+        lambda f, g: snaps if (f, g) == ("t20", "male") else tmp_path / "x",
+    )
+    assert precompute.main() == 0
+    for f in ("t20", "odi", "test"):
+        assert artifacts.latest_rows_path(ratings, f).exists()
+    assert artifacts.latest_rows_path(snaps, None).exists()
