@@ -52,6 +52,9 @@ export default function Dashboard() {
   const liveStats = useQuery({ queryKey: ['live-stats', 't20'], queryFn: () => api.getLiveStats('t20') })
 
   const t20 = results[0].data
+  // Firm-call accuracy leads: it is what the app's named winners achieved on unseen matches.
+  // Overall accuracy sits next to it, so the smaller number is never hidden.
+  const firm = t20?.confident_picks?.cutoff != null ? t20.confident_picks.holdout_2026 ?? null : null
   const apiUp = health.data?.status === 'ok'
   const calibration = (t20?.calibration ?? []).map((c) => ({ predicted: c.predicted_mean, actual: c.actual_mean, count: c.count }))
   const genderWord = gender === 'female' ? "women's" : "men's"
@@ -109,13 +112,25 @@ export default function Dashboard() {
         />
         <Stagger className="grid gap-x-8 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
           <StaggerItem>
-            <Metric label={`T20 accuracy (${genderWord})`} value={t20?.accuracy != null ? t20.accuracy * 100 : null} fmt={(v) => `${v.toFixed(1)}%`} sub="Picks the winner, against 50% for a coin toss" loading={results[0].isLoading} />
+            <Metric
+              label={`T20 firm calls (${genderWord})`}
+              value={firm ? firm.accuracy * 100 : null}
+              fmt={(v) => `${v.toFixed(1)}%`}
+              sub={firm ? `Right when it names a winner, which it did in ${Math.round(firm.coverage * 100)}% of held-out matches` : 'No firm calls for this format'}
+              loading={results[0].isLoading}
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <Metric
+              label={`T20 accuracy (${genderWord})`}
+              value={t20?.accuracy != null ? t20.accuracy * 100 : null}
+              fmt={(v) => `${v.toFixed(1)}%`}
+              sub={t20?.test_matches ? `Across all ${t20.test_matches.toLocaleString()} held-out matches the model never trained on; a coin toss gets 50%` : 'Picks the winner, against 50% for a coin toss'}
+              loading={results[0].isLoading}
+            />
           </StaggerItem>
           <StaggerItem>
             <Metric label="Brier score" value={t20?.brier_score ?? null} fmt={(v) => v.toFixed(4)} sub="Lower is better; 0.2500 for always saying 50%" loading={results[0].isLoading} />
-          </StaggerItem>
-          <StaggerItem>
-            <Metric label="Matches backtested" value={t20?.test_matches || null} fmt={(v) => Math.round(v).toLocaleString()} sub="Held-out matches the model never trained on" loading={results[0].isLoading} />
           </StaggerItem>
           <StaggerItem>
             <Metric label="Live predictions" value={liveStats.data?.total ?? null} fmt={(v) => Math.round(v).toLocaleString()} sub={liveStats.data?.accuracy != null ? `${(liveStats.data.accuracy * 100).toFixed(1)}% correct so far` : 'None recorded yet'} loading={liveStats.isLoading} />

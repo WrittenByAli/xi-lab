@@ -117,7 +117,9 @@ function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
 
 function PageFallback() {
   return (
-    <div className="space-y-4 py-12">
+    // At least a screen tall, so the footer starts below the fold while a page's code loads
+    // and does not jump down when it arrives (the app's main layout shift).
+    <div className="min-h-[100svh] space-y-4 py-12">
       <Skeleton className="h-4 w-32" />
       <Skeleton className="h-12 w-2/3" />
       <Skeleton className="h-64 w-full" />

@@ -1,6 +1,39 @@
 @import "tailwindcss";
 
 /*
+ * Fallback faces sized to match the web fonts, so text does not reflow when Newsreader and
+ * Inter arrive (that reflow was most of the home page's layout shift on phones). Sizes were
+ * measured in Chrome against the loaded fonts. Newsreader's width relative to Georgia changes
+ * with size (optical sizing): 92% at 17px, 97% at 52px, 101% at 84px. The serif is used for
+ * display headings, so the upright face is set a little under the 52px phone headline's
+ * 97%: at 97% Georgia still wrapped that headline onto a third line, at 95% it does not. Newsreader italic
+ * is about 11% narrower than Georgia italic at every size, so it gets its own face.
+ */
+@font-face {
+  font-family: 'Newsreader Fallback';
+  src: local('Georgia');
+  font-style: normal;
+  size-adjust: 95%;
+  ascent-override: 77.9%;
+  descent-override: 28.4%;
+}
+@font-face {
+  font-family: 'Newsreader Fallback';
+  src: local('Georgia Italic'), local('Georgia-Italic');
+  font-style: italic;
+  size-adjust: 89%;
+  ascent-override: 83.1%;
+  descent-override: 30.3%;
+}
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial'), local('ArialMT');
+  size-adjust: 106.42%;
+  ascent-override: 91.15%;
+  descent-override: 22.55%;
+}
+
+/*
  * XI-Lab design tokens.
  * Warm ivory paper, deep ink, an oxblood accent and a restrained cricket
  * green for positive signals. Editorial serif for display type, Inter for
@@ -62,8 +95,8 @@
   --color-danger: #8d282b;
   --color-info: #34505f;
 
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-serif: 'Newsreader', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-sans: 'Inter', 'Inter Fallback', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-serif: 'Newsreader', 'Newsreader Fallback', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', monospace;
 
   --ease-editorial: cubic-bezier(0.22, 1, 0.36, 1);

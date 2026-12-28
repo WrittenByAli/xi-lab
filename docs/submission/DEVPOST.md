@@ -36,9 +36,9 @@ The Selection Room is one web page. At the top is the match: both teams, the pit
 
 How well the match model does on matches it never saw (also on the app's Results page):
 
-- **T20 men, frozen 2026 holdout (1,043 matches, scored once):** 61.9% accuracy before the toss [95% CI 59.0, 65.0]. That ties plain team Elo (61.8%) on accuracy and beats it on log loss and Brier score.
-- **Firm calls:** the cut-off was chosen on 2023 to 2025 data only, then scored once on 2026. For T20 men before the toss (cut-off 78%), firm calls were right 85.5% of the time [80.6, 89.4], on 249 of 1,043 matches (23.9%). The other three in four matches are "too close to call".
-- **T20 women:** 71.8% overall [67.9, 75.3] on 535 matches. Firm calls (cut-off 69%) were right 79.8% [75.4, 83.6] on 68.4% of matches.
+- **Firm calls, T20 men:** right 85.5% of the time [95% CI 80.6, 89.4] on unseen 2026 matches. The cut-off (78%, before the toss) was chosen on 2023 to 2025 data only, then scored once on 2026. It made a call in 249 of 1,043 matches (23.9%); the rest are "too close to call".
+- **T20 women:** 71.8% accuracy across every match [67.9, 75.3], on 535 matches. Firm calls (cut-off 69%) were right 79.8% [75.4, 83.6], on 68.4% of matches.
+- **T20 men, every match (1,043, frozen 2026 holdout, scored once):** 61.9% accuracy before the toss [59.0, 65.0]. That ties plain team Elo (61.8%) on accuracy and beats it on log loss and Brier score. Men's T20 is close to even: franchise matches such as the IPL are near a coin flip.
 - **ODI:** no firm calls. There are too few recent matches to show 80%.
 
 **Publishing asks first.** Publishing writes the XI to a public, append-only log with a timestamp and a SHA-256 fingerprint. It cannot be removed. So a dialog first shows the match and the XI, with "Publish the XI" and "Keep it private". This happens whether the visitor presses the page's button or an agent asks. The agent cannot skip it.
@@ -112,6 +112,7 @@ Scope: the Selection Room covers men's T20 only, because the ball-by-ball model 
 
 - The agents only report what the tools said, including when the challenger's own case loses.
 - Firm-call accuracy of 85.5% [80.6, 89.4] on unseen 2026 men's T20 matches, from a cut-off chosen on 2023 to 2025 data only, with coverage (23.9%) reported next to it.
+- 71.8% accuracy [67.9, 75.3] across every unseen 2026 women's T20 match, from the men's recipe applied unchanged.
 - Other agentic sites can use the Selection Room's reads, while publishing stays on its own page behind a dialog.
 - A public evaluation trail in the repository: a data leakage audit, a model card, an evaluation report with confidence intervals, an experiment log and a security review.
 - A 54x speed-up of the simulator (25.0 s to 0.46 s for 10,000 T20 matches) by vectorising it across simulations, with output checked bit-identical against the old code. That speed is what makes a swap test fast enough for a chat.

@@ -24,7 +24,7 @@ from pydantic import ValidationError
 from backend.app.routers import compare as compare_router
 from backend.app.routers import predict as predict_router
 from backend.app.routers import recommend as recommend_router
-from backend.app.routers.teams import get_squad
+from backend.app.routers.teams import get_squad, withheld_note
 from backend.app.schemas.models import (
     MAX_SIMS_COMPARE,
     MAX_SQUAD,
@@ -81,6 +81,9 @@ def _squad(name: str, label: str, fmt: str, gender: str, months: int) -> list[di
     try:
         return get_squad(name, format=fmt, gender=gender, months=months)["players"]
     except HTTPException as exc:
+        note = withheld_note(name)
+        if exc.status_code == 404 and note:
+            raise HTTPException(404, note) from exc
         if exc.status_code == 404 and str(exc.detail).startswith("Team "):
             raise HTTPException(
                 404,

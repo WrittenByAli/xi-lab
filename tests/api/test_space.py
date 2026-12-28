@@ -38,8 +38,50 @@ def test_root_serves_agentic_index(space):
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/html")
     assert r.content == (AGENTIC / "index.html").read_bytes()
-    # The Space page shows the app in an iframe: pages must not forbid framing.
+    # Framing is limited by CSP frame-ancestors, which can still allow a Hugging Face Space
+    # page; X-Frame-Options cannot express that, so it stays off.
     assert "x-frame-options" not in r.headers
+
+
+@pytest.mark.parametrize("path", ["/", "/index.html", "/app/", "/app/results"])
+def test_pages_cannot_be_framed_by_other_sites(space, path):
+    # Clickjacking: another site must not frame the Selection Room (or the app) and trick a
+    # visitor into pressing "Publish the XI".
+    r = space.get(path)
+    assert r.status_code == 200
+    csp = r.headers["content-security-policy"]
+    assert "frame-ancestors 'self' https://huggingface.co" in csp
+    assert "object-src 'none'" in csp
+    # Scripts and connections are not limited here: the page calls the visitor's AI provider.
+    assert "script-src" not in csp and "connect-src" not in csp and "default-src" not in csp
+
+
+def test_action_bridge_stays_frameable(space):
+    # Partner sites load the bridge in a hidden frame.
+    r = space.get("/bridge/action-bridge.html")
+    assert r.status_code == 200
+    assert "content-security-policy" not in r.headers
+    assert "x-frame-options" not in r.headers
+
+
+@pytest.mark.parametrize("path", ["/runtime/ui.js", "/styles.css", "/"])
+def test_text_files_are_compressed(space, path):
+    # Regression: the page's scripts and styles went out uncompressed (about 370 KB extra).
+    r = space.get(path, headers={"Accept-Encoding": "gzip"})
+    assert r.status_code == 200
+    assert r.headers.get("content-encoding") == "gzip"
+    assert r.content == (AGENTIC / (path.lstrip("/") or "index.html")).read_bytes()
+
+
+def test_compression_keeps_the_page_headers(space):
+    r = space.get("/", headers={"Accept-Encoding": "gzip"})
+    assert "frame-ancestors" in r.headers["content-security-policy"]
+    assert r.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.parametrize("path", ["/", "/app/", "/agent-manifest.json", "/api/health"])
+def test_hsts_is_sent(space, path):
+    assert space.get(path).headers["strict-transport-security"] == "max-age=15552000"
 
 
 @pytest.mark.parametrize(

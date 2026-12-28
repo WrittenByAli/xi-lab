@@ -69,7 +69,7 @@ export function sharedReads(extra = {}) {
     getModelRecord: {
       name: "get_model_record",
       description:
-        "Read how accurate the site's match model was on held-out matches: overall accuracy with its range, Brier score, and the firm-call cut-off with how often firm calls were right. Changes nothing. Call it when the visitor asks how reliable a forecast is.",
+        "Read how accurate the site's match model was on held-out matches: how often its firm calls were right and how many matches got one, then overall accuracy with its range and Brier score. Lead with the firm-call accuracy and give the overall accuracy beside it. Changes nothing. Call it when the visitor asks how reliable a forecast is.",
       effect: "read",
       inputSchema: none,
       execute: async () => ({ ok: true, ...(await modelRecord()) }),

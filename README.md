@@ -219,6 +219,19 @@ computed walk-forward (only matches strictly before the one being predicted).
 Model selection used rolling folds 2023, 2024 and 2025. The final model was
 frozen and then scored **once** on every match from 2026-01-01 onwards.
 
+**Headline results, on 2026 matches the model never saw:**
+
+| | Accuracy [95% CI] | Matches |
+|---|---|---|
+| Firm calls, T20 men (the app names a winner) | **85.5%** [80.6, 89.4] | 249 of 1,043 (24%) get a call |
+| Firm calls, T20 women | **79.8%** [75.4, 83.6] | 366 of 535 (68%) get a call |
+| T20 women, every match | **71.8%** [67.9, 75.3] | 535 |
+| T20 men, every match | 61.9% [59.0, 65.0] | 1,043 |
+
+A firm call is made only when the model is sure enough; otherwise the app says "too close to
+call". The cut-off was fixed on 2023–25 data before 2026 was scored. Firm-call accuracy is not
+overall accuracy: across every men's T20 match the model is right 61.9% of the time.
+
 ### T20 men, frozen 2026 holdout (n = 1,043, 95% bootstrap CIs)
 
 | Model | Accuracy | Brier | Log loss |

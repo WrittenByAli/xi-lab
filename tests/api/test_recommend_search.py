@@ -71,3 +71,61 @@ def test_the_route_passes_the_settings_to_the_selector(monkeypatch):
         recommend.recommend(req)
     assert seen["n_candidates"] == 8
     assert seen["swap_matrix"] is False
+
+
+def _squad(n):
+    return [
+        {
+            "player_id": f"p{i}",
+            "name": f"P{i}",
+            "role": "pure_bat",
+            "bat_rating": 50.0,
+            "bowl_rating": -50.0,
+            "is_keeper": i == 0,
+        }
+        for i in range(n)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("swap_env", "opponent", "n", "expect_note"),
+    [
+        ("false", "Pakistan", 14, True),
+        ("true", "Pakistan", 14, False),  # full search: the table is there
+        ("false", None, 14, False),  # no opponent, so no swap table either way
+        ("false", "Pakistan", 11, False),  # no bench, nothing to swap
+    ],
+)
+def test_a_switched_off_swap_table_is_explained(monkeypatch, swap_env, opponent, n, expect_note):
+    # Regression: with RECOMMEND_SWAP_MATRIX=false the XI Builder's swap panel vanished with
+    # no reason given.
+    from ml.optimize.selector import SelectionResult
+
+    class _Eval:
+        def final(self, xi, n_sims):
+            return 0.5
+
+    def fake_select_xi(squad, **kw):
+        xi = squad[:11]
+        return SelectionResult(
+            xi=xi,
+            win_prob=0.5,
+            batting_order=[p.player_id for p in xi],
+            bowling_plan={},
+            tie_set=[],
+            swap_matrix={},
+        )
+
+    monkeypatch.setattr(recommend, "select_xi", fake_select_xi)
+    monkeypatch.setattr(recommend, "_build_opponent_evaluate_fn", lambda *a: (_Eval(), None))
+    monkeypatch.setattr(recommend, "build_player_feature_row", lambda *a: {})
+    monkeypatch.setenv("RECOMMEND_SWAP_MATRIX", swap_env)
+    recommend.configure(config.load())
+    from backend.app.schemas.models import RecommendRequest
+
+    req = RecommendRequest(squad=_squad(n), opponent_team=opponent)
+    out = recommend.recommend(req)
+    notes = [w for w in out.warnings if w.startswith("Swap suggestions are switched off")]
+    assert bool(notes) is expect_note
+    if expect_note:
+        assert "Pakistan" in notes[0]

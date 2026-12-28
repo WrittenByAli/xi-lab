@@ -162,6 +162,17 @@ jobs:
           docker run -d --name render --memory 512m --memory-swap 512m --cpus 0.1 -p 10000:10000 xi-lab-render:ci
           for i in $(seq 1 90); do curl -fsS -o /dev/null http://127.0.0.1:10000/api/ready && break; sleep 2; done
           curl -fsS http://127.0.0.1:10000/api/ready
+          # Cold start under load: a page load fires several API calls at once, and on a
+          # fresh container each loads different data files in parallel. Locally (Windows)
+          # ten at once peaked at about 447 MB, close to the 512 MB limit.
+          for u in 'match/recommend?team=England&opponent=Australia' 'results/all?format=t20&gender=male' \
+                   'results?format=t20&gender=male' 'live' 'teams?limit=200' 'match/predict?team=India&opponent=England' \
+                   'teams/South%20Africa/squad' 'live/stats' 'results/ball' 'match/predict?team=Australia&opponent=England&gender=female'; do
+            curl -fsS --max-time 600 -o /dev/null "http://127.0.0.1:10000/api/$u" & pids="$pids $!"
+          done
+          for p in $pids; do wait "$p"; done  # each must succeed
+          echo "peak memory after the cold burst: $(docker exec render cat /sys/fs/cgroup/memory.peak 2>/dev/null || docker exec render cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes) bytes"
+          test "$(docker inspect -f '{{.State.OOMKilled}}' render)" = "false"
           curl -fsS http://127.0.0.1:10000/ | grep -q 'href="app/"'
           curl -fsS http://127.0.0.1:10000/app/ | grep -q '/app/assets/'
           start=$(date +%s)
