@@ -39,6 +39,7 @@ export function statusTextForEvent(event) {
     case "tool.progress":
       return concise(event.message || event.progress?.message) || `${tool} is still working…`;
     case "tool.completed": return `${tool} finished; reviewing the result…`;
+    case "model.waiting": return `The AI provider asked us to slow down; continuing in ${Math.max(1, Math.round((event.waitMs || 0) / 1000))} s…`;
     case "tool.failed": return `${tool} could not complete; continuing with available results…`;
     default: return "";
   }

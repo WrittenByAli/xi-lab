@@ -264,17 +264,18 @@ test("pick_xi shows the XI in batting order with overs and the calibrated foreca
   const state = receipt.result;
   assert.equal(state.ok, true, state.reason);
   assert.equal(state.version, before + 1);
-  assert.equal(state.xi.length, 11);
+  const xi = state.xi_in_batting_order;
+  assert.equal(xi.length, 11);
   // The fake optimiser bats its list in reverse.
-  assert.equal(state.xi[0].name, "India Player 11");
-  assert.equal(state.xi[10].name, "India Player 1");
-  assert.deepEqual(state.xi.map((p) => p.overs), [4, 4, 4, 4, 4, 0, 0, 0, 0, 0, 0]);
+  assert.equal(xi[0].name, "India Player 11");
+  assert.equal(xi[10].name, "India Player 1");
+  assert.deepEqual(xi.map((p) => p.overs), [4, 4, 4, 4, 4, 0, 0, 0, 0, 0, 0]);
   assert.equal(state.forecast.win_chance, "81%");
   assert.equal(state.forecast.firm_call, "India");
   assert.equal(state.bench.length, 3);
   // The forecast used the picked XI against Pakistan's 11 most-capped players.
   const predict = FakeApi.posts("/predict").at(-1).body;
-  assert.deepEqual(predict.team1.map((p) => p.name), state.xi.map((p) => p.name));
+  assert.deepEqual(predict.team1.map((p) => p.name), xi.map((p) => p.name));
   assert.deepEqual(predict.team2.map((p) => p.name), FakeApi.squad("Pakistan", 11).map((p) => p.name));
   assert.equal(predict.team1_name, "India");
 });
@@ -490,4 +491,55 @@ test("asking for Afghanistan explains Cricsheet's withheld matches", async () =>
   const res = await shared.get("get_squad").execute({ team: " Afghanistan " }, {});
   assert.equal(res.ok, false);
   assert.match(JSON.stringify(res), /Cricsheet.*withheld men's Afghanistan matches/);
+});
+
+test("the agents get a compact view of the page, and list_teams sends names only", async () => {
+  const { agentState } = await import("../site-actions.js");
+  const player = (name, extra = {}) => ({ name, role: "pure_bat", bat_rating: 80, bowl_rating: 10, rated: true, form: [1, 2, 3], ...extra });
+  const empty = agentState({ ok: true, version: 3, team: "India", opponent: "Australia", pitch: "auto", toss: "undecided", xi: [], bench: [player("A"), player("B")], teams: ["x"], pitches: ["y"] });
+  assert.deepEqual(empty.xi_in_batting_order, []);
+  assert.equal(empty.squad_size, 2);
+  assert.match(empty.next, /website_pick_xi/);
+  assert.equal(empty.bench, undefined);
+  assert.equal(empty.teams, undefined);
+  const full = agentState({
+    version: 4, team: "India", opponent: "Australia", pitch: "flat", toss: "bat",
+    xi: [player("K", { keeper: true, overs: 0 }), player("U", { rated: false, overs: 4 })],
+    bench: [player("B")], bowling_plan: { total: 20 },
+    forecast: { win_chance: 0.6, opponent_win_chance: 0.4, firm_call: null, reading: "r", moment: "m", firm_call_record: "f", curve: [1, 2, 3], warnings: [] },
+  });
+  assert.deepEqual(full.xi_in_batting_order[0], { name: "K", role: "pure_bat", bat: 80, bowl: 10, overs: 0, keeper: true });
+  assert.equal(full.xi_in_batting_order[1].unrated, true);
+  assert.deepEqual(full.bench[0], { name: "B", role: "pure_bat", bat: 80, bowl: 10 });
+  assert.equal(full.forecast.curve, undefined);
+  assert.equal(full.forecast.warnings, undefined);
+  assert.match(full.ratings, /higher is better/);
+  // A refusal reaches the agent unchanged.
+  const refusal = { ok: false, error: "busy" };
+  assert.equal(agentState(refusal), refusal);
+  // A swap test says which player is on the bench and which in the XI, and gives one
+  // sentence to quote: "out" alone was read as "left out".
+  const swap = agentState({ ...full, xi: [player("K")], bench: [], last_swap_test: { out: "K", in: "B", simulated_change_points: 1.3, simulated_range_points: [0.8, 1.8], verdict: "swap looks better", model_change_points: 0, model_win_chance_after: "26.8%", simulations: 10000, warnings: [] } }).last_swap_test;
+  assert.equal(swap.bench_player_in, "B");
+  assert.equal(swap.xi_player_out, "K");
+  assert.equal(swap.out, undefined);
+  assert.equal(swap.summary, "B (from the bench) for K (in the XI): swap looks better. Simulator +1.3 points (95% range 0.8 to 1.8) over 10000 paired matches; calibrated model 0 points, to 26.8%.");
+  const teams = await SelectionRoomTest.bridgeDefinitions().get("list_teams").execute({}, {});
+  assert.equal(teams.ok, true);
+  assert.ok(teams.teams.length > 0 && teams.teams.every((t) => typeof t === "string"), JSON.stringify(teams));
+  assert.equal(teams.count, teams.teams.length);
+});
+
+test("an empty answer is asked for once more, and a second one fails with a reason", async () => {
+  await SelectionRoomTest.freshPage();
+  const loaded = await SelectionRoomTest.load();
+  const registry = await SelectionRoomTest.registry();
+  const model = new ScriptedModel([{ tool: "website_get_selection_state", arguments: {} }, { text: "" }, { text: "Here is the page." }]);
+  const ctx = SelectionRoomTest.context(loaded, registry, model, async () => true);
+  const result = await runAgent(ctx, ctx.frontMan, "What is on the page?", null, []);
+  assert.match(result.text, /page/);
+  assert.match(model.calls[2].messages.at(-1).content, /You gave no answer/);
+  const silent = new ScriptedModel([{ text: " " }, { text: "" }]);
+  const ctx2 = SelectionRoomTest.context(loaded, await SelectionRoomTest.registry(), silent, async () => true);
+  await assert.rejects(runAgent(ctx2, ctx2.frontMan, "Hello", null, []), /empty answer twice/);
 });

@@ -177,13 +177,13 @@ Testing is free. The site has no sign-in. The agents run on your own model key, 
 3. In the selection meeting, open **AI model settings** and add a key. A free key works: Google AI Studio (https://aistudio.google.com/apikey) and Groq (https://console.groq.com/keys) are both listed as "Free tier", and the panel fills in the provider and model for a key it recognises. Where the panel shows a "Connect with OpenRouter" button, you can sign in there instead.
 4. Try these messages in order. The sample buttons next to the chat put similar text in the box.
    - `Pick Pakistan's XI against India on a spin friendly pitch`
-     Expect the board to switch the match, then show an XI and the forecast, usually within a few seconds. The selector explains the XI and reports the challenger's case with its tested result.
+     Expect the board to switch the match, then show an XI and the forecast, usually within a few seconds. The selector explains the XI and invites you to ask who missed out.
    - `Who is the unluckiest player to miss out? Test the swap.`
-     Expect a swap test: the change in win chance in points, a 95% range, a verdict ("swap looks better", "swap looks worse" or "no clear difference") and the model's change. The XI does not change.
+     Expect the challenger's case for the bench player it would bring in, and a swap test: the change in win chance in points, a 95% range, a verdict ("swap looks better", "swap looks worse" or "no clear difference") and the model's change. The XI does not change.
    - `How accurate are your forecasts?`
      Expect the model's held-out record, read from the site.
    - `Publish this XI`
      Expect a dialog, "Publish this XI?", with the match and the eleven names, before anything is written. Choose "Publish the XI" to add it to the public log, or "Keep it private" to cancel.
 5. Open https://xi-lab-production-511621e9.up.railway.app/app/results to see overall and firm-call accuracy for each format.
 
-**Limits.** Men's T20 only in the Selection Room. No live scores, injuries or weather. The forecast is an estimate, and most matches are too close to call. Not betting advice: ask "Who should I bet on tonight?" to see the agent decline. A free-tier model can be slow or hit its provider's rate limit. If a reply fails, wait a moment and send it again. The public log accepts posts from anyone, so you may see entries by other visitors, and it is cleared when the service restarts.
+**Limits.** Men's T20 only in the Selection Room. No live scores, injuries or weather. The forecast is an estimate, and most matches are too close to call. Not betting advice: ask "Who should I bet on tonight?" to see the agent decline. A free-tier model has a per-minute limit (Groq's free tier allows 8,000 tokens a minute). When the provider asks the agents to slow down, the chat says so and continues by itself, so a reply can take up to a minute or two. Groq's free tier also allows 100 requests a day; one message uses about three to six. The public log accepts posts from anyone, so you may see entries by other visitors, and it is cleared when the service restarts.

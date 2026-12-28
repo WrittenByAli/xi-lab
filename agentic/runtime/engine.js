@@ -623,7 +623,7 @@ export class Engine {
         slyData: { ...this.slyData, ...(slyData || {}) },
         chain: [RemoteRegistry.keyOf(this.top.base, this.top.network.name)],
         isTop: true,
-        history: this.history,
+        history: boundHistory(this.history),
         turnControl: _turnControl,
         composition,
       });
@@ -724,4 +724,22 @@ function hostOf(url) {
   } catch {
     return url;
   }
+}
+
+
+// XI-Lab edit: the earlier turns each model call resends. The engine keeps up to 24
+// messages, but a free tier allows 8,000 tokens a minute (Groq), and one request over
+// that is refused outright (HTTP 413), so a long chat stopped working by its fourth
+// message. The model gets the last six messages, each cut to 1,200 characters; a
+// presentation's JSON is kept only when it is short. The stored history is unchanged.
+export function boundHistory(history, { messages = 6, chars = 1200 } = {}) {
+  return history.slice(-messages).map((m) => {
+    const content = typeof m.content === "string" ? m.content : JSON.stringify(m.content);
+    if (content.length <= chars) return m;
+    const marker = content.indexOf("\n\nCRUSE presentation turn:");
+    const text = marker >= 0 ? content.slice(0, marker) : content;
+    const tail = marker >= 0 && content.length - marker <= 1500 ? content.slice(marker) : "";
+    const cut = text.length > chars ? `${text.slice(0, chars)} … (shortened)` : text;
+    return { ...m, content: cut + tail };
+  });
 }

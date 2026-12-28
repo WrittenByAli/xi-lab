@@ -114,6 +114,18 @@ jobs:
       - name: Build
         run: cd frontend && npm run build
 
+  agentic:
+    name: Selection Room agent tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # A scripted model and a fake API and provider: no key, no network.
+      - name: Node tests
+        run: node --test agentic/tests/selection_room.test.mjs agentic/tests/free_tier.test.mjs
+
   docker:
     name: Docker build
     runs-on: ubuntu-latest

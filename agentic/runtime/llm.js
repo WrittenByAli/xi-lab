@@ -66,7 +66,7 @@ export class LlmClient {
   // messages: [{role, content, tool_calls?, tool_call_id?, name?}]
   // tools: [{type:'function', function:{name, description, parameters}}]
   // onContentDelta: (text) => void  — streamed natural-language tokens
-  async chat({ model, messages, tools, origin, parentSpan, onContentDelta, signal }) {
+  async chat({ model, messages, tools, origin, parentSpan, onContentDelta, signal, waitHooks }) {
     model = normalizeModelName(model);
     // A real (non-mock) router with no API key: refuse rather than forward the
     // placeholder "demo" to a live provider (which returns a confusing 401). This
@@ -124,45 +124,56 @@ export class LlmClient {
       if (hostOf(this.baseUrl) === "api.anthropic.com") {
         headers["anthropic-dangerous-direct-browser-access"] = "true";
       }
-      const resp = await fetch(`${this.baseUrl}/chat/completions`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(body),
-        signal,
-      });
-      if (!resp.ok) {
-        const txt = await resp.text().catch(() => "");
-        // A publisher-funded router's plain-text refusal (its free allowance is used
-        // up, say) is written for the visitor, so show it as it is. The trace keeps the
-        // status, and an empty body falls back to the usual message.
-        if (this.publisherFunded && txt.trim() && (resp.headers.get("Content-Type") || "").startsWith("text/plain")) {
-          this.trace?.update(span, { httpStatus: resp.status });
-          throw new Error(txt.slice(0, 300));
+      // XI-Lab edit: a reply the provider stops mid-stream because the model wrote a tool
+      // call it cannot parse (Groq's tool_use_failed, common with gpt-oss-20b) is asked
+      // for again, at most twice, while no text has reached the visitor.
+      for (let malformed = 0; ; malformed++) {
+        const resp = await this._fetchWithRetry(`${this.baseUrl}/chat/completions`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+          signal,
+        }, span, signal, waitHooks);
+        if (!resp.ok) {
+          const txt = await resp.text().catch(() => "");
+          // A publisher-funded router's plain-text refusal (its free allowance is used
+          // up, say) is written for the visitor, so show it as it is. The trace keeps the
+          // status, and an empty body falls back to the usual message.
+          if (this.publisherFunded && txt.trim() && (resp.headers.get("Content-Type") || "").startsWith("text/plain")) {
+            this.trace?.update(span, { httpStatus: resp.status });
+            throw new Error(txt.slice(0, 300));
+          }
+          // The visitor gets a short message that says what to do. The trace keeps the
+          // provider's reply, without the visitor's key if the provider repeats it.
+          const httpError = ProviderHttpError.fromReply(resp.status, txt, this.baseUrl, this.apiKey);
+          this.trace?.update(span, {
+            httpStatus: resp.status,
+            responseText: httpError.body,
+          });
+          throw httpError;
         }
-        // The visitor gets a short message that says what to do. The trace keeps the
-        // provider's reply, without the visitor's key if the provider repeats it.
-        const httpError = ProviderHttpError.fromReply(resp.status, txt, this.baseUrl, this.apiKey);
-        this.trace?.update(span, {
-          httpStatus: resp.status,
-          responseText: httpError.body,
-        });
-        throw httpError;
-      }
 
-      const routeKind = resp.headers.get("X-Nsdeploy-LLM-Route") || "";
-      const result = await this._readSse(resp, onContentDelta, span, signal);
-      const respMock = isMockResponse(this.mock, routeKind, result.model);
-      this.trace?.end(span, {
-        finishReason: result.finishReason,
-        contentChars: result.content.length,
-        toolCalls: result.toolCalls.map((t) => t.function.name),
-        usage: result.usage,
-        mock: respMock,
-        verifiedReal: !respMock && !!result.model,
-        respModel: result.model,
-        routeKind,
-      });
-      return result;
+        const routeKind = resp.headers.get("X-Nsdeploy-LLM-Route") || "";
+        const result = await this._readSse(resp, onContentDelta, span, signal);
+        if (result.streamError) {
+          const e = result.streamError;
+          this.trace?.update(span, { streamError: String(e.code || e.type || "error") });
+          if (e.code === "tool_use_failed" && malformed < 2 && !result.content) continue;
+          throw new Error(streamErrorMessage(e, hostOf(this.baseUrl)));
+        }
+        const respMock = isMockResponse(this.mock, routeKind, result.model);
+        this.trace?.end(span, {
+          finishReason: result.finishReason,
+          contentChars: result.content.length,
+          toolCalls: result.toolCalls.map((t) => t.function.name),
+          usage: result.usage,
+          mock: respMock,
+          verifiedReal: !respMock && !!result.model,
+          respModel: result.model,
+          routeKind,
+        });
+        return result;
+      }
     } catch (err) {
       const friendlyError = ProviderError.friendly(err, this.baseUrl);
       // Trace a stopped call by why its signal stopped it, whatever error the client gave:
@@ -173,6 +184,51 @@ export class LlmClient {
         this.trace?.fail(span, signal?.aborted ? signal.reason : friendlyError);
       }
       throw friendlyError;
+    }
+  }
+
+  // XI-Lab edit: wait and retry when the provider says to. A free tier's per-minute
+  // token limit (Groq's is 8,000 for its default model) is used up within one turn of
+  // a multi-step agent, so without this a visitor's first request could fail with 429.
+  // Waits as long as the provider asks (retry-after, Groq's "try again in 12.66s",
+  // Google's retryDelay), and gives up on a wait that looks like a daily quota.
+  // waitHooks.pause() and .resume(ms) stop the message's deadline clock while it waits:
+  // the time the provider makes us wait is not the agents' time.
+  // A request too large for the tier (HTTP 413) is sent once more without the chat's
+  // earlier turns (dropEarlierTurns).
+  async _fetchWithRetry(url, init, span, signal, waitHooks) {
+    const MAX_RETRIES = 6;
+    const MAX_TOTAL_WAIT_MS = 75000;
+    const MAX_ONE_WAIT_MS = 60000;
+    let waited = 0;
+    let shrunk = false;
+    for (let attempt = 0; ; attempt++) {
+      const resp = await fetch(url, init);
+      if (resp.status === 413 && !shrunk) {
+        shrunk = true;
+        const smaller = dropEarlierTurns(init?.body);
+        if (smaller) {
+          this.trace?.update(span, { retry: attempt + 1, httpStatus: 413, shortened: true });
+          init = { ...init, body: smaller };
+          continue;
+        }
+      }
+      const retryable = resp.status === 429 || resp.status === 500 || resp.status === 502 || resp.status === 503 || resp.status === 504;
+      if (resp.ok || !retryable || attempt >= MAX_RETRIES) return resp;
+      const text = await resp.clone().text().catch(() => "");
+      const wait = retryWaitMs(resp.headers.get("retry-after"), text, attempt);
+      if (wait == null || wait > MAX_ONE_WAIT_MS || waited + wait > MAX_TOTAL_WAIT_MS) return resp;
+      this.trace?.update(span, { retry: attempt + 1, httpStatus: resp.status, waitMs: wait });
+      waitHooks?.pause?.();
+      const started = Date.now();
+      try {
+        await sleepUnlessAborted(wait, signal);
+      } finally {
+        waitHooks?.resume?.(Date.now() - started);
+        // Spans merge their updates, so clear the wait before the reply streams.
+        this.trace?.update(span, { waitMs: 0 });
+      }
+      waited += wait;
     }
   }
 
@@ -195,7 +251,14 @@ export class LlmClient {
     let usage = null;
     let model = null;
 
+    let streamError = null;
     const handleChunk = (json) => {
+      // XI-Lab edit: an error sent inside the stream (Groq's "event: error"), which
+      // otherwise read as an empty answer.
+      if (json.error) {
+        streamError = json.error;
+        return;
+      }
       if (json.model) model = json.model;
       if (json.usage) usage = json.usage;
       const choice = json.choices?.[0];
@@ -250,7 +313,7 @@ export class LlmClient {
     // A call with no arguments can arrive as ""; send it back as valid JSON.
     for (const t of toolCalls) if (t && !t.function.arguments.trim()) t.function.arguments = "{}";
 
-    return { content, toolCalls: toolCalls.filter(Boolean), finishReason, usage, model };
+    return { content, toolCalls: toolCalls.filter(Boolean), finishReason, usage, model, streamError };
   }
 
   /**
@@ -290,4 +353,71 @@ export class LlmClient {
     if (piece.id) slots.byId.set(piece.id, slot);
     return slot;
   }
+}
+
+
+// XI-Lab edit: how long the provider asked us to wait, in ms, or null when it gave no
+// usable hint and the status is not worth a blind retry. A small margin is added, since
+// the provider's window has just closed when its stated wait ends.
+export function retryWaitMs(retryAfter, bodyText, attempt) {
+  const margin = 500;
+  if (retryAfter != null && retryAfter !== "") {
+    const secs = Number(retryAfter);
+    if (Number.isFinite(secs) && secs >= 0) return Math.ceil(secs * 1000) + margin;
+    const at = Date.parse(retryAfter);
+    if (Number.isFinite(at)) return Math.max(0, at - Date.now()) + margin;
+  }
+  const text = String(bodyText || "");
+  const m = text.match(/(?:try again|retry) in\s+(?:(\d+)m)?\s*(\d+(?:\.\d+)?)\s*(ms|s)\b/i);
+  if (m) {
+    const n = Number(m[2]);
+    const ms = (Number(m[1] || 0) * 60 + (m[3].toLowerCase() === "ms" ? n / 1000 : n)) * 1000;
+    return Math.ceil(ms) + margin;
+  }
+  const g = text.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/);
+  if (g) return Math.ceil(Number(g[1]) * 1000) + margin;
+  // No hint: back off 2 s, 4 s, 8 s ... up to 16 s.
+  return Math.min(16000, 2000 * 2 ** attempt);
+}
+
+// XI-Lab edit: what the visitor reads when the provider stops a reply mid-stream.
+export function streamErrorMessage(error, host) {
+  const said = String(error?.message || "no reason given").slice(0, 200);
+  if (error?.code === "tool_use_failed") {
+    return `The AI model at ${host || "the provider"} wrote a tool call it could not read, three times. Try again, or choose another model in ⚙ AI model settings.`;
+  }
+  return `The AI provider at ${host || "the provider"} stopped its reply: ${said}`;
+}
+
+// XI-Lab edit: the request body without the chat's earlier turns: the system prompt,
+// then the latest visitor message and everything after it (this turn's tool calls and
+// results). Null when there is nothing earlier to drop or the body is not JSON.
+export function dropEarlierTurns(body) {
+  let req;
+  try {
+    req = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  const msgs = Array.isArray(req?.messages) ? req.messages : null;
+  if (!msgs) return null;
+  let last = -1;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i].role === "user") {
+      last = i;
+      break;
+    }
+  }
+  const head = msgs.slice(0, last).filter((m) => m.role === "system");
+  if (last < 0 || head.length === last) return null;
+  return JSON.stringify({ ...req, messages: [...head, ...msgs.slice(last)] });
+}
+
+function sleepUnlessAborted(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => { signal?.removeEventListener("abort", onAbort); resolve(); }, ms);
+    const onAbort = () => { clearTimeout(timer); reject(signal.reason); };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }

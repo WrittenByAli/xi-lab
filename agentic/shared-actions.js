@@ -28,10 +28,15 @@ export function sharedReads(extra = {}) {
     listTeams: {
       name: "list_teams",
       description:
-        "List the men's T20 teams the site has recent line-ups for, with their match counts in the last 12 months. Changes nothing. Call it when a team name is unknown or the visitor asks which teams are covered.",
+        "List the men's T20 teams the site has recent line-ups for, most matches in the last 12 months first. Changes nothing. Call it only when a team name was refused or the visitor asks which teams are covered.",
       effect: "read",
       inputSchema: none,
-      execute: async () => ({ ok: true, teams: await listTeams() }),
+      // Names only: 191 teams with their counts cost about 2,000 tokens in every later
+      // model call of the turn, and a free tier allows 8,000 a minute.
+      execute: async () => {
+        const teams = await listTeams();
+        return { ok: true, count: teams.length, teams: teams.map((t) => t.team) };
+      },
       ...extra,
     },
     getSquad: {
