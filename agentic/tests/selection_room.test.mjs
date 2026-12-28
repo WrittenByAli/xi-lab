@@ -495,7 +495,7 @@ test("asking for Afghanistan explains Cricsheet's withheld matches", async () =>
 
 test("the agents get a compact view of the page, and list_teams sends names only", async () => {
   const { agentState } = await import("../site-actions.js");
-  const player = (name, extra = {}) => ({ name, role: "pure_bat", bat_rating: 80, bowl_rating: 10, rated: true, form: [1, 2, 3], ...extra });
+  const player = (name, extra = {}) => ({ name, role: "pure_bat", bat_rating: 80, bowl_cost: 10, rated: true, form: [1, 2, 3], ...extra });
   const empty = agentState({ ok: true, version: 3, team: "India", opponent: "Australia", pitch: "auto", toss: "undecided", xi: [], bench: [player("A"), player("B")], teams: ["x"], pitches: ["y"] });
   assert.deepEqual(empty.xi_in_batting_order, []);
   assert.equal(empty.squad_size, 2);
@@ -508,12 +508,12 @@ test("the agents get a compact view of the page, and list_teams sends names only
     bench: [player("B")], bowling_plan: { total: 20 },
     forecast: { win_chance: 0.6, opponent_win_chance: 0.4, firm_call: null, reading: "r", moment: "m", firm_call_record: "f", curve: [1, 2, 3], warnings: [] },
   });
-  assert.deepEqual(full.xi_in_batting_order[0], { name: "K", role: "pure_bat", bat: 80, bowl: 10, overs: 0, keeper: true });
+  assert.deepEqual(full.xi_in_batting_order[0], { name: "K", role: "pure_bat", bat: 80, bowl_cost: 10, overs: 0, keeper: true });
   assert.equal(full.xi_in_batting_order[1].unrated, true);
-  assert.deepEqual(full.bench[0], { name: "B", role: "pure_bat", bat: 80, bowl: 10 });
+  assert.deepEqual(full.bench[0], { name: "B", role: "pure_bat", bat: 80, bowl_cost: 10 });
   assert.equal(full.forecast.curve, undefined);
   assert.equal(full.forecast.warnings, undefined);
-  assert.match(full.ratings, /higher is better/);
+  assert.match(full.ratings, /bowl_cost .*lower is better/);
   // A refusal reaches the agent unchanged.
   const refusal = { ok: false, error: "busy" };
   assert.equal(agentState(refusal), refusal);

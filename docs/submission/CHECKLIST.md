@@ -35,8 +35,8 @@ grep -rn "<space-url>\|<youtube-video-url>" docs/submission/
 | 1.8 | Bring-your-own-key model settings | Runtime's "AI model settings" panel; manifest `direct_byok: true` | Done |
 | 1.9 | Conformance check passes locally | `Result: PASS` against the open agentic web project's `conformance/check_site.mjs` with `--local-site`. Expected WARN: S2 (http, not https, on a local run) | Done (local) |
 | 1.10 | Conformance check passes on the **live** URL | Run on 2026-12-28 against the live HTTPS URL: 27 PASS, 0 WARN, 0 FAIL, 1 INFO (P2, the real model request, skipped without a key). `Result: PASS` | Done. Re-run after any redeploy |
-| 1.11 | P4: read-only look-ups should not look like writes to the check | The site asks for match look-ups with GET when the API has the GET routes, and falls back to POST. The GET routes are on a separate branch | **Check** that the GET routes are merged and deployed before the live run, and that P4 is clean there |
-| 1.12 | Node tests for the site | `node --test "agentic/tests/*.test.mjs"` (12 tests) | **Check**. On this branch 11 pass and 1 fails: "the match look-ups use the API's GET routes" calls `new URL()` on the relative `/api/...` URL that `config.js` now gives outside port 8080. A test fix, not a site bug |
+| 1.11 | P4: read-only look-ups should not look like writes to the check | The site asks for match look-ups with GET when the API has the GET routes, and falls back to POST. The GET routes are merged and deployed | Done: P4 passes on the live URL (2026-12-29). Before, it said: check that the GET routes are merged and deployed before the live run, and that P4 is clean there |
+| 1.12 | Node tests for the site | `node --test agentic/tests/selection_room.test.mjs agentic/tests/free_tier.test.mjs` (29 tests) | Done: all 29 pass, and CI runs them ("Selection Room agent tests"). The old failing test was fixed; it was a test fix, not a site bug |
 | 1.13 | Compare 1.1 to 1.8 with the official Stage 1 file list on the rules page | Rules page | **Check**. This list comes from the repository, not from the full rules text |
 
 Run the conformance check on the live site, from a clone of the open agentic web repository:
@@ -61,7 +61,7 @@ Type the key in your own terminal. Do not paste it into a chat, a commit or a sc
 | 2.3 | `agentic/config.js` uses `/api` on the same origin when hosted, and `http://127.0.0.1:8000` only for a local site on port 8080 | Done. Nothing to change at deploy |
 | 2.4 | Production settings are set in the Space image: `ENABLE_DOCS=false`, `RATE_LIMIT_PER_MINUTE=60`, `CORS_ORIGINS` empty, `WEB_CONCURRENCY=1`, publish limits `5` per minute per IP, `120` per hour, `5000` entries | Done (Dockerfile). **Check** under the Railway service's Variables that nothing overrides them |
 | 2.5 | `/api/health` and `/api/ready` return 200 on the live URL, and `/ready` lists `t20/male` under `simulation_available_for`. `/agent-manifest.json` has `access-control-allow-origin: *` | **Owner must do**, after deploy |
-| 2.6 | Run the judge prompts from `DEVPOST.md` on the live site with a free key, end to end | **Owner must do**, after deploy |
+| 2.6 | Run the judge prompts from `DEVPOST.md` on the live site with a free key, end to end | Partly done: all five prompts passed with a free Groq key on a local copy of the live code (openai/gpt-oss-120b and gpt-oss-20b), and two prompts on the live site (gpt-oss-20b). **Check**: one full run on the live site with the default model, and one with a Google AI Studio key if you want to keep it listed |
 | 2.7 | Free, unrestricted testing for judges: no sign-in, no paywall, the site is public | Done: checked on 2026-12-28 without signing in. The site needs no sign-in; judges bring their own model key, and free-tier providers are listed |
 | 2.8 | Site stays live until 18 Jan 2027. Railway's trial is a one-time $5 credit that expires 30 days after sign-up (about 27 Jan 2027); the service stops if the credit runs out first | **Owner must do**. Watch the credit on Railway's dashboard every few days until 18 Jan. Do not change the deployed version after the deadline unless the rules allow it |
 | 2.9 | The public log is stored in the container. A restart, rebuild or wake from sleep clears it | **Owner decision**: accept this for judging (the judge text says so), or attach persistent storage (paid) |
@@ -122,7 +122,7 @@ All four are weighted equally. Judges may judge from the text, video and images 
 | 8.1 | Every number in `DEVPOST.md`, the video and the captions matches `docs/MODEL_EVALUATION.md` and the live Results page | Done against the docs (61.9%, 85.5% [80.6, 89.4] on 23.9%, T20 women 71.8% and 79.8%, ODI no firm calls, simulator 54.0%). **Check** against the live Results page |
 | 8.2 | Licence. The code is under the MIT licence (`LICENSE`). Third-party parts keep their own licences: the browser runtime is Apache-2.0 (`agentic/runtime/LICENSE.txt`) and the Cricsheet match data is ODC-BY | Done |
 | 8.3 | Repository is public: https://github.com/WrittenByAli/xi-lab | Done (public on GitHub as of 2026-12-27) |
-| 8.4 | `agentic/site.js` still has a `TODO` comment from the template near its top. Harmless, but judges may read the code | **Check** (optional tidy-up) |
+| 8.4 | `agentic/site.js` had a `TODO` comment from the template near its top | Done: replaced with a plain comment (2026-12-29) |
 | 8.5 | No API keys or secrets in the repository, screenshots or video | **Check** |
 | 8.6 | The challenge and the spec are named factually only. No other company names or logos are used as if they endorse the project | Done in these files; **Check** your Devpost text and video |
 | 8.7 | Submit on Devpost before 11 Jan 2027, 08:00 PT. Leave a day of margin | **Owner must do** |

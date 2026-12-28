@@ -217,3 +217,36 @@ test("a tool call the provider could not parse is asked for again, and other str
     globalThis.fetch = original;
   }
 });
+
+test("a broken call to a tool that takes no arguments is used as the call it names", async () => {
+  const { noArgumentCall } = await import("../runtime/llm.js");
+  const none = { type: "object", properties: {}, additionalProperties: false };
+  const tools = [
+    { type: "function", function: { name: "website_pick_xi", parameters: none } },
+    { type: "function", function: { name: "website_test_swap", parameters: { type: "object", properties: { out: {}, in: {} }, required: ["out", "in"] } } },
+  ];
+  // What gpt-oss-20b wrote: the right tool, with a made-up result as its arguments.
+  const junk = '{"name": "website_pick_xi", "arguments": {"status":"succeeded","result":{"xi":[{"name":"Faisal Haider"},{"..." }]}}';
+  assert.deepEqual(noArgumentCall(junk, tools).function, { name: "website_pick_xi", arguments: "{}" });
+  // A tool with arguments, or one the model was not given, is never guessed.
+  assert.equal(noArgumentCall('{"name": "website_test_swap", "arguments": {"out": "A", "in": ', tools), null);
+  assert.equal(noArgumentCall('{"name": "website_publish_xi", "arguments": {}}', tools), null);
+  assert.equal(noArgumentCall("", tools), null);
+
+  const failed = JSON.stringify({ error: { message: "Failed to parse tool call arguments as JSON", code: "tool_use_failed", failed_generation: junk } });
+  const original = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return sse([START, `event: error\ndata: ${failed}`]);
+  };
+  try {
+    const client = new LlmClient({ baseUrl: "https://api.groq.com/openai/v1", apiKey: "k" });
+    const res = await client.chat({ model: "openai/gpt-oss-20b", messages: [{ role: "user", content: "pick" }], tools });
+    assert.equal(calls, 1, "no second request is needed");
+    assert.equal(res.toolCalls[0].function.name, "website_pick_xi");
+    assert.equal(res.toolCalls[0].function.arguments, "{}");
+  } finally {
+    globalThis.fetch = original;
+  }
+});

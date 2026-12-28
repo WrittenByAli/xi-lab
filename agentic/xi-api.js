@@ -129,6 +129,19 @@ const tossParam = (toss) => (toss === "undecided" ? undefined : toss);
 export const pct = (x) => `${Math.round(x * 1000) / 10}%`;
 const round1 = (x) => Math.round(x * 1000) / 10;
 
+/**
+ * The bowling rating as people read it. The model's bowl_rating is minus the average of a
+ * bowler's shrunk economy and strike rate (ml/models/ability/train.py), so every value
+ * was negative and "-11.7" looked like an error. This is the average itself: lower is
+ * better. The API still gets the model's value (playerIn).
+ */
+export function bowlCost(rating) {
+  return rating === undefined || rating === null ? null : Math.round(Math.abs(rating) * 10) / 10;
+}
+
+export const RATINGS_NOTE =
+  "bat: relative batting rating, higher is better. bowl_cost (say \"bowling cost\"): the average of a bowler's economy and balls per wicket, lower is better; about 8 to 12 is elite, 15 to 20 a typical specialist bowler, 50 or more little or no bowling.";
+
 /** A player as the agents and the page see it: no ids, no internal fields. */
 export function playerView(p) {
   return {
@@ -136,7 +149,7 @@ export function playerView(p) {
     role: p.role,
     keeper: !!p.is_keeper,
     bat_rating: p.bat_rating === undefined ? null : Math.round(p.bat_rating * 10) / 10,
-    bowl_rating: p.bowl_rating === undefined ? null : Math.round(p.bowl_rating * 10) / 10,
+    bowl_cost: bowlCost(p.bowl_rating),
     rated: p.rated !== false,
     recent_matches: p.recent_matches ?? null,
   };
@@ -426,7 +439,7 @@ export async function squadOf({ team }, { signal } = {}) {
     team: found.team,
     window: `line-ups in the last ${SQUAD_MONTHS} months, most appearances first`,
     players: players.map(playerView),
-    note: "Ratings are relative within this format: higher is better, for bowling too. An unrated player has too little data.",
+    note: `${RATINGS_NOTE} An unrated player has too little data.`,
   };
 }
 

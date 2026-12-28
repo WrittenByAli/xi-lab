@@ -153,6 +153,10 @@ Everything below was committed after the period opened (11 Nov 2026, 8 pm PT). A
 | 2026-12-28 | **Selection Room restyle** in the app's dark theme, with motion and a link to the React app (`bfc0cad`). |
 | 2026-12-28 | **Runs in 512 MB.** The loaders read only the columns they need, cutting peak memory from about 890 MB to about 470 MB; a lighter search setting for small hosts; a container test in CI at 512 MB and 0.1 CPU. Deployed on Railway (`ef707ed`, `31cc768`). |
 | 2026-12-28 | **MIT licence** for the code (`3da368c`). Screenshots retaken on the live site (`0392303`). |
+| 2026-12-28 | **Audit fixes**, and the app leads with firm-call and women's T20 accuracy (`26d9fd3`). **Cold-start memory** cut by about 150 MB, to about 400 MB in CI (`1e58bf4`). |
+| 2026-12-29 | Screenshots retaken, with the women's overview (`c457762`). |
+| 2026-12-29 | **Agents tested with real models.** Run end to end on Groq's free tier, which first failed with rate-limit (429) and request-size (413) errors. The agents now wait out rate limits without spending their time limit, send shorter requests, read errors sent mid-stream, retry a malformed tool call, and quote tool results instead of restating numbers. A CI job runs the 29 agent tests (`8994e2d`). |
+| 2026-12-29 | **Shorter replies and readable bowling figures.** The selector sums up a pick instead of reprinting the board, and bowling is shown as economy and balls per wicket averaged (lower is better) instead of a negative rating. |
 
 The Selection Room, which is the entry for this challenge, did not exist before the period.
 
@@ -174,12 +178,12 @@ Testing is free. The site has no sign-in. The agents run on your own model key, 
 
 1. Open https://xi-lab-production-511621e9.up.railway.app/ . The board works without a key.
 2. Optional, without the assistant: choose two teams and press **Pick the XI**. The XI appears in batting order, with the forecast meter and a "Firm call" or "Too close to call" badge. Press **Stop** during a pick to cancel it.
-3. In the selection meeting, open **AI model settings** and add a key. A free key works: Google AI Studio (https://aistudio.google.com/apikey) and Groq (https://console.groq.com/keys) are both listed as "Free tier", and the panel fills in the provider and model for a key it recognises. Where the panel shows a "Connect with OpenRouter" button, you can sign in there instead.
+3. In the selection meeting, open **AI model settings** and add a key. A free key works. We tested the whole flow with a free Groq key (https://console.groq.com/keys): paste it and the panel picks the provider and its default model, `openai/gpt-oss-120b`. Google AI Studio (https://aistudio.google.com/apikey) is also listed as "Free tier", and where the panel shows a "Connect with OpenRouter" button you can sign in there instead.
 4. Try these messages in order. The sample buttons next to the chat put similar text in the box.
    - `Pick Pakistan's XI against India on a spin friendly pitch`
-     Expect the board to switch the match, then show an XI and the forecast, usually within a few seconds. The selector explains the XI and invites you to ask who missed out.
+     Expect the board to switch the match, then show an XI and the forecast. The selector sums up the side in a few lines and invites you to ask who missed out. On Groq's free tier this took 15 to 50 seconds in our runs.
    - `Who is the unluckiest player to miss out? Test the swap.`
-     Expect the challenger's case for the bench player it would bring in, and a swap test: the change in win chance in points, a 95% range, a verdict ("swap looks better", "swap looks worse" or "no clear difference") and the model's change. The XI does not change.
+     This runs two agents and a 10,000-match simulation, so on a free tier it takes about a minute. Expect the challenger's case for the bench player it would bring in, and a swap test: the change in win chance in points, a 95% range, a verdict ("swap looks better", "swap looks worse" or "no clear difference") and the model's change. The XI does not change.
    - `How accurate are your forecasts?`
      Expect the model's held-out record, read from the site.
    - `Publish this XI`
