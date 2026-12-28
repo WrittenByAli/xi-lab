@@ -23,6 +23,7 @@ from backend.app.services import artifacts
 settings = config.load()
 middleware.configure_logging(settings.log_level)
 publish.configure(settings)
+recommend.configure(settings)
 
 app = FastAPI(
     title="XI-Lab",

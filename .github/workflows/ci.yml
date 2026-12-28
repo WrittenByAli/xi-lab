@@ -151,3 +151,29 @@ jobs:
           curl -fsS http://127.0.0.1:7860/app/ | grep -q '/app/assets/'
           docker logs space
           docker rm -f space
+      # The Render free-plan image (deploy/render): it downloads the trained
+      # artifacts from a release, so this runs it with real models, held to
+      # Render's free limits (512 MB, a tenth of a CPU), and checks that picking
+      # an XI and testing a swap fit.
+      - name: Build Render image
+        run: docker build -f deploy/render/Dockerfile -t xi-lab-render:ci .
+      - name: Smoke-test Render container at 512 MB and 0.1 CPU
+        run: |
+          docker run -d --name render --memory 512m --memory-swap 512m --cpus 0.1 -p 10000:10000 xi-lab-render:ci
+          for i in $(seq 1 90); do curl -fsS -o /dev/null http://127.0.0.1:10000/api/ready && break; sleep 2; done
+          curl -fsS http://127.0.0.1:10000/api/ready
+          curl -fsS http://127.0.0.1:10000/ | grep -q 'href="app/"'
+          curl -fsS http://127.0.0.1:10000/app/ | grep -q '/app/assets/'
+          start=$(date +%s)
+          curl -fsS --max-time 600 -o xi.json 'http://127.0.0.1:10000/api/match/recommend?team=India&opponent=Pakistan&pitch_condition=spin_friendly&toss_decision=bat'
+          echo "recommend took $(( $(date +%s) - start ))s"
+          python3 -c "import json; d = json.load(open('xi.json')); assert len(d['xi']) == 11 and d['swap_matrix'] == {}, d; print([p['name'] for p in d['xi']], d['win_prob'])"
+          q=$(python3 -c "import json, urllib.parse as u; d = json.load(open('xi.json')); ids = [p['player_id'] for p in d['xi']]; print(u.urlencode([('team', 'India'), ('opponent', 'Pakistan')] + [('xi', i) for i in ids] + [('out', ids[-1]), ('in', 'JJ Bumrah' if 'JJ Bumrah' not in ids else 'Arshdeep Singh')]))")
+          start=$(date +%s)
+          curl -fsS --max-time 600 -o /dev/null "http://127.0.0.1:10000/api/match/compare?$q"
+          echo "compare took $(( $(date +%s) - start ))s"
+          echo "peak memory: $(docker exec render cat /sys/fs/cgroup/memory.peak 2>/dev/null || docker exec render cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes) bytes"
+          test "$(docker inspect -f '{{.State.OOMKilled}}' render)" = "false"
+          test "$(docker inspect -f '{{.State.Running}}' render)" = "true"
+          docker logs render | tail -20
+          docker rm -f render

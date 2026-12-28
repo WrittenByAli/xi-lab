@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
+from backend.app import config
 from backend.app.routers.teams import get_squad
 from backend.app.schemas.models import (
     PlayerSummary,
@@ -34,6 +35,22 @@ _OPPONENT_EVAL_SIM_CAP = OPPONENT_EVAL_SIM_CAP
 # The winning XI's reported win_prob is re-estimated once with this many
 # simulations (at most), instead of reporting the capped racing estimate.
 _FINAL_EVAL_SIMS = 5000
+
+
+class _Search:
+    """The RECOMMEND_* settings. Defaults are the full search."""
+
+    candidates: int | None = None  # None: params.yaml's optimizer.ilp_n_candidates
+    swap_matrix = True
+
+
+search = _Search()
+
+
+def configure(settings: config.Settings) -> None:
+    """Apply the RECOMMEND_* settings (called once from main.py)."""
+    search.candidates = settings.recommend_candidates or None
+    search.swap_matrix = settings.recommend_swap_matrix
 
 
 def _to_player_option(p) -> PlayerOption:
@@ -105,6 +122,8 @@ def recommend(req: RecommendRequest):
             max_overseas=req.max_overseas,
             total_overs=cfg["overs"],
             max_overs_per_bowler=cfg["max_bowler_overs"],
+            n_candidates=search.candidates,
+            swap_matrix=search.swap_matrix,
         )
     except InfeasibleSelectionError as exc:
         raise HTTPException(422, str(exc)) from exc

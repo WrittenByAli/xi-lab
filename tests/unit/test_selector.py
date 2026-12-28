@@ -185,6 +185,35 @@ def test_select_xi_racing_picks_the_best_candidate():
     assert len(res.xi) == 11
 
 
+def test_select_xi_full_search_by_default():
+    calls = []
+
+    def evaluate_fn(xi, n_sims=1000):
+        calls.append(n_sims)
+        return 0.5
+
+    res = select_xi(_squad16(), evaluate_fn=evaluate_fn)
+    assert res.swap_matrix  # 5 bench players, each against the XI
+    assert len(calls) > 30
+
+
+def test_select_xi_slim_search_for_small_hosts():
+    """RECOMMEND_CANDIDATES / RECOMMEND_SWAP_MATRIX: fewer candidates raced and
+    no swap table, for a host with a fraction of a CPU."""
+    calls = []
+
+    def evaluate_fn(xi, n_sims=1000):
+        calls.append(n_sims)
+        return 0.5 + 0.1 * any(p.player_id == "W6" for p in xi)
+
+    res = select_xi(_squad16(), evaluate_fn=evaluate_fn, n_candidates=8, swap_matrix=False)
+    assert res.swap_matrix == {}
+    assert len(res.xi) == 11
+    assert "W6" in {p.player_id for p in res.xi}
+    # 8 candidates halve over the racing rounds: 8 + 4 + 2 (+ the last pair).
+    assert len(calls) <= 8 + 4 + 2 + 2
+
+
 def test_enumeration_matches_ilp(monkeypatch):
     """The in-process enumeration (squads <= 22) must return exactly the
     ILP's k-best XIs; it exists only because CBC subprocesses are slow."""

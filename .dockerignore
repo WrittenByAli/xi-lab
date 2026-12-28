@@ -7,15 +7,19 @@ venv
 .env.*
 !.env.example
 secrets
-__pycache__
-*.pyc
+**/__pycache__
+**/*.pyc
 .pytest_cache
 .mypy_cache
 .ruff_cache
 *.egg-info
-node_modules
-frontend
-agentic
+**/node_modules
+# frontend/ and agentic/ stay in the context for deploy/render/Dockerfile, which
+# builds the combined image from the repo root. backend/Dockerfile copies only
+# named folders, so the API image is unchanged.
+frontend/dist
+frontend/test-results
+frontend/playwright-report
 tests
 live
 models
