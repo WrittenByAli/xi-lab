@@ -121,3 +121,7 @@ body > dialog button { margin-right: 8px; }
 /* The page is dark; the runtime's own inputs and the dialogs keep the light scheme, or the
    browser paints their fields dark on the light sheet. */
 #agent-app, body > dialog { color-scheme: light; }
+
+/* The runtime's amber warning hint (#b45309) is 4.4:1 on this panel, under the 4.5:1 that
+   small text needs. A darker amber keeps the meaning at 6.2:1. */
+#agent-app .ns-hint.warn { color: #92400e; }

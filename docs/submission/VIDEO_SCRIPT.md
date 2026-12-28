@@ -1,4 +1,4 @@
-# Demo video script (target 1:45, hard limit under 2:00)
+# Demo video script (target 1:53, hard limit under 2:00)
 
 For you, the entrant. Read the narration in your own voice. The rules need the project shown running in a browser, with you explaining it, public on YouTube.
 
@@ -18,7 +18,7 @@ For you, the entrant. Read the narration in your own voice. The rules need the p
 
 ## Shot list
 
-Times are cumulative. The narration is about 262 words, which fits 1:45 at a calm pace. Cut the waits for the optimiser and the simulator with hard cuts. Never speed up the recording in a way that hides what happened.
+Times are cumulative. The narration is about 269 words, which fits 1:53 at a calm pace. Cut the waits for the optimiser and the simulator with hard cuts. Never speed up the recording in a way that hides what happened.
 
 | # | Time | On screen | Narration |
 |---|---|---|---|
@@ -29,8 +29,8 @@ Times are cumulative. The narration is about 262 words, which fits 1:45 at a cal
 | 5 | 1:00 to 1:17 | Type `Publish this XI`. The dialog "Publish this XI?" appears with the match and the XI. Hold two seconds. Click **Publish the XI**. The status line under the XI shows "Published ... Fingerprint ...". Press **Refresh** on "Published XIs" to show the new entry. | "Publishing writes to a public log and cannot be undone, so the action is marked irreversible. The browser shows me exactly what will be published, and the agent cannot skip this. I confirm, and it goes on the log with a timestamp and fingerprint." |
 | 6 | 1:17 to 1:25 | Open **AI model settings**. Show the provider list. The key field must be empty or blurred. | "The model is my choice. The key stays in my browser and goes only to the provider I pick." |
 | 7 | 1:25 to 1:33 | Scroll to "Call this network from your site". Point at the network URL. | "Other agentic sites can call this network. They get public reads, like a suggested XI or a forecast. Publishing stays here." |
-| 8 | 1:33 to 1:45 | Go to `https://xi-lab-production-511621e9.up.railway.app/app/results`. Show the "Firm calls · accuracy" panel for T20 men. | "Behind it is the full XI-Lab app. On unseen 2026 matches the model was right about 62% of the time. Its firm calls, on about one match in four, were right 85.5% of the time. Not betting advice." |
-| 9 | 1:45 to 1:48 | Hold on the Selection Room URL. | "XI-Lab Selection Room. Thanks for watching." |
+| 8 | 1:33 to 1:50 | Go to `https://xi-lab-production-511621e9.up.railway.app/app/results`. Show the "Firm calls · accuracy" panel for T20 men. Switch the Men's / Women's toggle to Women's and scroll to the Accuracy figure. | "Behind it is the full XI-Lab app. On unseen 2026 matches, its firm calls were right 85.5% of the time, on about one match in four. On women's T20 it was right 71.8% across every match. For every men's match, about 62%. Not betting advice." |
+| 9 | 1:50 to 1:53 | Hold on the Selection Room URL. | "XI-Lab Selection Room. Thanks for watching." |
 
 If the cut runs long, drop shot 4 first, then shot 7. Keep shots 2, 3, 5, 6 and 8.
 
@@ -50,6 +50,6 @@ If the cut runs long, drop shot 4 first, then shot 7. Keep shots 2, 3, 5, 6 and 
 - **Logos.** No third-party trademarks or logos beyond what the site itself shows.
 - **Your key.** Never show it. If it was on screen at any point, blur that part, or add the key before recording. Revoke and replace the key if it was ever visible in a raw file you share.
 - **Edit.** Cut waiting time with hard cuts. Do not change what any tool returned.
-- **Length.** Check the final duration is under 2:00. Aim for 1:45 to 1:50.
+- **Length.** Check the final duration is under 2:00. Aim for 1:50 to 1:55.
 - **Upload.** YouTube, visibility **Public**. Title: "XI-Lab Selection Room: agents pick and test a cricket XI". In the description, add the site URL, the repository URL and "Match data: Cricsheet (ODC-BY). Not betting advice."
 - **Captions.** Add English captions. Fix player names by hand after YouTube's auto-captions.

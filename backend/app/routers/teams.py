@@ -89,6 +89,22 @@ def get_squad_route(
     return get_squad(team, format=format, gender=gender, months=months, all_time=all_time)
 
 
+# Cricsheet, the data source, withholds these teams' matches, so they are missing here rather
+# than unknown. See https://cricsheet.org/withheld-matches (men's Afghanistan national team
+# and Afghanistan Premier League matches, withheld since November 2024).
+WITHHELD_TEAMS = {"afghanistan"}
+WITHHELD_NOTE = (
+    "Cricsheet, the source of XI-Lab's match data, has withheld men's Afghanistan matches "
+    "since November 2024 (https://cricsheet.org/withheld-matches), so XI-Lab has no "
+    "Afghanistan squad."
+)
+
+
+def withheld_note(team: str) -> str | None:
+    """The reason a team has no data, when the data source withholds it; else None."""
+    return WITHHELD_NOTE if str(team).strip().casefold() in WITHHELD_TEAMS else None
+
+
 def get_squad(
     team: str,
     format: str = "t20",
@@ -116,6 +132,9 @@ def get_squad(
     recent = lineups[(lineups["match_id"].isin(recent_match_ids)) & (lineups["team"] == team)]
 
     if recent.empty:
+        note = withheld_note(team)
+        if note:
+            raise HTTPException(404, note)
         scope = "match history" if all_time else f"recent {gender} {format} data"
         raise HTTPException(404, f"Team '{team}' not found in {scope}")
 

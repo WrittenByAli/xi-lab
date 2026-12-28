@@ -435,6 +435,11 @@ test("the bridge's reads work with no page", async () => {
   const record = await shared.get("get_model_record").execute({}, {});
   assert.equal(record.firm_call_accuracy, "85.5%");
   assert.equal(record.accuracy, "61.9%");
+  // The record leads with firm calls, but never leaves out the overall figure.
+  const keys = Object.keys(record).filter((k) => k !== "ok");
+  assert.deepEqual(keys.slice(0, 3), ["format", "headline", "firm_call_accuracy"]);
+  assert.match(record.headline, /^When the model names a winner it was right 85\.5% of the time/);
+  assert.match(record.headline, /Across every held-out match it was right 61\.9% of the time\.$/);
   const unknown = await shared.get("get_squad").execute({ team: "Nowhere" }, {});
   assert.equal(unknown.ok, false);
   const log = await shared.get("get_public_log").execute({}, {});
@@ -461,4 +466,28 @@ test("the match look-ups use the API's GET routes when it has them", async () =>
   // Only the fake's own forwarding POST, none from the page.
   assert.equal(FakeApi.posts("/predict").length, before + 1);
   FakeApi.getRoutes = false;
+});
+
+test("the runtime's warning hint meets 4.5:1 contrast on the assistant panel", async () => {
+  // Regression: the runtime colours .ns-hint.warn #b45309, 4.4:1 on the panel (#f3f0e8).
+  const css = await readFile(new URL("../assistant.css", import.meta.url), "utf8");
+  const m = css.match(/#agent-app \.ns-hint\.warn\s*\{\s*color:\s*(#[0-9a-f]{6})/i);
+  assert.ok(m, "assistant.css overrides the runtime's warning hint colour");
+  const lum = (hex) => {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  for (const bg of ["#f3f0e8", "#faf8f3"]) {
+    const [a, b] = [lum(m[1]), lum(bg)].sort((x, y) => y - x);
+    assert.ok((a + 0.05) / (b + 0.05) >= 4.5, `${m[1]} on ${bg}`);
+  }
+});
+
+test("asking for Afghanistan explains Cricsheet's withheld matches", async () => {
+  // Regression: the agents called Afghanistan an unknown team, which reads as a bug.
+  const shared = SelectionRoomTest.bridgeDefinitions();
+  const res = await shared.get("get_squad").execute({ team: " Afghanistan " }, {});
+  assert.equal(res.ok, false);
+  assert.match(JSON.stringify(res), /Cricsheet.*withheld men's Afghanistan matches/);
 });

@@ -11,8 +11,9 @@ The agentic site must be the root: agent-site checkers look for
 /agent-manifest.json and /.well-known/* at the origin. Its public files get
 Access-Control-Allow-Origin: * so other agent sites can read them, as the
 agentify-website skill's "Static hosting" section asks. No route here sends
-X-Frame-Options for the pages: the Space page embeds the app in an iframe,
-and partner sites load bridge/action-bridge.html in a hidden frame.
+X-Frame-Options for the pages: their CSP frame-ancestors allows this origin
+and a Hugging Face Space page, and bridge/action-bridge.html, which partner
+sites load in a hidden frame, gets no framing limit at all.
 """
 
 from __future__ import annotations
@@ -24,6 +25,8 @@ from pathlib import Path
 from starlette.applications import Starlette
 from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException
+from starlette.middleware import Middleware
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import FileResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import NotModifiedResponse, StaticFiles
@@ -59,6 +62,14 @@ CONTENT_TYPES = {
 
 # The coded-tool worker's policy, from the skill's "Static hosting" section.
 WORKER_CSP = "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'"
+
+# Pages may be framed only by this origin (and a Hugging Face Space page, which shows its app
+# in an iframe), so another site cannot frame the Selection Room and trick a click on
+# "Publish the XI". It leaves scripts and connections alone: visitors' browsers talk to the
+# AI provider they choose. bridge/ is exempt: partner sites load it in a hidden frame.
+PAGE_CSP = "frame-ancestors 'self' https://huggingface.co; object-src 'none'; base-uri 'self'"
+# Browsers ignore this over plain http, so local runs are unaffected.
+HSTS = "max-age=15552000"
 
 # Files other sites and checkers read cross-origin. Never business endpoints.
 _PUBLIC_FILES = re.compile(
@@ -99,8 +110,11 @@ class _Static(StaticFiles):
         headers = {
             "cache-control": self.cache_for(route),
             "x-content-type-options": "nosniff",
+            "strict-transport-security": HSTS,
             **self.extra_headers(route, str(full_path)),
         }
+        if ext == ".html" and not route.startswith("/bridge/"):
+            headers["content-security-policy"] = PAGE_CSP
         response = FileResponse(
             full_path,
             status_code=status_code,
@@ -165,7 +179,9 @@ def create_app(
         ]
     # Last: everything not matched above is an agentic site file (or a 404).
     routes.append(Mount("/", app=AgenticFiles(agentic_dir)))
-    return Starlette(routes=routes)
+    # Compress text responses: the page's scripts and styles shrink about 70%, and the
+    # host does not compress them on its own.
+    return Starlette(routes=routes, middleware=[Middleware(GZipMiddleware, minimum_size=1024)])
 
 
 app = create_app()

@@ -244,6 +244,10 @@ export default function Results() {
         {trained && m!.confident_picks !== undefined && <FirmCalls cp={m!.confident_picks} format={format} />}
       </section>
 
+      {/* Holds the space the firm calls and subset tables will take, so the live record below
+          does not render high and then get pushed down when the metrics arrive. */}
+      {metrics.isLoading && <div aria-hidden className="min-h-[100svh]" />}
+
       {trained && (m!.subsets || m!.confidence_table) && (
         <section className="mt-8 grid gap-6 lg:grid-cols-2" aria-label="Where the model works">
           {m!.subsets && (

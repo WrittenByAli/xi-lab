@@ -126,6 +126,8 @@ _SECURITY_HEADERS = [
     # /docs needs inline scripts + a CDN, so it's exempted below.
     (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'"),
     (b"cache-control", b"no-store"),
+    # Browsers ignore this over plain http, so local runs are unaffected.
+    (b"strict-transport-security", b"max-age=15552000"),
 ]
 
 

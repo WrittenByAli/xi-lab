@@ -177,6 +177,11 @@ export async function resolveTeam(name, label = "team") {
   const wanted = String(name || "").trim().toLowerCase();
   const exact = teams.find((t) => t.toLowerCase() === wanted);
   if (exact) return { ok: true, team: exact };
+  // Cricsheet withholds these matches (https://cricsheet.org/withheld-matches); say so rather
+  // than call the team unknown.
+  if (wanted === "afghanistan") {
+    return refuse("Cricsheet, the source of XI-Lab's match data, has withheld men's Afghanistan matches since November 2024, so there is no Afghanistan squad. Tell the visitor that and offer another team.");
+  }
   const close = wanted.length >= 2 ? teams.filter((t) => t.toLowerCase().includes(wanted) || wanted.includes(t.toLowerCase())) : [];
   return refuse(
     close.length
@@ -337,21 +342,27 @@ export function modelRecord() {
       (r) => {
         const cp = r.confident_picks || {};
         const hold = cp.holdout_2026 || {};
+        const firm = cp.cutoff != null && hold.accuracy != null;
+        const overall = r.accuracy == null ? null : pct(r.accuracy);
         return {
           format: "men's T20",
-          model: r.model_type || null,
-          model_version: r.model_version || null,
-          held_out_period: r.test_period || null,
-          held_out_matches: r.test_matches || 0,
-          accuracy: r.accuracy == null ? null : pct(r.accuracy),
-          accuracy_range_95: Array.isArray(r.accuracy_ci95) ? r.accuracy_ci95.map(pct) : null,
-          brier_score: r.brier_score ?? null,
-          coin_flip_brier: r.baseline_brier ?? 0.25,
-          firm_call_cutoff: cp.cutoff == null ? null : pct(cp.cutoff),
-          firm_calls_held_out: hold.n ?? null,
+          // Firm calls lead: they are the winners the site names. Overall accuracy stays beside them.
+          headline: firm
+            ? `When the model names a winner it was right ${pct(hold.accuracy)} of the time on held-out matches it never saw. It named one in ${pct(hold.coverage)} of them; the rest were too close to call. Across every held-out match it was right ${overall ?? "an unknown share"} of the time.`
+            : `On held-out matches it never saw, the model was right ${overall ?? "an unknown share"} of the time. It makes no firm calls for this format.`,
           firm_call_accuracy: hold.accuracy == null ? null : pct(hold.accuracy),
           firm_call_coverage: hold.coverage == null ? null : pct(hold.coverage),
+          firm_calls_held_out: hold.n ?? null,
+          firm_call_cutoff: cp.cutoff == null ? null : pct(cp.cutoff),
           firm_call_rule: cp.rule || null,
+          accuracy: overall,
+          accuracy_range_95: Array.isArray(r.accuracy_ci95) ? r.accuracy_ci95.map(pct) : null,
+          held_out_period: r.test_period || null,
+          held_out_matches: r.test_matches || 0,
+          brier_score: r.brier_score ?? null,
+          coin_flip_brier: r.baseline_brier ?? 0.25,
+          model: r.model_type || null,
+          model_version: r.model_version || null,
           note: "Win chances come from the calibrated match model. Swap tests also use the ball-by-ball simulator, whose own win chances are less accurate, so read them as comparisons only. Not betting advice.",
         };
       },

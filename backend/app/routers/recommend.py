@@ -148,6 +148,14 @@ def recommend(req: RecommendRequest):
     unrated = unrated_warning(result.xi)
     if unrated:
         warnings.append(unrated)
+    # A small host turns the swap table off (RECOMMEND_SWAP_MATRIX=false). Say so, or the
+    # XI Builder's "Swap impact" panel silently disappears.
+    if not search.swap_matrix and evaluate_fn is not None and len(req.squad) > 11:
+        warnings.append(
+            "Swap suggestions are switched off on this server to keep it within its memory "
+            f"limit. To test a swap, change a player on the field and run it against "
+            f"{req.opponent_team}."
+        )
 
     xi_out = [
         PlayerSummary(
