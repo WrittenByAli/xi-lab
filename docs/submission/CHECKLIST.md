@@ -112,7 +112,7 @@ All four are weighted equally. Judges may judge from the text, video and images 
 |---|---|
 | Technological Implementation | `DEVPOST.md` "How we built it" and "How it uses the open agentic web spec"; video shots 2, 3, 5 and 7; screenshots 3 and 5 |
 | Design | `DEVPOST.md` "What it does"; screenshots 1 to 6; video shots 1 to 6 |
-| Potential Impact | `DEVPOST.md` "Inspiration", "What it does" and "What's next"; the bridge lets other agent sites use the reads (screenshot 5, video shot 7). The evaluation docs are public. No repository licence yet, see 8.2 |
+| Potential Impact | `DEVPOST.md` "Inspiration", "What it does" and "What's next"; the bridge lets other agent sites use the reads (screenshot 5, video shot 7). The evaluation docs are public, and the code is MIT-licensed |
 | Quality of the Idea | `DEVPOST.md` "Inspiration" and "Challenges" (selection as a tested argument; firm calls instead of an inflated headline) |
 
 ## 8. Before you press submit
@@ -120,7 +120,7 @@ All four are weighted equally. Judges may judge from the text, video and images 
 | # | Item | Status |
 |---|---|---|
 | 8.1 | Every number in `DEVPOST.md`, the video and the captions matches `docs/MODEL_EVALUATION.md` and the live Results page | Done against the docs (61.9%, 85.5% [80.6, 89.4] on 23.9%, T20 women 71.8% and 79.8%, ODI no firm calls, simulator 54.0%). **Check** against the live Results page |
-| 8.2 | Licence. The repository has no `LICENSE` file, and the Space README says `license: other`. Without a licence, others cannot formally reuse the code, which weakens "shared with the community" under Potential Impact | **Owner decision**: pick a licence (and update the Space README to match), or leave it and accept that |
+| 8.2 | Licence. The code is under the MIT licence (`LICENSE`). Third-party parts keep their own licences: the browser runtime is Apache-2.0 (`agentic/runtime/LICENSE.txt`) and the Cricsheet match data is ODC-BY | Done |
 | 8.3 | Repository is public: https://github.com/WrittenByAli/xi-lab | Done (public on GitHub as of 2026-12-27) |
 | 8.4 | `agentic/site.js` still has a `TODO` comment from the template near its top. Harmless, but judges may read the code | **Check** (optional tidy-up) |
 | 8.5 | No API keys or secrets in the repository, screenshots or video | **Check** |

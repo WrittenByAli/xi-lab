@@ -6,7 +6,7 @@ colorTo: yellow
 sdk: docker
 app_port: 7860
 pinned: false
-license: other
+license: mit
 short_description: Pick a cricket XI with agents that simulate the match
 ---
 
