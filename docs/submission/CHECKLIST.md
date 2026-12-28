@@ -100,8 +100,8 @@ Type the key in your own terminal. Do not paste it into a chat, a commit or a sc
 
 | # | Item | Status |
 |---|---|---|
-| 6.1 | List of eight screenshots with filenames, states and captions | Done: `SCREENSHOTS.md` |
-| 6.2 | Capture them into `docs/submission/screenshots/` with those filenames | Pending: the capture step |
+| 6.1 | List of nine screenshots with filenames, states and captions | Done: `SCREENSHOTS.md` |
+| 6.2 | Capture them into `docs/submission/screenshots/` with those filenames | Done: captured from the live site on 2026-12-29 |
 | 6.3 | Check each caption against its image, then upload them to Devpost in order | **Owner must do** |
 
 ## 7. Judging criteria (Stage 2), where the materials address each

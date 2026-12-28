@@ -15,7 +15,7 @@ For you, the entrant, and for the step that captures them. The rules need one or
 - Capture from the live site. A local run (`backend.app.space` on port 7860) shows the same pages.
 - Add the model key off screen. The key field must never be visible. If it is, crop or blur it before saving.
 - Use one match for the board shots: India against Pakistan, spin friendly pitch, India batting first (the first sample prompt). Then shots 2 and 3 tell one story.
-- Captured from the live site on 2026-12-28 with Playwright in Chrome. Shot 2 and shot 4 are taller crops of the page so the whole XI card and the whole settings panel fit.
+- Captured from the live site on 2026-12-29 with Playwright in Chrome. Shots 2 and 4 are taller crops of the page so the whole XI card and the whole settings panel fit; shot 9 is cropped to the overview's model-health section.
 - No bookmarks bar, extensions or other tabs in view. No personal names or emails in view.
 
 ## The list
@@ -30,5 +30,6 @@ For you, the entrant, and for the step that captures them. The rules need one or
 | 6 | `06-mobile.png` | `https://xi-lab-production-511621e9.up.railway.app/` at 390 px wide, the XI card with the forecast in view. | The Selection Room on a phone. |
 | 7 | `07-app-results.png` | `https://xi-lab-production-511621e9.up.railway.app/app/results`, T20, men's. The "Firm calls · accuracy" panel in view. | XI-Lab's Results page. On unseen 2026 men's T20 matches, firm calls were right 85.5% of the time, on about one match in four. Overall accuracy was 61.9%. |
 | 8 | `08-app-simulator.png` | `https://xi-lab-production-511621e9.up.railway.app/app/simulate`, T20 men's, after a run, with the "Model's call" box and the calibrated win chances in view. | The XI-Lab app's simulator. The "Model's call" gives the calibrated model's firm call, or says the match is too close to call. |
+| 9 | `09-app-home-women.png` | `https://xi-lab-production-511621e9.up.railway.app/app/` with the Men's / Women's toggle on Women's, the "How the model is doing" section in view. | On unseen 2026 women's T20 matches, the model was right 71.8% of the time across all 535 matches, and 79.8% of the time when it named a winner (68% of matches). |
 
 Check every caption against its screenshot before you upload it. If a number or label on screen differs from the caption, change the caption to match the screen.
