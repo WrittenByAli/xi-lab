@@ -511,7 +511,7 @@ class PageView {
     if (!p.rated) main.append(Object.assign(document.createElement("span"), { className: "badge caution", textContent: "unrated" }));
     const stats = document.createElement("span");
     stats.className = "player-stats tnum";
-    stats.textContent = `bat ${p.bat_rating} · bowl ${p.bowl_rating}${p.overs ? ` · ${p.overs} ov` : ""}`;
+    stats.textContent = `bat ${p.bat_rating} · bowl ${p.bowl_cost}${p.overs ? ` · ${p.overs} ov` : ""}`;
     li.append(num, main, stats);
     return li;
   }

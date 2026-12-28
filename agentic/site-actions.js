@@ -2,7 +2,7 @@
 // also use (App.page in app.js), or a shared read from shared-actions.js.
 import { App } from "./app.js";
 import { sharedReads } from "./shared-actions.js";
-import { PITCHES, TOSSES } from "./xi-api.js";
+import { PITCHES, RATINGS_NOTE, TOSSES } from "./xi-api.js";
 
 const none = { type: "object", properties: {}, additionalProperties: false };
 const text = (description) => ({ type: "string", minLength: 1, maxLength: 80, description });
@@ -22,7 +22,7 @@ const swapSchema = {
 // schemas, short player entries, no bench before there is an XI, and a forecast without
 // the fields only the page uses. The page's own state (App.page.getState) is unchanged.
 export function agentPlayer(p, overs) {
-  const out = { name: p.name, role: p.role, bat: p.bat_rating, bowl: p.bowl_rating };
+  const out = { name: p.name, role: p.role, bat: p.bat_rating, bowl_cost: p.bowl_cost };
   if (overs !== undefined && overs !== null) out.overs = overs;
   if (p.keeper) out.keeper = true;
   if (p.rated === false) out.unrated = true;
@@ -80,7 +80,7 @@ export function agentState(state) {
     out.bench = state.bench.map((p) => agentPlayer(p));
     out.forecast = agentForecast(state.forecast);
     out.opponent_basis = state.opponent_basis;
-    out.ratings = "Relative within men's T20: higher is better, for bowling too.";
+    out.ratings = RATINGS_NOTE;
   } else {
     out.xi_in_batting_order = [];
     out.squad_size = state.bench?.length ?? 0;

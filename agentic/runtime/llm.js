@@ -158,7 +158,14 @@ export class LlmClient {
         if (result.streamError) {
           const e = result.streamError;
           this.trace?.update(span, { streamError: String(e.code || e.type || "error") });
-          if (e.code === "tool_use_failed" && malformed < 2 && !result.content) continue;
+          if (e.code === "tool_use_failed" && !result.content) {
+            const call = noArgumentCall(e.failed_generation, tools);
+            if (call) {
+              this.trace?.end(span, { finishReason: "tool_calls", toolCalls: [call.function.name], recoveredToolCall: true });
+              return { content: "", toolCalls: [call], finishReason: "tool_calls", usage: null, model };
+            }
+            if (malformed < 2) continue;
+          }
           throw new Error(streamErrorMessage(e, hostOf(this.baseUrl)));
         }
         const respMock = isMockResponse(this.mock, routeKind, result.model);
@@ -378,6 +385,17 @@ export function retryWaitMs(retryAfter, bodyText, attempt) {
   if (g) return Math.ceil(Number(g[1]) * 1000) + margin;
   // No hint: back off 2 s, 4 s, 8 s ... up to 16 s.
   return Math.min(16000, 2000 * 2 ** attempt);
+}
+
+// XI-Lab edit: the call a model meant when the provider could not parse its arguments,
+// for a tool that takes none. Only the tool's name is used, so nothing is guessed: such a
+// tool's call is "{}" whatever the model wrote (gpt-oss-20b wrote whole made-up results).
+export function noArgumentCall(failedGeneration, tools) {
+  const name = String(failedGeneration || "").match(/"name"\s*:\s*"([^"]+)"/)?.[1];
+  const tool = (tools || []).find((t) => t.function?.name === name);
+  const params = tool?.function?.parameters;
+  if (!tool || Object.keys(params?.properties || {}).length || params?.required?.length) return null;
+  return { id: `recovered-${Date.now().toString(36)}`, type: "function", function: { name, arguments: "{}" } };
 }
 
 // XI-Lab edit: what the visitor reads when the provider stops a reply mid-stream.
