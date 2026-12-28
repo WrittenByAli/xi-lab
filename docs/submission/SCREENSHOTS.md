@@ -14,7 +14,8 @@ For you, the entrant, and for the step that captures them. The rules need one or
 - Save each file under `docs/submission/screenshots/` with the exact filename below.
 - Capture from the live site. A local run (`backend.app.space` on port 7860) shows the same pages.
 - Add the model key off screen. The key field must never be visible. If it is, crop or blur it before saving.
-- Use one match for the board shots: Pakistan against India, spin friendly pitch. Then shots 2 and 3 tell one story.
+- Use one match for the board shots: India against Pakistan, spin friendly pitch, India batting first (the first sample prompt). Then shots 2 and 3 tell one story.
+- Captured from the live site on 2026-12-28 with Playwright in Chrome. Shot 2 and shot 4 are taller crops of the page so the whole XI card and the whole settings panel fit.
 - No bookmarks bar, extensions or other tabs in view. No personal names or emails in view.
 
 ## The list
