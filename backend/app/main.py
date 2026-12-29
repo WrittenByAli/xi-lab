@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend.app import config, middleware
 from backend.app.routers import (
     compare,
+    demo_llm,
     live,
     match,
     player,
@@ -23,6 +24,7 @@ from backend.app.services import artifacts
 settings = config.load()
 middleware.configure_logging(settings.log_level)
 publish.configure(settings)
+demo_llm.configure(settings)
 recommend.configure(settings)
 
 app = FastAPI(
@@ -67,6 +69,7 @@ app.include_router(live.router, prefix="/live", tags=["live"])
 app.include_router(results.router, prefix="/results", tags=["evaluation"])
 app.include_router(teams.router, prefix="/teams", tags=["teams"])
 app.include_router(publish.router, prefix="/publish", tags=["publish"])
+app.include_router(demo_llm.router, prefix="/demo-llm", tags=["demo"])
 
 
 @app.get("/health", tags=["ops"])
