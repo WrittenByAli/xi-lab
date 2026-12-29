@@ -1,7 +1,7 @@
 # XI-Lab Selection Room
 
 An open agentic website for picking a men's T20 cricket XI. Two agents run in the
-visitor's browser, on the AI model and key the visitor chooses:
+visitor's browser, on a free shared model the site provides or on the visitor's own key:
 
 - **selector** (front agent) sets up the match on the page, runs the optimiser, explains
   the XI, gives the calibrated win forecast and publishes the XI when the visitor confirms
@@ -69,8 +69,10 @@ Open http://127.0.0.1:8080/ and add a model key under **AI model settings**. On
 a key with a low spending limit. Afterwards, select **Delete setup** under
 **Advanced settings (optional)** and close the tab.
 
-The assistant sends the visitor's messages, and the page data it reads, to the LLM
-provider the visitor picks. The key never goes to this site.
+On the live site, visitors without a key use the shared model: their messages, and the
+page data the assistant reads, pass through this site's server to its AI provider. With
+their own key they go straight to the provider the visitor picks, and the key never goes
+to this site.
 
 ## Rebuild and test
 
