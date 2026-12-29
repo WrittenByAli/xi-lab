@@ -301,9 +301,10 @@ See [docs/FRONTEND_TESTING.md](docs/FRONTEND_TESTING.md) for the e2e setup.
 ## Selection Room (agentic site)
 
 [`agentic/`](agentic/) is the XI-Lab Selection Room, an open agentic website
-built on this API. Two agents run in the visitor's browser on the visitor's
-own model key: a selector picks and explains a men's T20 XI, and a challenger
-tests the case for a player left out. Publishing an XI asks the visitor first.
+built on this API. Two agents run in the visitor's browser, on a free
+shared model or the visitor's own key: a selector picks and explains a men's
+T20 XI, and a challenger tests the case for a player left out. Publishing an XI
+asks the visitor first.
 Other agent sites can call its public reads. See
 [agentic/README.md](agentic/README.md). The Hugging Face Space serves it at
 `/`, with the API at `/api` and this React app at `/app/`
