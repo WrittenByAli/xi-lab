@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 log = logging.getLogger("xilab.config")
 
@@ -38,6 +38,16 @@ class Settings:
     # params.yaml's optimizer.ilp_n_candidates.
     recommend_candidates: int = 0
     recommend_swap_matrix: bool = True
+    # The shared demo model (backend/app/routers/demo_llm.py): the Selection Room's
+    # agents run on this server's key, so a visitor needs none. Off when the key is unset.
+    # The key is a server setting only: never logged, never sent to the browser.
+    demo_llm_api_key: str = field(default="", repr=False)
+    demo_llm_base_url: str = "https://api.groq.com/openai/v1"
+    demo_llm_models: tuple[str, ...] = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
+    demo_llm_visitor_per_minute: int = 20
+    demo_llm_visitor_per_day: int = 60
+    demo_llm_per_day: int = 600
+    demo_llm_max_completion_tokens: int = 2048
 
 
 def _int(name: str, default: int, minimum: int = 0) -> int:
@@ -85,4 +95,21 @@ def load() -> Settings:
         publish_max_entries=_int("PUBLISH_MAX_ENTRIES", 5000, minimum=1),
         recommend_candidates=_int("RECOMMEND_CANDIDATES", 0),
         recommend_swap_matrix=_bool("RECOMMEND_SWAP_MATRIX", True),
+        demo_llm_api_key=os.environ.get("DEMO_LLM_API_KEY", "").strip(),
+        demo_llm_base_url=(
+            os.environ.get("DEMO_LLM_BASE_URL", "").strip().rstrip("/")
+            or "https://api.groq.com/openai/v1"
+        ),
+        demo_llm_models=tuple(
+            m.strip()
+            for m in os.environ.get(
+                "DEMO_LLM_MODELS", "openai/gpt-oss-120b,openai/gpt-oss-20b"
+            ).split(",")
+            if m.strip()
+        )
+        or ("openai/gpt-oss-120b",),
+        demo_llm_visitor_per_minute=_int("DEMO_LLM_VISITOR_PER_MINUTE", 20, minimum=1),
+        demo_llm_visitor_per_day=_int("DEMO_LLM_VISITOR_PER_DAY", 60, minimum=1),
+        demo_llm_per_day=_int("DEMO_LLM_PER_DAY", 600, minimum=1),
+        demo_llm_max_completion_tokens=_int("DEMO_LLM_MAX_COMPLETION_TOKENS", 2048, minimum=256),
     )

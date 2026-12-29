@@ -18,6 +18,7 @@ sites load in a hidden frame, gets no framing limit at all.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from pathlib import Path
@@ -27,12 +28,14 @@ from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.middleware.gzip import GZipMiddleware
+from starlette.requests import Request
 from starlette.responses import FileResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import NotModifiedResponse, StaticFiles
 from starlette.types import Scope
 
 from backend.app.main import app as api_app
+from backend.app.routers import demo_llm
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -163,6 +166,29 @@ class SpaFiles(_Static):
             return await super().get_response("index.html", scope)
 
 
+DEMO_ROUTER = "/api/demo-llm/v1"
+
+
+def demo_manifest(agentic_dir: Path) -> bytes:
+    """agent-manifest.json with the shared demo model as the default router.
+
+    Served in place of the file only when DEMO_LLM_API_KEY is set
+    (backend/app/routers/demo_llm.py), so local runs, CI and other hosts keep the file
+    as built. The runtime then calls the demo route with no key (`publisher_funded`).
+    A visitor who adds a key goes to their own provider, or to byok_router, and their
+    key never comes here."""
+    manifest = json.loads((agentic_dir / "agent-manifest.json").read_text(encoding="utf-8"))
+    declared = manifest.get("llm_router") or {}
+    manifest["llm_router"] = {
+        "base_url": DEMO_ROUTER,
+        "mock": False,
+        "publisher_funded": True,
+        "publisher_model": demo_llm.policy.models[0],
+        "byok_router": declared.get("byok_router") or declared.get("base_url"),
+    }
+    return json.dumps(manifest, indent=2).encode("utf-8")
+
+
 def create_app(
     agentic_dir: Path | None = None,
     frontend_dir: Path | None = None,
@@ -172,6 +198,22 @@ def create_app(
         frontend_dir or os.environ.get("XILAB_FRONTEND_DIR") or ROOT / "frontend" / "dist"
     )
     routes: list = [Mount("/api", app=api_app)]
+    if demo_llm.enabled() and (agentic_dir / "agent-manifest.json").is_file():
+        body = demo_manifest(agentic_dir)
+
+        async def manifest(request: Request) -> Response:
+            return Response(
+                body,
+                media_type=CONTENT_TYPES[".json"],
+                headers={
+                    "access-control-allow-origin": "*",
+                    "cache-control": "no-cache",
+                    "x-content-type-options": "nosniff",
+                    "strict-transport-security": HSTS,
+                },
+            )
+
+        routes.append(Route("/agent-manifest.json", manifest))
     if (frontend_dir / "index.html").is_file():
         routes += [
             Route("/app", lambda request: RedirectResponse("/app/", status_code=308)),

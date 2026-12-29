@@ -250,3 +250,53 @@ test("a broken call to a tool that takes no arguments is used as the call it nam
     globalThis.fetch = original;
   }
 });
+
+// The shared demo model (backend/app/routers/demo_llm.py): the server serves a manifest
+// whose default router is a path on the site itself, paid for by the site.
+test("a router given as a path on the site is the site's own, and a visitor's key goes elsewhere", async () => {
+  const { fetchManifest } = await import("../runtime/remote.js");
+  const { selectTopRouter, isPublisherFundedRouter } = await import("../runtime/engine.js");
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    networks: [],
+    llm_router: { base_url: "/api/demo-llm/v1", mock: false, publisher_funded: true, byok_router: "https://api.otari.ai/api/v1" },
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
+  let manifest;
+  try {
+    ({ manifest } = await fetchManifest("https://xi.example/"));
+  } finally {
+    globalThis.fetch = original;
+  }
+  assert.equal(manifest.llm_router.base_url, "https://xi.example/api/demo-llm/v1");
+  assert.equal(manifest.llm_router.byok_router, "https://api.otari.ai/api/v1");
+  assert.equal(isPublisherFundedRouter(manifest, "https://xi.example/api/demo-llm/v1"), true);
+  // No key: the site's route, with no key sent.
+  assert.deepEqual(selectTopRouter(manifest, "", ""), { baseUrl: "https://xi.example/api/demo-llm/v1", mock: false, publisherFunded: true, upgradedToByok: false });
+  // The visitor's own Groq key: their provider, never the site's route.
+  const own = selectTopRouter(manifest, "https://api.groq.com/openai/v1", "gsk_visitor");
+  assert.equal(own.baseUrl, "https://api.groq.com/openai/v1");
+  assert.equal(own.publisherFunded, false);
+  // A saved Provider URL equal to the site's route, with a key: byok_router instead.
+  assert.equal(selectTopRouter(manifest, "https://xi.example/api/demo-llm/v1", "gsk_visitor").baseUrl, "https://api.otari.ai/api/v1");
+});
+
+test("when the shared model's allowance is used up, the visitor reads how to go on at once", async () => {
+  const original = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async (_url, init) => {
+    calls += 1;
+    assert.equal(init.headers.Authorization, undefined);
+    return new Response("You have used today's share of this site's free demo model. To keep going, add your own key in ⚙ AI model settings.", {
+      status: 429, headers: { "Content-Type": "text/plain; charset=utf-8", "Retry-After": "3600" },
+    });
+  };
+  try {
+    const client = new LlmClient({ baseUrl: "https://xi.example/api/demo-llm/v1", publisherFunded: true });
+    const started = Date.now();
+    await assert.rejects(client.chat({ model: "m", messages: [{ role: "user", content: "pick" }] }), /add your own key in ⚙ AI model settings/);
+    assert.equal(calls, 1);
+    assert.ok(Date.now() - started < 2000);
+  } finally {
+    globalThis.fetch = original;
+  }
+});

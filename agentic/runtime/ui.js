@@ -1132,7 +1132,11 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
     key: engine.byokKey,
     router: activeRouter,
     model: engine.modelOverride,
-    siteModel: effectiveModel("", frontSpec?.llm_config?.model_name, net?.config?.llm_config?.model_name),
+    // XI-Lab edit: a publisher-funded router may name the model its server uses
+    // (llm_router.publisher_model), since that server, not the agents' declared model,
+    // decides it.
+    siteModel: (engine.publisherFundedLLM && manifest?.llm_router?.publisher_model)
+      || effectiveModel("", frontSpec?.llm_config?.model_name, net?.config?.llm_config?.model_name),
     providers: API_KEY_PROVIDERS,
     viaThisSite: !staticMode && !!byokRouter && resolveByokRouter(activeRouter) === resolveByokRouter(byokRouter),
   });

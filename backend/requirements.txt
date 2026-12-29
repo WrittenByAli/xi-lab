@@ -15,3 +15,5 @@ lightgbm==4.7.0
 scipy==1.17.1
 PuLP==3.3.2
 PyYAML==6.0.5
+# The shared demo model's calls to the AI provider (backend/app/routers/demo_llm.py).
+httpx==0.29.0

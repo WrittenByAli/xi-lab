@@ -219,6 +219,13 @@ in `agent-manifest.json` (ignored when `mock` is true). Then:
   the Provider URL box holds `base_url` clears the box, which means `byok_router`, and
   the model check before Save and start skips a keyed request to `base_url`.
 - `in-use-line.js` says the site pays and shows no key.
+- XI-Lab edit: `remote.js` makes a `base_url` or `byok_router` given as a path on the
+  site (`/api/demo-llm/v1`) absolute, against the site's origin, so one manifest works
+  on every host. XI-Lab's server serves such a manifest when its shared demo model is
+  on (`backend/app/space.py`, `backend/app/routers/demo_llm.py`).
+- XI-Lab edit: `ui.js` names the model a publisher-funded router's server uses, from
+  `llm_router.publisher_model`, in the "In use" line, since that server, not the
+  agents' declared model, decides it.
 
 Added files:
 

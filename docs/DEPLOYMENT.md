@@ -244,6 +244,37 @@ CORS_ORIGINS= RATE_LIMIT_PER_MINUTE=60 ENABLE_DOCS=false \
 CI builds this image without artifacts and smoke-tests it: `/api/ready`
 answers 503, and the site, `/app/` and the CORS headers work.
 
+## Shared demo model (optional)
+
+The Selection Room's agents normally run on the visitor's own AI key. With
+`DEMO_LLM_API_KEY` set, they run on the site's key instead, so a visitor (a judge,
+say) can try them without one (`backend/app/routers/demo_llm.py`):
+
+- `/agent-manifest.json` is served with `/api/demo-llm/v1` as the default router,
+  marked `publisher_funded` (`backend/app/space.py`). The page calls it with no key.
+  Without the variable the file is served as built.
+- The route passes requests on to `DEMO_LLM_BASE_URL` (Groq by default) with the
+  site's key. It takes only the Selection Room's own requests (its rules in the system
+  message, its own tools), from its own pages, and the server picks the model and caps
+  the reply. The key is never logged or sent to the browser, and account ids in the
+  provider's error text are removed.
+- Limits: `DEMO_LLM_VISITOR_PER_MINUTE` (20) and `DEMO_LLM_VISITOR_PER_DAY` (60)
+  requests per visitor IP (the last `X-Forwarded-For` entry, which the host's proxy
+  adds), and `DEMO_LLM_PER_DAY` (600) for the site. They are in memory and reset on a
+  restart. One chat message is three to six requests.
+- When the allowance is used up, the visitor reads that and how to go on: add their
+  own key in ⚙ AI model settings. A visitor's own key always goes to their provider,
+  never to this route.
+- The provider's limits still apply, to the whole site at once. On Groq's free tier
+  that is 8,000 tokens a minute per model, which one conversation uses up, so two
+  visitors at a time each wait longer; the page waits and continues by itself. Groq's
+  daily request allowance per model is small on the free tier: when it runs out, the
+  next model in `DEMO_LLM_MODELS` takes over. A paid tier raises both limits.
+
+**Railway.** In the service's **Variables**, add `DEMO_LLM_API_KEY` with the key as
+its value, then deploy the change Railway offers. Remove the
+variable to turn the shared model off.
+
 ## Health checks
 
 | Endpoint | Use | 200 when |
@@ -284,6 +315,8 @@ out with more instances, not with threads.
 - [ ] `ENABLE_DOCS=false`, `RATE_LIMIT_PER_MINUTE` > 0, `FORWARDED_ALLOW_IPS`
       matches your proxy.
 - [ ] Memory ≥ 2 GB per worker; `WEB_CONCURRENCY` sized to match.
+- [ ] `DEMO_LLM_API_KEY` set in the host's secret settings if the shared demo
+      model should be on, and never in a file.
 - [ ] `/app/data/published` writable (or `/publish` disabled), everything
       else read-only.
 - [ ] Platform health check on `/ready`; container liveness on `/health`.

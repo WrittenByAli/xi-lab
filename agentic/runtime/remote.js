@@ -10,6 +10,16 @@ export async function fetchManifest(originUrl) {
   const resp = await fetch(url, { credentials: "omit" }); // public file: send no cookies
   if (!resp.ok) throw new Error(`manifest fetch ${resp.status} for ${url}`);
   const manifest = await resp.json();
+  // XI-Lab edit: a router on the site's own server may be given as a path
+  // ("/api/demo-llm/v1"), so the same manifest works on every host. It is made absolute
+  // here, against the site's origin, because the router checks compare whole URLs.
+  const router = manifest?.llm_router;
+  for (const field of ["base_url", "byok_router"]) {
+    const value = router?.[field];
+    if (typeof value === "string" && value.startsWith("/") && !value.startsWith("//")) {
+      router[field] = resolveUrl(base, value);
+    }
+  }
   return { manifest, base, url };
 }
 
