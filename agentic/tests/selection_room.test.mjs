@@ -392,6 +392,28 @@ test("API failures and Stop refuse without changing the page", async () => {
   assert.equal(page.job, null);
 });
 
+test("pick_xi sets the match it is given and picks in one step", async () => {
+  const page = await SelectionRoomTest.freshPage();
+  const loaded = await SelectionRoomTest.load();
+  const registry = await SelectionRoomTest.registry();
+  const ctx = SelectionRoomTest.context(loaded, registry, null, null);
+  const pick = async (args) => dispatchToolCall(ctx, await SelectionRoomTest.tool(loaded, ctx, "pick_xi"), args, null, []);
+  const first = await pick({ team: "australia", opponent: "India", pitch: "spin_friendly", toss: "bat" });
+  assert.equal(first.status, "succeeded");
+  assert.equal(first.result.ok, true, first.result.reason);
+  assert.deepEqual([page.team, page.opponent, page.pitch, page.toss], ["Australia", "India", "spin_friendly", "bat"]);
+  assert.equal(page.xi.length, 11);
+  // Only the pitch changes: the teams and the toss stay.
+  await pick({ pitch: "balanced" });
+  assert.deepEqual([page.team, page.opponent, page.pitch, page.toss], ["Australia", "India", "balanced", "bat"]);
+  // A new pair of teams starts from auto and undecided, not from the last match's conditions.
+  await pick({ team: "Pakistan" });
+  assert.deepEqual([page.team, page.opponent, page.pitch, page.toss], ["Pakistan", "India", "auto", "undecided"]);
+  const unknown = await pick({ team: "Atlantis" });
+  assert.equal(unknown.result.ok, false);
+  assert.equal(page.team, "Pakistan");
+});
+
 test("choose_match resolves names and refuses bad matches", async () => {
   const page = App.page;
   const ok = await page.setContext({ team: " australia ", opponent: "india", pitch: "spin_friendly", toss: "bat" });
@@ -470,7 +492,7 @@ test("the match look-ups use the API's GET routes when it has them", async () =>
 });
 
 test("the runtime's warning hint meets 4.5:1 contrast on the assistant panel", async () => {
-  // Regression: the runtime colours .ns-hint.warn #b45309, 4.4:1 on the panel (#f3f0e8).
+  // Regression: the runtime colours .ns-hint.warn #b45309, too dark for the dark panel.
   const css = await readFile(new URL("../assistant.css", import.meta.url), "utf8");
   const m = css.match(/#agent-app \.ns-hint\.warn\s*\{\s*color:\s*(#[0-9a-f]{6})/i);
   assert.ok(m, "assistant.css overrides the runtime's warning hint colour");
@@ -479,7 +501,7 @@ test("the runtime's warning hint meets 4.5:1 contrast on the assistant panel", a
       .map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   };
-  for (const bg of ["#f3f0e8", "#faf8f3"]) {
+  for (const bg of ["#15120f", "#211e1a"]) {
     const [a, b] = [lum(m[1]), lum(bg)].sort((x, y) => y - x);
     assert.ok((a + 0.05) / (b + 0.05) >= 4.5, `${m[1]} on ${bg}`);
   }
@@ -510,6 +532,8 @@ test("the agents get a compact view of the page, and list_teams sends names only
   });
   assert.deepEqual(full.xi_in_batting_order[0], { name: "K", role: "pure_bat", bat: 80, bowl_cost: 10, overs: 0, keeper: true });
   assert.equal(full.xi_in_batting_order[1].unrated, true);
+  assert.deepEqual(full.top_three, ["K", "U"]);
+  assert.equal(full.keeper, "K");
   assert.deepEqual(full.bench[0], { name: "B", role: "pure_bat", bat: 80, bowl_cost: 10 });
   assert.equal(full.forecast.curve, undefined);
   assert.equal(full.forecast.warnings, undefined);

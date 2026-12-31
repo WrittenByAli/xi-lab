@@ -1,0 +1,70 @@
+{
+  "format": "t20",
+  "gender": "male",
+  "moment": "pre_toss",
+  "years": {
+    "2023": {
+      "fresh": {
+        "n": 836,
+        "accuracy": 0.6364,
+        "log_loss": 0.62282,
+        "brier": 0.21853
+      },
+      "year_old": {
+        "n": 836,
+        "accuracy": 0.6352,
+        "log_loss": 0.62271,
+        "brier": 0.21858
+      }
+    },
+    "2024": {
+      "fresh": {
+        "n": 1082,
+        "accuracy": 0.6534,
+        "log_loss": 0.5804,
+        "brier": 0.20275
+      },
+      "year_old": {
+        "n": 1082,
+        "accuracy": 0.6525,
+        "log_loss": 0.58557,
+        "brier": 0.204
+      }
+    },
+    "2025": {
+      "fresh": {
+        "n": 1028,
+        "accuracy": 0.678,
+        "log_loss": 0.58393,
+        "brier": 0.20261
+      },
+      "year_old": {
+        "n": 1028,
+        "accuracy": 0.679,
+        "log_loss": 0.58477,
+        "brier": 0.20283
+      }
+    }
+  },
+  "pooled": {
+    "fresh": {
+      "n": 2946,
+      "accuracy": 0.6572,
+      "log_loss": 0.59367,
+      "brier": 0.20718
+    },
+    "year_old": {
+      "n": 2946,
+      "accuracy": 0.6568,
+      "log_loss": 0.59583,
+      "brier": 0.20773
+    }
+  },
+  "log_loss_change_fresh_minus_year_old": {
+    "mean": -0.00216,
+    "ci95": [
+      -0.00516,
+      0.00079
+    ]
+  }
+}

@@ -371,3 +371,29 @@ All on matches before 2026 (`results/generalisation_v2_*`, `results/extended_dat
 About 57–60%, and 63% on a generous reading (`results/club_ceiling.json`). When the same two clubs
 meet again, the same side wins only 54.7% of the time. Extra club features
 (`match_v3_club*.py`) gave no gain that held on the confirmation years, so they were not shipped.
+
+## 10. Refit for matches still to come (1 January 2027)
+
+Player and team ratings update with every match, but the weights that turn them into a win chance
+stopped at the end of 2025. `ml/experiments/refresh_check.py` asks what fresher weights are worth.
+Each year from 2023 to 2025 is scored with weights fitted up to the day before it ("fresh") and up
+to a year before that ("a year old"). Settings are the frozen ones, and no 2026 match is scored.
+
+| Pooled 2023–25 | n | Accuracy, fresh / a year old | Log loss, fresh / a year old | Change in log loss [95% CI] |
+|---|---|---|---|---|
+| T20 men | 2,946 | 65.7% / 65.7% | 0.5937 / 0.5958 | −0.0022 [−0.0052, +0.0008], could be chance |
+| T20 women | 1,292 | 74.3% / 74.9% | 0.5215 / 0.5410 | −0.0195 [−0.0328, −0.0063] |
+
+So fresh weights give better probabilities for women, and do no harm for men. Accuracy does not
+improve. The served T20 models (`-v2r-20270101`) are therefore refitted on every labelled match,
+2026 included (`train_final_v2.py --refresh`). Nothing else was changed or tuned, and the firm-call
+cut-offs are the same.
+
+**The refit has no 2026 score.** It was fitted on those matches, so scoring it there would mean
+nothing. Every 2026 figure in this repository and on the site belongs to `-v2-20261230`, which never
+saw 2026. `GET /results` names both versions, and
+`tests/ml/test_production_artifact.py` fails if scores are ever published for a model that saw 2026.
+
+As a check, both versions forecast all 780 pairings of the 40 most active teams, men and women.
+Every forecast was valid and symmetric. The mean change was 1.1 points for men and 3.5 for women, and
+the favourite changed in 1.2% and 4.1% of pairings.

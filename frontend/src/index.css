@@ -358,3 +358,92 @@ select.field option {
     scroll-behavior: auto !important;
   }
 }
+
+/* ── The 3D stadium behind the app (StadiumBackdrop.tsx) ───────────────────────────── */
+/* The veil keeps text readable: open on the right of the overview's first screen
+   (--away: 0), nearly closed everywhere else (1). */
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+.has-stage .stage {
+  opacity: 1;
+  transition: opacity 1.2s ease;
+}
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.stage::before,
+.stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  transition: opacity 500ms;
+}
+.stage::before {
+  background: linear-gradient(90deg, rgb(12 10 8 / 0.93) 0%, rgb(12 10 8 / 0.82) 36%, rgb(12 10 8 / 0.22) 64%, transparent 82%);
+  opacity: calc(1 - var(--away, 1));
+}
+.stage::after {
+  background: rgb(15 13 11 / 0.9);
+  opacity: var(--away, 1);
+}
+.shell > main,
+.shell > footer {
+  position: relative;
+  z-index: 1;
+}
+.shell > header {
+  position: sticky;
+  z-index: 50;
+}
+.shell > a:focus {
+  position: fixed;
+  z-index: 60;
+}
+.has-stage .shell {
+  background: transparent;
+}
+.has-stage .shell > header:not(.border-rule) {
+  background: transparent;
+}
+.has-stage .ground-art {
+  visibility: hidden;
+}
+@media (max-width: 1023px) {
+  .has-stage .ground-art {
+    display: none;
+  }
+  .stage::before {
+    background: linear-gradient(0deg, rgb(12 10 8 / 0.92) 25%, rgb(12 10 8 / 0.78) 70%, rgb(12 10 8 / 0.66));
+  }
+}
+
+/* Tiles that lean towards the pointer (lib/tilt.ts) */
+[data-tilt] {
+  transition: transform 400ms var(--ease-editorial), background-color 200ms;
+}
+[data-tilt]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 300ms;
+  background: radial-gradient(16rem circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--color-oxblood) 24%, transparent), transparent 65%);
+}
+[data-tilt].is-leaning {
+  transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.03);
+  z-index: 2;
+  background-color: var(--color-paper-2);
+}
+[data-tilt].is-leaning::after {
+  opacity: 1;
+}

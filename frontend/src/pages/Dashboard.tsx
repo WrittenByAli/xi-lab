@@ -88,7 +88,8 @@ export default function Dashboard() {
           </motion.div>
         </div>
         <motion.figure
-          className="relative"
+          // The 3D stadium takes this place when it is up (index.css, .has-stage).
+          className="ground-art relative"
           initial={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 1.1, ease: EASE, delay: 0.15 }}
@@ -255,7 +256,7 @@ export default function Dashboard() {
         <Stagger className="grid gap-px overflow-hidden rounded-[4px] border border-rule bg-rule sm:grid-cols-2 lg:grid-cols-5">
           {SHORTCUTS.map((s) => (
             <StaggerItem key={s.to} className="bg-card">
-              <Link to={s.to} className="group flex h-full flex-col p-5 transition-colors hover:bg-paper-2/60">
+              <Link to={s.to} data-tilt className="group relative flex h-full flex-col p-5 transition-colors hover:bg-paper-2/60">
                 <div className="flex items-center justify-between">
                   <span className="stat text-[11px] text-oxblood">{s.index}</span>
                   <ArrowUpRight className="h-4 w-4 text-ink-4 transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-ink" />

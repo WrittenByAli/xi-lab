@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Name / version | `match-t20-male-v2-20261230` and `match-t20-female-v2-20261230`. The `odi_male` and `odi_female` artifacts are still version 1 (`-20261227`) |
+| Name / version | Served: `match-t20-male-v2r-20270101` and `match-t20-female-v2r-20270101`, a refit on matches to December 2026. Scored on 2026: `match-t20-male-v2-20261230` and `match-t20-female-v2-20261230`, the same recipe fitted on matches to 2025. The `odi_male` and `odi_female` artifacts are still version 1 (`-20261227`) |
 | Type | Antisymmetric L2 logistic regression (no intercept) with a Platt slope, on walk-forward team and XI features and opposition-adjusted ratings. T20 has separate weights for internationals and for club matches |
 | Code | `ml/models/match/{features,ratings,model,artifact,predict}.py` |
 | Artifact | `data/processed/models/match/{fmt}_{gender}/` (JSON plus the online state; no pickle) |
@@ -31,7 +31,8 @@ toss information the pre-toss model is used. With both `toss_winner` (team1 or t
 ## Training data
 
 Cricsheet ball-by-ball and match-info JSON (ODC-BY). For T20 men: 9,271 matches from
-2005-02-17 to 2026-12-21. The fit uses 8,015 labelled matches up to 2025-12-31. The state
+2005-02-17 to 2026-12-21. The scored version was fitted on 7,970 labelled matches up to 2025-12-31,
+the served refit on 9,013 up to 2026-12-21 (women: 3,039 up to 2026-12-15). The state
 (Elo ratings, decayed player stats, opposition-adjusted ratings) is updated through 2026-12-21. Labels: the winner, or the
 super-over winner for a tie. No-results, ties without a super over and awarded matches are
 excluded.
@@ -55,7 +56,9 @@ Player stats decay with a 180-day half-life. Each feature is the A value minus t
 ## Performance (2026 holdout)
 
 ODI was scored once. The T20 rows are version 2, frozen and scored once, but version 1 had already
-been scored on the same matches, so they are a second look at 2026.
+been scored on the same matches, so they are a second look at 2026. They belong to the version fitted
+on matches to 2025. The served refit has seen these matches and has no score on them
+(`MODEL_EVALUATION.md` section 10).
 
 | Set | n | Accuracy [95% CI] | Brier | Log loss |
 |---|---|---|---|---|

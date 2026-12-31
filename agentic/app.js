@@ -21,6 +21,7 @@ import {
   refuse,
   resolveMatch,
 } from "./xi-api.js";
+import { fieldView, roleClass } from "./cards.js";
 
 const $ = (id) => document.getElementById(id);
 const PITCH_LABELS = {
@@ -38,8 +39,30 @@ const ROLE_LABELS = {
   bowl_allrounder: "Bowling all-rounder",
   pure_bowl: "Bowler",
 };
-const roleClass = (role) =>
-  role === "keeper_bat" ? "keeper" : role === "pure_bowl" ? "bowl" : role.endsWith("allrounder") ? "allround" : "bat";
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || navigator.webdriver;
+
+/** Count a percentage up or down to its new value. Straight there when motion is off. */
+function roll(node, text) {
+  const to = parseFloat(text);
+  const from = parseFloat(node.textContent);
+  cancelAnimationFrame(node.rolling);
+  if (calm() || !Number.isFinite(to) || to === from) {
+    node.textContent = text;
+    return;
+  }
+  const start = performance.now();
+  const begin = Number.isFinite(from) ? from : 50;
+  const step = (now) => {
+    const t = Math.min(1, (now - start) / 900);
+    if (t === 1) {
+      node.textContent = text;
+      return;
+    }
+    node.textContent = `${(begin + (to - begin) * (1 - (1 - t) ** 3)).toFixed(1)}%`;
+    node.rolling = requestAnimationFrame(step);
+  };
+  node.rolling = requestAnimationFrame(step);
+}
 
 /** What a failed API call means for an operation that changed nothing yet. */
 function refusalFrom(error, what) {
@@ -70,6 +93,8 @@ class SelectionRoom {
   onChange = () => {};
   /** Called after an XI is published, by the button or by an agent, so the page can reload the public log. */
   onPublished = () => {};
+  /** Called with an action's name and result after an agent runs it, so the chat can draw it. */
+  onAction = () => {};
 
   async load() {
     const teams = await listTeams();
@@ -158,6 +183,32 @@ class SelectionRoom {
 
   opponentXI() {
     return this.opponentSquad.slice(0, 11);
+  }
+
+  /**
+   * Set the match where the request names one, then pick its XI. One step for the agents:
+   * each extra step is another model call, which the visitor waits for.
+   *
+   * :param request: Any of team, opponent, pitch and toss. For a new pair of teams, a
+   *   pitch or toss left out means auto and undecided; for the same pair it means no change.
+   * :param options: As for pickXI().
+   */
+  async pickFor(request = {}, options = {}) {
+    await this.settled();
+    const { team, opponent, pitch, toss } = request;
+    const same = (name, current) => !name || name.trim().toLowerCase() === current.toLowerCase();
+    const sameMatch = same(team, this.team) && same(opponent, this.opponent);
+    const context = {
+      team: team || this.team,
+      opponent: opponent || this.opponent,
+      pitch: pitch || (sameMatch ? this.pitch : "auto"),
+      toss: toss || (sameMatch ? this.toss : "undecided"),
+    };
+    if (!sameMatch || context.pitch !== this.pitch || context.toss !== this.toss) {
+      const set = await this.setContext(context);
+      if (set.ok === false) return set;
+    }
+    return this.pickXI(options);
   }
 
   /**
@@ -339,7 +390,10 @@ class PageView {
   static start() {
     const page = PageView.page;
     page.onChange = () => PageView.render();
-    page.onPublished = () => PageView.renderLog();
+    page.onPublished = () => {
+      PageView.renderLog();
+      document.dispatchEvent(new CustomEvent("xi:published"));
+    };
     $("pitch").replaceChildren(...PITCHES.map((p) => new Option(PITCH_LABELS[p], p)));
     for (const id of ["team", "opponent", "pitch", "toss"]) $(id).addEventListener("change", PageView.changeContext);
     $("pick").addEventListener("click", () => PageView.run(() => page.pickXI(), "Picking the XI. The optimiser simulates candidate XIs, so this can take a minute."));
@@ -471,6 +525,11 @@ class PageView {
     const xiList = $("xi");
     const xiKey = state.xi.map((p) => p.name).join("|");
     xiList.classList.toggle("is-new", xiList.dataset.key !== xiKey && state.xi.length > 0);
+    if (xiList.dataset.key !== xiKey) {
+      const field = $("field");
+      field.hidden = state.xi.length === 0;
+      field.replaceChildren(...(state.xi.length ? [fieldView(state.xi, PageView.chooseOut, "The XI on the field")] : []));
+    }
     xiList.dataset.key = xiKey;
     xiList.replaceChildren(...state.xi.map(PageView.playerRow));
     $("xi-empty").hidden = state.xi.length > 0;
@@ -493,6 +552,17 @@ class PageView {
 
     const pub = state.last_published;
     $("published").textContent = pub ? `Published ${pub.match} at ${pub.published_at.replace("T", " ").replace("+00:00", " UTC")}. Fingerprint ${pub.fingerprint.slice(0, 16)}…` : "";
+  }
+
+  /** A player pressed on the field: put them up for a swap, and go to the swap card. */
+  static chooseOut(name) {
+    $("swap-out").value = name;
+    for (const b of document.querySelectorAll("#field .token")) b.classList.toggle("is-chosen", b.title === name);
+    const card = $("swap").closest(".card");
+    card.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
+    card.classList.remove("is-called");
+    requestAnimationFrame(() => card.classList.add("is-called"));
+    $("swap-in").focus({ preventScroll: true });
   }
 
   static playerRow(p) {
@@ -522,8 +592,8 @@ class PageView {
     if (!f) return;
     $("forecast-team").textContent = f.team;
     $("forecast-opponent").textContent = f.opponent;
-    $("forecast-chance").textContent = f.win_chance;
-    $("forecast-opp-chance").textContent = f.opponent_win_chance;
+    roll($("forecast-chance"), f.win_chance);
+    roll($("forecast-opp-chance"), f.opponent_win_chance);
     const bar = $("forecast-bar");
     bar.style.setProperty("--share", `${Math.round(f.team_win_prob * 1000) / 10}%`);
     bar.setAttribute("aria-valuenow", String(Math.round(f.team_win_prob * 100)));

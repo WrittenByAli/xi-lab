@@ -238,7 +238,14 @@ export default function Results() {
           <p className="mt-3 text-[12px] leading-relaxed text-ink-3">
             {m!.test_period && <>Test period: {m!.test_period}. </>}
             {m!.model_version && <>Model {m!.model_version}. </>}
-            Scored once, after the model was frozen. Not betting advice.
+            Scored once, after the model was frozen.{' '}
+            {m!.serving_trained_through && (
+              <>
+                Forecasts now use the same model refitted on matches up to {m!.serving_trained_through}. That version has seen the
+                test period, so it has no score on it.{' '}
+              </>
+            )}
+            Not betting advice.
           </p>
         )}
         {trained && m!.confident_picks !== undefined && <FirmCalls cp={m!.confident_picks} format={format} />}

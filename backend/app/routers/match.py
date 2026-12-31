@@ -24,6 +24,7 @@ from pydantic import ValidationError
 from backend.app.routers import compare as compare_router
 from backend.app.routers import predict as predict_router
 from backend.app.routers import recommend as recommend_router
+from backend.app.routers.recommend import search
 from backend.app.routers.teams import get_squad, withheld_note
 from backend.app.schemas.models import (
     MAX_SIMS_COMPARE,
@@ -41,8 +42,24 @@ from backend.app.schemas.models import (
     RecommendResponse,
     TossDecision,
 )
+from backend.app.services.pick_cache import (
+    WARM_NEEDS,
+    PickCache,
+    artifacts_stamp,
+    memory_limit,
+    warm,
+)
 
 router = APIRouter()
+picks = PickCache()
+
+# The matches the Selection Room opens on and suggests, picked in the background after
+# startup when RECOMMEND_WARM is on: (team, opponent, pitch, toss).
+SUGGESTED: tuple[tuple[str, str, PitchCondition, TossDecision | None], ...] = (
+    ("India", "Pakistan", "auto", None),
+    ("India", "Pakistan", "spin_friendly", "bat"),
+    ("England", "South Africa", "auto", None),
+)
 
 # The PlayerIn fields a squad entry is cut down to: the same list as
 # playerIn() in agentic/xi-api.js. Squad entries have no is_overseas, so it
@@ -170,7 +187,30 @@ def recommend(
         toss_decision=toss_decision,
         max_overseas=max_overseas,
     )
-    return recommend_router.recommend(req)
+    key = (req.model_dump_json(), search.candidates, search.swap_matrix, artifacts_stamp())
+    return picks.get(key, lambda: recommend_router.recommend(req))
+
+
+def warm_suggested() -> None:
+    """Pick the suggested matches in the background, as the Selection Room asks for them.
+    Does nothing in a container too small for it."""
+    limit = memory_limit()
+    if limit is not None and limit < WARM_NEEDS:
+        return
+
+    def job(team: str, opponent: str, pitch: PitchCondition, toss: TossDecision | None):
+        return lambda: recommend(
+            team=team,
+            opponent=opponent,
+            format="t20",
+            gender="male",
+            months=18,
+            pitch_condition=pitch,
+            toss_decision=toss,
+            max_overseas=11,
+        )
+
+    warm([job(*match) for match in SUGGESTED])
 
 
 @router.get("/predict", response_model=MatchModelPrediction)

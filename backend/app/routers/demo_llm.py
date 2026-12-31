@@ -16,9 +16,11 @@ It is not a general-purpose model endpoint:
   requests, and the whole site `DEMO_LLM_PER_DAY`. One chat message takes about three
   to six requests. A visitor is told plainly when the allowance is used up, and how to
   go on with their own key.
-- When the provider says a model's daily allowance is used up, the next model in
-  `DEMO_LLM_MODELS` takes over. A per-minute limit is passed back as it is, with its
-  Retry-After, and the page waits and tries again by itself (agentic/runtime/llm.js).
+- Each provider model has its own allowance. When one is limited, for the minute or for
+  the day, it rests until the provider says it is free again and the next model in
+  `DEMO_LLM_MODELS` answers at once, so the visitor does not wait. Only when every model
+  is limited for the minute does the page get a 429, with the shortest wait as its
+  Retry-After; it waits and tries again by itself (agentic/runtime/llm.js).
 
 The limits are in memory and per process, like the rest of this API's limits
 (middleware.py): a restart resets them, and the provider's own limits still apply.
@@ -28,6 +30,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import time
 from typing import Any
@@ -64,13 +67,15 @@ ADD_YOUR_KEY = (
 class _Policy:
     api_key = ""
     base_url = "https://api.groq.com/openai/v1"
-    models: tuple[str, ...] = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
+    models: tuple[str, ...] = config.DEMO_LLM_MODELS
     max_completion_tokens = 2048
     visitor_minute = SlidingWindowLimiter(20, 60.0)
     visitor_day = SlidingWindowLimiter(60, 86400.0)
     site_day = SlidingWindowLimiter(600, 86400.0)
-    # model -> time.monotonic() until which the provider's daily allowance is used up
-    exhausted: dict[str, float] = {}
+    # model -> time.monotonic() until which the provider will refuse it
+    resting: dict[str, float] = {}
+    # One client for every request, so a reply does not wait for a new TLS connection.
+    client: httpx.AsyncClient | None = None
     # Tests put an httpx.MockTransport here; None means the real network.
     transport: httpx.AsyncBaseTransport | None = None
 
@@ -87,7 +92,8 @@ def configure(settings: config.Settings) -> None:
     policy.visitor_minute = SlidingWindowLimiter(settings.demo_llm_visitor_per_minute, 60.0)
     policy.visitor_day = SlidingWindowLimiter(settings.demo_llm_visitor_per_day, 86400.0)
     policy.site_day = SlidingWindowLimiter(settings.demo_llm_per_day, 86400.0)
-    policy.exhausted = {}
+    policy.resting = {}
+    policy.client = None
 
 
 def enabled() -> bool:
@@ -152,10 +158,48 @@ def clean_request(body: Any) -> dict[str, Any] | str:
     }
 
 
-def _used_up_for_the_day(text: str) -> bool:
-    """True when a provider's 429 is about a daily allowance (Groq: "requests per day
-    (RPD)", "tokens per day (TPD)"), not a per-minute one."""
-    return "per day" in text.lower()
+DAY_REST = 3600.0
+TRY_AGAIN = re.compile(r"try again in (?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?", re.IGNORECASE)
+
+
+def _rest_seconds(text: str, retry_after: str | None) -> float:
+    """How long a model that answered 429 should rest. A used-up daily allowance (Groq:
+    "requests per day (RPD)", "tokens per day (TPD)") rests an hour; otherwise the
+    provider's Retry-After header or its "try again in 7.5s" says."""
+    if "per day" in text.lower():
+        return DAY_REST
+    try:
+        return max(1.0, min(float(retry_after or ""), DAY_REST))
+    except ValueError:
+        pass
+    found = TRY_AGAIN.search(text)
+    if not found or not any(found.groups()):
+        return 10.0
+    minutes, amount, unit = found.groups()
+    seconds = float(minutes or 0) * 60
+    if amount:
+        seconds += float(amount) / (1000 if unit.lower() == "ms" else 1)
+    return max(1.0, min(seconds, DAY_REST))
+
+
+def _model_options(model: str) -> dict[str, Any]:
+    """Short reasoning: the agents' work is choosing a tool and quoting its result, and
+    long hidden reasoning costs the visitor seconds and the site tokens."""
+    if "gpt-oss" in model:
+        return {"reasoning_effort": "low"}
+    if model.startswith("qwen/"):
+        return {"reasoning_effort": "none"}
+    return {}
+
+
+def _client() -> httpx.AsyncClient:
+    if policy.client is None:
+        policy.client = httpx.AsyncClient(
+            transport=policy.transport,
+            timeout=httpx.Timeout(120.0, connect=10.0),
+            headers={"Authorization": f"Bearer {policy.api_key}"},
+        )
+    return policy.client
 
 
 @router.get("/v1/models", include_in_schema=False)
@@ -198,73 +242,73 @@ async def chat_completions(request: Request) -> Response:
             429, f"This site's free demo model has had all its use for today. {ADD_YOUR_KEY}", 3600
         )
 
-    client = httpx.AsyncClient(
-        transport=policy.transport,
-        timeout=httpx.Timeout(120.0, connect=10.0),
-        headers={"Authorization": f"Bearer {policy.api_key}"},
-    )
-    try:
-        for model in policy.models:
-            if policy.exhausted.get(model, 0.0) > time.monotonic():
-                continue
-            upstream_request = client.build_request(
-                "POST", f"{policy.base_url}/chat/completions", json={**cleaned, "model": model}
-            )
-            try:
-                upstream = await client.send(upstream_request, stream=True)
-            except httpx.HTTPError as exc:
-                log.warning("demo model unreachable", extra={"error": type(exc).__name__})
-                await client.aclose()
-                return _refuse(502, "The shared demo model could not be reached. Try again.")
-
-            if upstream.status_code == 200:
-                return StreamingResponse(
-                    _relay(upstream, client),
-                    status_code=200,
-                    media_type=upstream.headers.get("content-type", "text/event-stream"),
-                    headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
-                )
-
-            text = (await upstream.aread()).decode("utf-8", errors="replace")[:4000]
-            await upstream.aclose()
-            status = upstream.status_code
-            log.info("demo model refused", extra={"status": status, "model": model})
-            if status == 429 and _used_up_for_the_day(text):
-                policy.exhausted[model] = time.monotonic() + 3600.0
-                continue
-            if status in (401, 403):
-                # The site's own key is wrong or revoked: nothing the visitor can fix.
-                await client.aclose()
-                return _refuse(
-                    503, f"The shared demo model is not working right now. {ADD_YOUR_KEY}"
-                )
-            # Anything else (a per-minute 429, a 413, a 5xx, a 400 about the request) goes
-            # back as the provider sent it, so the page waits, shortens or explains.
-            # The provider's text can name the site's account ("organization `org_...`").
-            text = ACCOUNT_ID.sub("the site's account", text)
-            headers = {}
-            if upstream.headers.get("retry-after"):
-                headers["Retry-After"] = upstream.headers["retry-after"]
-            await client.aclose()
-            return Response(
-                text,
-                status_code=status,
-                headers=headers,
-                media_type=upstream.headers.get("content-type", "application/json"),
-            )
-        await client.aclose()
-        return _refuse(
-            429, f"This site's free demo model has had all its use for now. {ADD_YOUR_KEY}", 3600
+    client = _client()
+    failure: Response | None = None
+    for model in policy.models:
+        if policy.resting.get(model, 0.0) > time.monotonic():
+            continue
+        upstream_request = client.build_request(
+            "POST",
+            f"{policy.base_url}/chat/completions",
+            json={**cleaned, **_model_options(model), "model": model},
         )
-    except BaseException:
-        await client.aclose()
-        raise
+        try:
+            upstream = await client.send(upstream_request, stream=True)
+        except httpx.HTTPError as exc:
+            log.warning("demo model unreachable", extra={"error": type(exc).__name__})
+            return _refuse(502, "The shared demo model could not be reached. Try again.")
+
+        if upstream.status_code == 200:
+            return StreamingResponse(
+                _relay(upstream),
+                status_code=200,
+                media_type=upstream.headers.get("content-type", "text/event-stream"),
+                headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+            )
+
+        try:
+            text = (await upstream.aread()).decode("utf-8", errors="replace")[:4000]
+        except httpx.HTTPError:
+            text = ""
+        finally:
+            await upstream.aclose()
+        status = upstream.status_code
+        log.info("demo model refused", extra={"status": status, "model": model})
+        if status == 429:
+            rest = _rest_seconds(text, upstream.headers.get("retry-after"))
+            policy.resting[model] = time.monotonic() + rest
+            continue
+        if status in (401, 403):
+            # The site's own key is wrong or revoked: nothing the visitor can fix.
+            return _refuse(503, f"The shared demo model is not working right now. {ADD_YOUR_KEY}")
+        # Goes back as the provider sent it, so the page shortens the request or explains.
+        # The provider's text can name the site's account ("organization `org_...`").
+        failure = Response(
+            ACCOUNT_ID.sub("the site's account", text),
+            status_code=status,
+            media_type=upstream.headers.get("content-type", "application/json"),
+        )
+        # Another model may take what this one could not: a request over its size limit, or
+        # a fault of its own. Any other refusal is about the request itself.
+        if status != 413 and status < 500:
+            return failure
+
+    if failure is not None:
+        return failure
+    now = time.monotonic()
+    wait = min((policy.resting.get(m, now) - now for m in policy.models), default=DAY_REST)
+    if wait <= 60:
+        return _refuse(
+            429, "The shared demo model is busy. Trying again shortly.", max(1, math.ceil(wait))
+        )
+    return _refuse(
+        429, f"This site's free demo model has had all its use for now. {ADD_YOUR_KEY}", 3600
+    )
 
 
-async def _relay(upstream: httpx.Response, client: httpx.AsyncClient):
+async def _relay(upstream: httpx.Response):
     try:
         async for chunk in upstream.aiter_bytes():
             yield chunk
     finally:
         await upstream.aclose()
-        await client.aclose()

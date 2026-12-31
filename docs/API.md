@@ -102,7 +102,9 @@ Response: `team1_win_prob` + `team2_win_prob` = 1 (no tie), `moment` (`pre_toss`
 `team2` when the larger probability is at least `cutoff`, and `null` when the match is too
 close to call or the format has no cut-off (`cutoff: null`, currently ODI). The cut-offs live in
 `ml/models/match/confident_picks.json`; a missing or unreadable file disables picks. `GET /results`
-also returns `confident_picks` with the cut-off, its validation numbers and the 2026 holdout result.
+also returns `confident_picks` with the cut-off, its validation numbers and the 2026 holdout result. Its
+`model_version` is the version the scores belong to; when forecasts come from a refit of it on newer
+matches, `serving_version` and `serving_trained_through` say which.
 Errors: 422 for bad input or identical team names, 503 when there is no model for that combination.
 
 `/simulate` now also returns `model` (the same object, or `null` with a warning when no

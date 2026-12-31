@@ -49,6 +49,18 @@ def _read_scoped(name: str, fmt: str, gender: str) -> dict | None:
     return None
 
 
+def _serving(fmt: str, gender: str, scored_version: str | None) -> dict:
+    """The served match model's version and last training match, when it is a refit of the
+    scored one on newer matches (ml/experiments/train_final_v2.py --refresh)."""
+    meta = _read_json(METRICS_DIR.parent / "models" / "match" / f"{fmt}_{gender}" / "metadata.json")
+    if not meta or not meta.get("refreshed") or meta.get("version") == scored_version:
+        return {}
+    return {
+        "serving_version": meta.get("version"),
+        "serving_trained_through": (meta.get("training_window") or [None, None])[1],
+    }
+
+
 @router.get("", response_model=BacktestMetrics)
 def get_backtest_results(
     format: str = Query("t20", pattern="^(t20|odi|test)$"),
@@ -60,6 +72,7 @@ def get_backtest_results(
     known = {k: v for k, v in data.items() if k in BacktestMetrics.model_fields}
     known.setdefault("format", format)
     known.setdefault("test_matches", 0)
+    known.update(_serving(format, gender, known.get("model_version")))
     return BacktestMetrics(**known)
 
 

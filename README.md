@@ -250,6 +250,12 @@ accuracy 0.667, macro F1 0.667, ECE 0.051. By subset: internationals 74.2% (n=57
 franchise/domestic 57.7% (n=466; IPL 52.1%, n=73). When the model is at least 75% confident (32%
 of matches), it is right 85.1% of the time.
 
+**What the site serves now.** The scores above belong to the version fitted on matches up to the end
+of 2025. For matches still to come, the site uses the same frozen recipe refitted on every match to
+December 2026 (men 9,013, women 3,039). That refit has seen 2026, so it has no score on it. On
+2023–25, one more year of training data was worth a little: log loss fell clearly for women (0.541
+to 0.522) and by a margin that could be chance for men (0.596 to 0.594), with accuracy about the same.
+
 **What changed in version 2.** Players and teams now get ratings adjusted for who they played
 against (ridge regressions on every ball and on margins, refitted weekly on earlier matches only),
 and internationals and club matches have separate weights.
@@ -334,7 +340,7 @@ so a deployment must ship them, for example with the `bundled` image target.
 
 ## Limitations
 
-- Pre-match T20 outcome accuracy is about 62% on unseen 2026 matches and close
+- Pre-match men's T20 accuracy is about 67% on unseen 2026 matches and close
   to a coin flip in franchise leagues. Use the probabilities as estimates with
   wide uncertainty.
 - Ratings and the match model's state are as of the last match in the data

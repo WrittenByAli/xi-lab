@@ -5,11 +5,13 @@ import { useIsFetching } from '@tanstack/react-query'
 import { Menu, Moon, Sun, X } from 'lucide-react'
 import clsx from 'clsx'
 import { useGender, type Gender } from '../../lib/genderContext'
-import { useTheme } from '../../lib/theme'
+import { useTheme, type Theme } from '../../lib/theme'
+import { installTilt } from '../../lib/tilt'
 import Segmented from '../ui/Segmented'
 import Skeleton from '../ui/Skeleton'
 import { EASE } from '../ui/motion'
 import ErrorBoundary from './ErrorBoundary'
+import StadiumBackdrop from './StadiumBackdrop'
 
 export const NAV = [
   { to: '/', label: 'Overview', index: '01' },
@@ -127,8 +129,7 @@ function PageFallback() {
   )
 }
 
-function ThemeToggle() {
-  const [theme, setTheme] = useTheme()
+function ThemeToggle({ theme, setTheme }: { theme: Theme; setTheme: (t: Theme) => void }) {
   const dark = theme === 'dark'
   return (
     <button
@@ -166,6 +167,7 @@ function FetchProgress() {
 
 export default function Shell() {
   const { gender, setGender } = useGender()
+  const [theme, setTheme] = useTheme()
   const location = useLocation()
   const outlet = useOutlet()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -178,13 +180,16 @@ export default function Shell() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
+  useEffect(() => installTilt(), [])
+
   useEffect(() => {
     setMenuOpen(false)
     window.scrollTo({ top: 0 })
   }, [location.pathname])
 
   return (
-    <div className="min-h-screen flex flex-col bg-paper text-ink">
+    <div className="shell min-h-screen flex flex-col bg-paper text-ink">
+      <StadiumBackdrop path={location.pathname} dark={theme === 'dark'} />
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[60] focus:bg-ink focus:text-paper focus:px-3 focus:py-2"
@@ -202,7 +207,7 @@ export default function Shell() {
           <Wordmark />
           <DesktopNav />
           <div className="flex items-center gap-2 sm:gap-3">
-            <ThemeToggle />
+            <ThemeToggle theme={theme} setTheme={setTheme} />
             <div className="hidden lg:block">
               <Segmented
                 size="sm"
@@ -231,10 +236,12 @@ export default function Shell() {
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={location.pathname}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.35, ease: EASE }}
+              // The page turns up out of the ground and tips away when it leaves.
+              style={{ transformOrigin: '50% 0%', transformPerspective: 1400 }}
+              initial={{ opacity: 0, y: 34, rotateX: 7 }}
+              animate={{ opacity: 1, y: 0, rotateX: 0 }}
+              exit={{ opacity: 0, y: -14, rotateX: -4, transition: { duration: 0.2 } }}
+              transition={{ duration: 0.6, ease: EASE }}
             >
               <ErrorBoundary key={location.pathname}>
                 <Suspense fallback={<PageFallback />}>{outlet}</Suspense>

@@ -99,6 +99,13 @@ $PY ml/experiments/confident_picks_v2.py --holdout      # holdout; score them on
 $PY ml/experiments/write_ui_metrics_v2.py               # metrics and confident_picks.json the API serves
 ```
 
+Refit for serving (1 January 2027). The check uses 2023–25 only; the refit is never scored on 2026:
+
+```bash
+$PY ml/experiments/refresh_check.py --choice ml/experiments/choice_t20_male_v2.json   # results/refresh_check_*
+$PY ml/experiments/train_final_v2.py --choice ml/experiments/choice_t20_male_v2.json --refresh
+```
+
 Tried and not shipped: `match_v3_club*.py` (extra club features) and `match_v4_*.py` (more
 competitions, and stacking the simulator). Neither showed a clear validation gain with no loss on
 the confirmation years, so neither was scored on 2026.
