@@ -49,13 +49,13 @@
         },
         "holdout_2026": {
           "n": 395,
-          "coverage": 0.3787,
-          "accuracy": 0.8101,
+          "coverage": 0.378715,
+          "accuracy": 0.810127,
           "accuracy_ci95": [
             0.7685,
             0.8457
           ],
-          "all_matches_accuracy": 0.6683,
+          "all_matches_accuracy": 0.668265,
           "n_holdout": 1043,
           "period": [
             "2026-01-01",
@@ -107,13 +107,13 @@
         },
         "holdout_2026": {
           "n": 397,
-          "coverage": 0.3806,
-          "accuracy": 0.8086,
+          "coverage": 0.380633,
+          "accuracy": 0.808564,
           "accuracy_ci95": [
             0.767,
             0.8442
           ],
-          "all_matches_accuracy": 0.6587,
+          "all_matches_accuracy": 0.658677,
           "n_holdout": 1043,
           "period": [
             "2026-01-01",
@@ -167,13 +167,13 @@
         },
         "holdout_2026": {
           "n": 382,
-          "coverage": 0.714,
-          "accuracy": 0.8063,
+          "coverage": 0.714019,
+          "accuracy": 0.806283,
           "accuracy_ci95": [
             0.7637,
             0.8428
           ],
-          "all_matches_accuracy": 0.7215,
+          "all_matches_accuracy": 0.721495,
           "n_holdout": 535,
           "period": [
             "2026-01-01",
@@ -225,13 +225,13 @@
         },
         "holdout_2026": {
           "n": 408,
-          "coverage": 0.7626,
-          "accuracy": 0.7917,
+          "coverage": 0.762617,
+          "accuracy": 0.791667,
           "accuracy_ci95": [
             0.7496,
             0.8283
           ],
-          "all_matches_accuracy": 0.7234,
+          "all_matches_accuracy": 0.723364,
           "n_holdout": 535,
           "period": [
             "2026-01-01",
@@ -276,6 +276,5 @@
   "holdout_scored_at": "2026-12-27T15:54:47",
   "t20_model": "v2",
   "t20_chosen_at": "2026-12-30T04:00:33",
-  "t20_holdout_scored_at": "2026-12-30T04:09:42",
-  "t20_note": "T20 cut-offs are for match model v2, chosen 2026-12-30T04:00:33 with the same rule (ml/experiments/confident_picks_v2.py)"
+  "t20_holdout_scored_at": "2026-12-30T04:09:42"
 }

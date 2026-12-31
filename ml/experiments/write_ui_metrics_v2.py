@@ -21,21 +21,34 @@ METRICS = ROOT / "data" / "processed" / "metrics"
 MOMENT = "pre_toss"
 
 
+def exact(acc: float, n: int) -> float:
+    """The result files round to four places, which can show 72.1495% as 72.2%.
+    Recover the share from its count."""
+    return round(round(acc * n) / n, 6)
+
+
 def main() -> None:
     v2 = json.loads((RESULTS / "confident_picks_v2.json").read_text())
     served = json.loads(PICKS.read_text())
     for key, entry in v2["models"].items():
+        for moment in entry.values():
+            h = moment["holdout_2026"]
+            h["accuracy"] = exact(h["accuracy"], h["n"])
+            h["coverage"] = round(h["n"] / h["n_holdout"], 6)
+            h["all_matches_accuracy"] = exact(h["all_matches_accuracy"], h["n_holdout"])
         served["models"][key] = entry
     served["t20_model"] = "v2"
     served["t20_chosen_at"] = v2["chosen_at"]
     served["t20_holdout_scored_at"] = v2["holdout_scored_at"]
-    PICKS.write_text(json.dumps(served, indent=2))
+    PICKS.write_text(json.dumps(served, indent=2) + "\n")
 
     for g in ("male", "female"):
         hold = json.loads((RESULTS / f"holdout_t20_{g}_v2.json").read_text())
         val = json.loads((RESULTS / f"match_v2_t20_{g}.json").read_text())
         frozen = json.loads(frozen_path_v2("t20", g).read_text())
         r = hold["results"][MOMENT]
+        for part in (r, *r["confidence_table"], *r["subsets"].values()):
+            part["accuracy"] = exact(part["accuracy"], part["n"])
         pooled = val[MOMENT]["validation_2023_2025"]["paired"]
         a, b = hold["holdout_period"]
         out = {

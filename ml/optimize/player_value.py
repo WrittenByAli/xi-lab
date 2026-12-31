@@ -137,7 +137,10 @@ def bowl_design(d: pd.DataFrame) -> np.ndarray:
 
 def phase_offset(d: pd.DataFrame, discipline: str, off: dict) -> np.ndarray:
     """Runs (or wickets) explained by the phases a player's balls came in."""
-    return sum(_num(d, f"{discipline}_balls_{p}_wtd", 0.0) * off[p] for p in PHASES)
+    total = np.zeros(len(d))
+    for p in PHASES:
+        total = total + _num(d, f"{discipline}_balls_{p}_wtd", 0.0) * off[p]
+    return total
 
 
 def _rate(d: pd.DataFrame, params: dict, key: str, total: str, prior: np.ndarray) -> np.ndarray:

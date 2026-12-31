@@ -371,14 +371,14 @@ class Walk:
                     PO[side] += _count(bucket[ids], len(PO[side]), y)
                     PE[side] += _count(bucket[ids], len(PE[side]), p)
             if cfg.use_team:
-                for ids, own, O, E in (
+                for ids, own, O2, E2 in (
                     (b.bat_team[sl], tb, Tbo, Tbe),
                     (b.bowl_team[sl], tw, Two, Twe),
                 ):
                     p = softmax(base + offsets[sl] - own)
-                    O += _count(ids, nt, y)
-                    E += _count(ids, nt, p)
-                    O[0] = E[0] = 0.0  # code 0: not an international
+                    O2 += _count(ids, nt, y)
+                    E2 += _count(ids, nt, p)
+                    O2[0] = E2[0] = 0.0  # code 0: not an international
                     k = ids > 0
                     who = (b.bat if own is tb else b.bowl)[sl]
                     nation[who[k]] = ids[k]

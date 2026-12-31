@@ -112,7 +112,7 @@ function FirmCalls({ cp, format }: { cp: ConfidentPicksSummary | null; format: s
         </p>
         <p className="mt-2 text-[12px] text-ink-3">
           The cut-off was chosen on 2023–25 matches only: the lowest one where 2025's firm calls were at least 80% right even at the bottom of their 95%
-          interval. It was then scored once on 2026.
+          interval. The current model was then scored once on 2026. An earlier version had been scored on the same matches, so this is a second look at them.
         </p>
       </div>
     </div>
