@@ -1,0 +1,118 @@
+{
+  "old engine (listed order, as first published)": {
+    "n": 2105,
+    "accuracy": 0.562,
+    "accuracy_ci95": [
+      0.5406,
+      0.5829
+    ],
+    "log_loss": 0.67975,
+    "log_loss_ci95": [
+      0.6723,
+      0.6873
+    ],
+    "brier": 0.24349,
+    "ece": 0.0208,
+    "slope": 0.89,
+    "sd_p": 0.0915,
+    "minus_old": {
+      "acc": 0.0019,
+      "acc_ci": [
+        -0.0086,
+        0.0124
+      ],
+      "ll": -0.0001,
+      "ll_ci": [
+        -0.0017,
+        0.0013
+      ]
+    }
+  },
+  "old engine": {
+    "n": 2105,
+    "accuracy": 0.5601,
+    "accuracy_ci95": [
+      0.5387,
+      0.5801
+    ],
+    "log_loss": 0.67985,
+    "log_loss_ci95": [
+      0.6725,
+      0.6876
+    ],
+    "brier": 0.24352,
+    "ece": 0.0243,
+    "slope": 0.88,
+    "sd_p": 0.0916,
+    "minus_old": {
+      "acc": 0.0,
+      "acc_ci": [
+        0.0,
+        0.0
+      ],
+      "ll": 0.0,
+      "ll_ci": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "new engine, old LightGBM ball model": {
+    "n": 2105,
+    "accuracy": 0.581,
+    "accuracy_ci95": [
+      0.5601,
+      0.601
+    ],
+    "log_loss": 0.67905,
+    "log_loss_ci95": [
+      0.6677,
+      0.6911
+    ],
+    "brier": 0.24276,
+    "ece": 0.0495,
+    "slope": 0.67,
+    "sd_p": 0.1332,
+    "minus_old": {
+      "acc": 0.0209,
+      "acc_ci": [
+        0.0024,
+        0.0394
+      ],
+      "ll": -0.0008,
+      "ll_ci": [
+        -0.0075,
+        0.0059
+      ]
+    }
+  },
+  "new engine + outcome ratings": {
+    "n": 2105,
+    "accuracy": 0.6176,
+    "accuracy_ci95": [
+      0.5971,
+      0.639
+    ],
+    "log_loss": 0.63724,
+    "log_loss_ci95": [
+      0.6248,
+      0.6484
+    ],
+    "brier": 0.22431,
+    "ece": 0.0188,
+    "slope": 1.1,
+    "sd_p": 0.1511,
+    "minus_old": {
+      "acc": 0.0575,
+      "acc_ci": [
+        0.0352,
+        0.0812
+      ],
+      "ll": -0.0426,
+      "ll_ci": [
+        -0.0535,
+        -0.0325
+      ]
+    }
+  }
+}

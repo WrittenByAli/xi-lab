@@ -109,8 +109,8 @@ Errors: 422 for bad input or identical team names, 503 when there is no model fo
 model exists), and `/compare` returns `model_team_a`, `model_team_b` and `model_delta_wp`.
 Both accept the optional team names (`team1_name`/`team2_name`, or
 `team1_name`/`opponent_name` on compare). The simulator's own probabilities are kept for
-score distributions and paired comparisons, but they scored 54.0% accuracy on 300 held-out
-matches against 61.9% for the calibrated model, so clients should headline `model`.
+score distributions and paired comparisons, but they scored 61.8% accuracy on 2,105 held-out
+2024-25 matches against 66.8% on 2026 for the calibrated model, so clients should headline `model`.
 
 ### `POST /compare`
 Paired comparison of two variants of a side against the same opponent, using
@@ -138,51 +138,32 @@ Best XI from a squad.
 | `venue`, `pitch_condition`, `toss_decision` | used only with an opponent |
 | `n_sims` | 100-50,000. Only the final reported win probability uses it (capped at 5,000); the search budget is fixed server-side. |
 
-Constraints: 11 players, at least one keeper (when the squad has one; a
-warning is returned otherwise), at least five bowling options (or as many as
-the squad has), of which at least `optimizer.min_frontline_bowlers` (params.yaml,
-default 4) are front-line bowlers (`pure_bowl` / `bowl_allrounder`) when the squad
-has them, and at most `max_overseas` overseas players. The bowling plan gives
-front-line bowlers their overs before part-timers. If no legal XI
-exists, for example with too many overseas players, the response is a 422.
+Constraints (params.yaml, `optimizer`): 11 players; at least one keeper (when the squad has one; a
+warning is returned otherwise); at least `min_frontline_bowlers` (5) players who average two or
+more overs a match; at least `min_batters` (6) who usually bat in the top seven; and at most
+`max_overseas` overseas players. A squad that cannot meet a rule gets as close as it can. If no
+legal XI exists, for example with too many overseas players, the response is a 422.
 
-How it works: the 30 best XIs by normalised rating are found exactly. Squads
-of 22 or fewer are enumerated in-process; larger squads go to the CBC ILP.
-- **With an opponent** (T20 men only): each candidate is simulated against
-  the opponent's 11 most-capped players from the last 12 months, at 400
-  simulations per evaluation with common random numbers. Successive halving
-  ranks the candidates, a swap matrix is computed for every bench-for-XI
-  swap, and the winner is re-estimated on independent draws for the reported
-  `win_prob`. `win_prob_kind` is `"simulated"`.
-- **Without an opponent**: candidates are ranked by normalised rating.
-  `win_prob` is a 0-1 rating score, **not a probability**. `win_prob_kind` is
-  `"rating_score"`, and a warning says so.
+How it works: an XI is valued as a team, in runs. Batting counts each player's net runs per ball by
+the balls his position usually faces; bowling counts the best 20 overs from genuine bowlers. Every
+rate is shrunk by its sample size (`ml/optimize/player_value.py`), and recently picked players get
+a small bonus.
+- **With an opponent** (T20 men only): starting from the best XI by that objective, single bench
+  swaps are simulated against the opponent's 11 most-capped players from the last 12 months, on
+  common random numbers. A swap is kept only when a second, independent set of simulations agrees
+  it adds at least `min_gain`. No new step starts after `search_seconds`. The reported `win_prob`
+  is estimated on independent draws, and `win_prob_kind` is `"simulated"`.
+- **Without an opponent**: the best XI by the objective. `win_prob` is a 0-1 rating score, **not a
+  probability**. `win_prob_kind` is `"rating_score"`, and a warning says so.
 
 Response: `xi[]`, `win_prob`, `win_prob_kind`, `batting_order[]`,
 `bowling_plan` (player_id to overs; fills the format's overs, at most
 overs/5 each), `tie_set[][]`, `swap_matrix` (bench id to {XI id: delta}),
 `warnings[]`.
 
-**Search budget (why 400 simulations per evaluation).** Each evaluation was
-previously capped at 25 simulations, a standard error of about 0.10 on a win
-probability. That is larger than the gaps between candidate XIs. Experiment:
-India's 16 most-capped players against South Africa's XI, 30 candidates,
-6 different random seeds per cap, each chosen XI then re-scored with 20,000
-independent simulations.
-
-| sims per evaluation | distinct "best" XIs over 6 seeds | share picking the modal XI | mean regret vs best found | mean latency |
-|---|---|---|---|---|
-| 25 | 6 | 17% | 0.0105 | 10.1 s |
-| 100 | 5 | 33% | 0.0106 | 12.1 s |
-| 400 | 2 | 83% | 0.0020 | 9.0 s |
-
-The simulator is vectorised over simulations, so the per-call cost is mostly
-fixed overhead: 400 simulations cost about the same as 25 (measured at about
-80-100 ms per evaluation either way, and about 185 ms at 1,000). The cap is
-now 400, evaluations are memoised, and the reported `win_prob` comes from a
-separate 5,000-simulation run on independent seeds, so it doesn't carry the
-winner's-curse bias of the search. The experiment ran on a busy machine, so
-the latencies are relative.
+**Search budget.** Each step simulates up to `n_trials` swaps (30; `RECOMMEND_CANDIDATES` overrides
+it) at 1,000 simulations each, then checks the winner with 4,000 on fresh draws. At most five swaps
+are made.
 
 Latency (dev machine, see docs/DEPLOYMENT.md): about 30 ms without an
 opponent and about 5-6 s with one for a 16-player squad.

@@ -1,0 +1,283 @@
+{
+  "format": "t20",
+  "gender": "male",
+  "feature_config_name": "fc_hl180_k4",
+  "feature_config": {
+    "half_life_days": 180.0,
+    "player_k": 4.0,
+    "team_k": 8.0,
+    "newcomer_offset": -30.0,
+    "shrink_balls": 120.0,
+    "shrink_outs": 4.0,
+    "form_half_life_matches": 8.0,
+    "elo_scale": 400.0
+  },
+  "rating_config": {
+    "half_life_days": 1460.0,
+    "lam_player": 800.0,
+    "lam_team": 50.0,
+    "lam_match": 150.0,
+    "usage_half_life_days": 365.0,
+    "usage_prior": 2.0,
+    "margin_half_life_days": 1460.0,
+    "margin_lam_player": 40.0,
+    "margin_lam_team": 2.0,
+    "margin_lam_home": 5.0,
+    "margin_cap": 60.0,
+    "min_weight": 0.02,
+    "refit": "W"
+  },
+  "models": {
+    "pre_toss": {
+      "kind": "segmented",
+      "international": {
+        "kind": "logit",
+        "features": [
+          "d_p_elo_mean",
+          "d_p_elo_top6",
+          "d_bat_rpb",
+          "d_bat_avg",
+          "d_bat_index",
+          "d_bowl_cpb",
+          "d_bowl_wpb",
+          "d_exp_log_matches",
+          "d_n_newcomers",
+          "d_bowl_depth",
+          "d_t_elo",
+          "d_city_share",
+          "d_venue_share",
+          "d_team_log_matches",
+          "h2h",
+          "d_rv_bat",
+          "d_rv_bowl",
+          "d_mg_player",
+          "d_mg_team",
+          "home"
+        ],
+        "C": 1.0,
+        "platt": true
+      },
+      "club": {
+        "kind": "logit",
+        "features": [
+          "d_p_elo_mean",
+          "d_p_elo_top6",
+          "d_bat_rpb",
+          "d_bat_avg",
+          "d_bat_index",
+          "d_bowl_cpb",
+          "d_bowl_wpb",
+          "d_exp_log_matches",
+          "d_n_newcomers",
+          "d_bowl_depth",
+          "d_t_elo",
+          "d_city_share",
+          "d_venue_share",
+          "d_team_log_matches",
+          "h2h",
+          "d_rv_bat",
+          "d_rv_bowl",
+          "d_mg_player",
+          "d_mg_team",
+          "home"
+        ],
+        "C": 1.0,
+        "platt": true
+      }
+    },
+    "post_toss": {
+      "kind": "segmented",
+      "international": {
+        "kind": "logit",
+        "features": [
+          "d_p_elo_mean",
+          "d_p_elo_top6",
+          "d_bat_rpb",
+          "d_bat_avg",
+          "d_bat_index",
+          "d_bowl_cpb",
+          "d_bowl_wpb",
+          "d_exp_log_matches",
+          "d_n_newcomers",
+          "d_bowl_depth",
+          "d_t_elo",
+          "d_city_share",
+          "d_venue_share",
+          "d_team_log_matches",
+          "h2h",
+          "d_rv_bat",
+          "d_rv_bowl",
+          "d_mg_player",
+          "d_mg_team",
+          "home",
+          "bat_first_a"
+        ],
+        "C": 1.0,
+        "platt": true
+      },
+      "club": {
+        "kind": "logit",
+        "features": [
+          "d_p_elo_mean",
+          "d_p_elo_top6",
+          "d_bat_rpb",
+          "d_bat_avg",
+          "d_bat_index",
+          "d_bowl_cpb",
+          "d_bowl_wpb",
+          "d_exp_log_matches",
+          "d_n_newcomers",
+          "d_bowl_depth",
+          "d_t_elo",
+          "d_city_share",
+          "d_venue_share",
+          "d_team_log_matches",
+          "h2h",
+          "d_rv_bat",
+          "d_rv_bowl",
+          "d_mg_player",
+          "d_mg_team",
+          "home",
+          "bat_first_a"
+        ],
+        "C": 1.0,
+        "platt": true
+      }
+    }
+  },
+  "selection_basis": "pooled log loss on folds 2023-2025; confirmed on folds 2020-2022",
+  "validation_metrics": {
+    "pre_toss": {
+      "validation_2023_2025": {
+        "n": 2946,
+        "accuracy": 0.6572,
+        "log_loss": 0.59367,
+        "current_accuracy": 0.6531,
+        "current_log_loss": 0.61475,
+        "d_log_loss_ci95": [
+          -0.02831,
+          -0.01416
+        ],
+        "ece": 0.0327,
+        "per_fold": {
+          "2023": {
+            "n": 836,
+            "accuracy": 0.6364,
+            "log_loss": 0.62282,
+            "brier": 0.21853
+          },
+          "2024": {
+            "n": 1082,
+            "accuracy": 0.6534,
+            "log_loss": 0.5804,
+            "brier": 0.20275
+          },
+          "2025": {
+            "n": 1028,
+            "accuracy": 0.678,
+            "log_loss": 0.58393,
+            "brier": 0.20261
+          }
+        }
+      },
+      "confirmation_2020_2022": {
+        "n": 1884,
+        "accuracy": 0.604,
+        "log_loss": 0.65081,
+        "current_accuracy": 0.6019,
+        "current_log_loss": 0.65692,
+        "d_log_loss_ci95": [
+          -0.01214,
+          -0.00014
+        ],
+        "ece": 0.0158,
+        "per_fold": {
+          "2020": {
+            "n": 399,
+            "accuracy": 0.5764,
+            "log_loss": 0.67146,
+            "brier": 0.23944
+          },
+          "2021": {
+            "n": 657,
+            "accuracy": 0.6043,
+            "log_loss": 0.65391,
+            "brier": 0.2312
+          },
+          "2022": {
+            "n": 828,
+            "accuracy": 0.6171,
+            "log_loss": 0.63841,
+            "brier": 0.22563
+          }
+        }
+      }
+    },
+    "post_toss": {
+      "validation_2023_2025": {
+        "n": 2946,
+        "accuracy": 0.6599,
+        "log_loss": 0.59318,
+        "current_accuracy": 0.6527,
+        "current_log_loss": 0.61368,
+        "d_log_loss_ci95": [
+          -0.02794,
+          -0.01345
+        ],
+        "ece": 0.021,
+        "per_fold": {
+          "2023": {
+            "n": 836,
+            "accuracy": 0.6352,
+            "log_loss": 0.62406,
+            "brier": 0.21915
+          },
+          "2024": {
+            "n": 1082,
+            "accuracy": 0.6571,
+            "log_loss": 0.57961,
+            "brier": 0.20235
+          },
+          "2025": {
+            "n": 1028,
+            "accuracy": 0.6829,
+            "log_loss": 0.58234,
+            "brier": 0.20187
+          }
+        }
+      },
+      "confirmation_2020_2022": {
+        "n": 1884,
+        "accuracy": 0.6178,
+        "log_loss": 0.65197,
+        "current_accuracy": 0.5924,
+        "current_log_loss": 0.65823,
+        "d_log_loss_ci95": [
+          -0.01232,
+          -0.00024
+        ],
+        "ece": 0.0293,
+        "per_fold": {
+          "2020": {
+            "n": 399,
+            "accuracy": 0.604,
+            "log_loss": 0.67008,
+            "brier": 0.23878
+          },
+          "2021": {
+            "n": 657,
+            "accuracy": 0.618,
+            "log_loss": 0.65537,
+            "brier": 0.23193
+          },
+          "2022": {
+            "n": 828,
+            "accuracy": 0.6244,
+            "log_loss": 0.64054,
+            "brier": 0.22661
+          }
+        }
+      }
+    }
+  }
+}

@@ -264,8 +264,8 @@ export default function Simulator() {
                   </div>
                   <p className="mt-3 text-[12px] leading-relaxed text-ink-3">
                     {model.moment === 'post_toss' ? 'Uses who bats first. ' : 'Before the toss. '}
-                    Fitted only on matches before each prediction and scored on unseen 2026 matches, where it picked the
-                    winner about 62% of the time. Treat it as an estimate, not a certainty.
+                    Fitted only on matches before each prediction and scored on 2026 matches it never trained on, where it picked the
+                    winner of men's T20s about 67% of the time. Treat it as an estimate, not a certainty.
                     {model.n_unknown_players > 0 && ` ${model.n_unknown_players} player(s) have no match history and are rated as debutants.`}
                     {model.data_through && ` Data through ${model.data_through}.`}
                   </p>

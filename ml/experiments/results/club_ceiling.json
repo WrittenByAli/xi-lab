@@ -1,0 +1,48 @@
+{
+  "implied_by_v2_probabilities": 0.5579,
+  "v2_actual": 0.5746,
+  "in_sample_refit_20_features": 0.5773,
+  "team_season_strength_sd_logit": [
+    0.35,
+    0.25,
+    0.45
+  ],
+  "accuracy_if_true_team_season_strength_known": [
+    0.595,
+    0.5692,
+    0.6195
+  ],
+  "hindsight_fit_team_season_strengths_overfitted": 0.7084,
+  "repeat_fixtures_2023_2025": {
+    "n_pairs": 755,
+    "same_winner_rate": 0.5465,
+    "margin_correlation": 0.1563,
+    "margin_correlation_ci95": [
+      0.0759,
+      0.2338
+    ],
+    "accuracy_if_true_fixture_strength_known": 0.6295,
+    "accuracy_ci95": [
+      0.5886,
+      0.6606
+    ]
+  },
+  "repeat_fixtures_2010_2025": {
+    "n_pairs": 2451,
+    "same_winner_rate": 0.5285,
+    "margin_correlation": 0.0946,
+    "margin_correlation_ci95": [
+      0.0522,
+      0.1365
+    ],
+    "accuracy_if_true_fixture_strength_known": 0.5992,
+    "accuracy_ci95": [
+      0.5733,
+      0.6207
+    ]
+  },
+  "for_70pct": {
+    "needed_logit_sd": 1.2,
+    "one_sd_match_favourite_wins": 0.769
+  }
+}

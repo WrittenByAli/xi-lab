@@ -3,6 +3,10 @@
 Every number below comes from a script under `ml/experiments/` (see `EXPERIMENTS.md`). Each run
 is logged in `ml/experiments/registry.jsonl`. The result files are in `ml/experiments/results/`.
 
+> **Which model is served.** The T20 models (men and women) are **version 2**, evaluated in
+> section 9: 66.8% [63.8, 69.5] on 2026 men's T20 before the toss, and 72.1% [68.0, 75.9] for women.
+> Sections 3 to 7 record how version 1 was built and scored; its ODI models are still served.
+
 ## 1. Protocol
 
 * **Label:** 1 if team A (Cricsheet `team1`) won. A tie decided by super over takes the
@@ -48,7 +52,20 @@ probabilities. It is backtested on a fixed random sample of 300 labelled 2024–
 All three are statistically indistinguishable from a coin flip at this sample size. Runtime was
 278 s for 300 matches × 3 variants (about 0.31 s per match per variant).
 
-## 3. Experiment comparison (T20 men, validation, mean of folds 2023/2024/2025)
+**After the rewrite (30 December 2026).** The engine now rotates the strike, plays ten-wicket
+innings, combines batter and bowler against the league rate, picks bowlers by phase and workload,
+and uses opponent-adjusted player ratings. It was tuned on 2023 and earlier and scored on every
+labelled 2024–25 match (n = 2,105, `results/simulator_v2.json`):
+
+| Variant | Accuracy [95% CI] | Log loss |
+|---|---|---|
+| Old engine, same matches | 56.0% [53.9, 58.0] | 0.680 |
+| New engine and ratings | **61.8% [59.7, 63.9]** | **0.637** |
+
+The gain is 5.8 points [3.5, 8.1]. It has not been scored on 2026. It is still less accurate than
+the match model, so the app headlines the match model.
+
+## 3. Experiment comparison (version 1, T20 men, validation, mean of folds 2023/2024/2025)
 
 "Pre" means pre-toss features. Accuracy columns are per fold.
 
@@ -98,7 +115,7 @@ The configuration search took 4 rounds (Elo K and decay half-life). The validati
 used for this search, so the 65.2% validation figure is slightly optimistic. The holdout below is
 the unbiased number.
 
-## 4. Chosen model
+## 4. Chosen model (version 1)
 
 An **antisymmetric L2 logistic regression** (C=1, no intercept) on 15 A-minus-B features:
 
@@ -121,7 +138,7 @@ Artifact: `data/processed/models/match/t20_male/` (`metadata.json`, `pre_toss_lo
 `post_toss_logit.json`, `state.json`, `name_map.json`; no pickle). Version
 `match-t20-male-20261227`. State data runs through 2026-12-21.
 
-## 5. Frozen holdout (T20 men, 2026, n = 1,043, evaluated once)
+## 5. Frozen holdout, version 1 (T20 men, 2026, n = 1,043, evaluated once)
 
 `ml/experiments/results/holdout_t20_male.json`
 
@@ -173,7 +190,7 @@ accuracy. That lead did not carry over to 2026.
 Validation (out-of-sample, 2023–25, `results/ceiling_analysis_t20_male.json`): international
 73.6%, club 57.3%, IPL 56.7%, BBL 51.5%, by season 63.8% / 65.3% / 66.5%.
 
-## 6. Other formats and genders
+## 6. Other formats and genders (version 1)
 
 The frozen T20-men recipe was applied **unchanged** (no re-tuning). Each holdout was scored once.
 Folds are 2023–2025; the holdout is 2026.
@@ -195,7 +212,7 @@ served.
 ODI was downloaded (Cricsheet `odis_json.zip`, `tests_json.zip`) and parsed during the audit. The
 API has no ODI ratings or ball model yet.
 
-## 7. The 75–80% target
+## 7. The 75–80% target (written for version 1)
 
 **Not achieved.** Overall T20 men's holdout accuracy is 61.9% (CI upper bound 65.0%). The pre-toss
 and post-toss models agree within 0.6 points. The evidence that 75–80% overall is not reachable
@@ -231,10 +248,9 @@ These are subsets. The headline figure is 61.9%.
 
 ## 8. Firm calls ("confident picks")
 
-The app now names a winner only when the model is sure enough. Below a cut-off it shows
+The app names a winner only when the model is sure enough. Below a cut-off it shows
 "too close to call", and the probabilities stay visible either way. This is how the product
-reaches about 80% accuracy on the calls it makes. It does **not** change overall accuracy,
-which stays 61.9%.
+reaches about 80% accuracy on the calls it makes. It does **not** change overall accuracy.
 
 **Rule, fixed before scoring 2026** (`ml/experiments/confident_picks.py`): the cut-off is the
 lowest value of max(p, 1−p), on a 0.01 grid from 0.55, at which the **2025** validation fold
@@ -243,27 +259,115 @@ accuracy is at least 80%. 2025 is used because accuracy at any given cut-off fel
 to 2024 to 2025; the lower bound is the margin for that drift. The same rule was applied to
 every format and moment, with no exceptions.
 
-Validation predictions are the rolling-origin ones from section 3; they reproduce the chosen
-model's 65.31% exactly.
+**Served now (version 2, same rule, `ml/experiments/confident_picks_v2.py`):**
 
-| Model | Cut-off | Validation 2023–25 (pooled) | **2026 holdout, scored once** | Coverage 2026 | All 2026 matches |
+| Model | Cut-off | Validation 2023–25 (pooled) | **2026 holdout** | Coverage 2026 | All 2026 matches |
 |---|---|---|---|---|---|
-| T20 men, pre-toss | 0.78 | 88.9% (n=406) | **85.5% [80.6, 89.4]** (n=249) | 23.9% | 61.9% |
-| T20 men, post-toss | 0.80 | 89.6% (n=336) | **87.8% [82.9, 91.5]** (n=222) | 21.3% | 62.5% |
-| T20 women, pre-toss | 0.69 | 83.3% (n=684) | **79.8% [75.4, 83.6]** (n=366) | 68.4% | 71.8% |
-| T20 women, post-toss | 0.68 | 82.8% (n=716) | **79.2% [74.9, 83.0]** (n=380) | 71.0% | 71.6% |
-| ODI men / women | none | no cut-off met the rule (2025: 107 / 88 matches) | — | — | — |
+| T20 men, pre-toss | 0.70 | 85.5% (n=797) | **81.0% [76.9, 84.6]** (n=395) | 37.9% | 66.8% |
+| T20 men, post-toss | 0.70 | 85.2% (n=802) | **80.9% [76.7, 84.4]** (n=397) | 38.1% | 65.9% |
+| T20 women, pre-toss | 0.61 | 80.6% (n=915) | **80.6% [76.4, 84.3]** (n=382) | 71.4% | 72.1% |
+| T20 women, post-toss | 0.58 | 80.3% (n=984) | **79.2% [75.0, 82.8]** (n=408) | 76.3% | 72.3% |
+| ODI men / women (version 1) | none | no cut-off met the rule (2025: 107 / 88 matches) | — | — | — |
+
+**Before (version 1):**
+
+| Model | Cut-off | Validation 2023–25 (pooled) | 2026 holdout, scored once | Coverage 2026 | All 2026 matches |
+|---|---|---|---|---|---|
+| T20 men, pre-toss | 0.78 | 88.9% (n=406) | 85.5% [80.6, 89.4] (n=249) | 23.9% | 61.9% |
+| T20 men, post-toss | 0.80 | 89.6% (n=336) | 87.8% [82.9, 91.5] (n=222) | 21.3% | 62.5% |
+| T20 women, pre-toss | 0.69 | 83.3% (n=684) | 79.8% [75.4, 83.6] (n=366) | 68.4% | 71.8% |
+| T20 women, post-toss | 0.68 | 82.8% (n=716) | 79.2% [74.9, 83.0] (n=380) | 71.0% | 71.6% |
 
 Wilson 95% intervals. ODI gets no firm calls: there are too few recent matches to show 80%.
+The men's calls are less accurate than version 1's (81.0% against 85.5%) because the lower cut-off
+makes many more of them (395 against 249). At a cut-off of 0.75 version 2 would be right 85.1% of
+the time on 335 matches.
 
 **Caveats, stated plainly**
 
-- The holdout confidence table in section 7 (0.70: 74.7%, 0.75: 79.7%, 0.80: 88.2%) was
-  already known when the rule was written, so the 2026 figure is not a fully blind test of
-  the rule. The rule uses only validation data and is applied mechanically. Its 2026 result
-  falls between those already-published rows, so it adds no new tuning on 2026.
-- Coverage moves with the model. The final model is trained on more data and is more often
-  confident on 2026 (24%) than the fold models were on validation (14%). Expect coverage to
-  change after a retrain.
-- Accuracy on firm calls is not overall accuracy. About three in four men's T20 matches get no
-  call.
+- For version 1, the holdout confidence table in section 7 was already known when the rule was
+  written. For version 2, version 1's 2026 results were known. The rule uses only validation data
+  and is applied mechanically, but neither 2026 figure is a fully blind test.
+- Coverage moves with the model: 27% of the men's validation matches got a call, and 38% of the
+  2026 matches. Expect it to change after a retrain.
+- Accuracy on firm calls is not overall accuracy. About six in ten men's T20 matches get no call.
+
+## 9. Version 2 of the T20 models (30 December 2026)
+
+**What changed.** Five opposition-adjusted rating features were added to version 1's 15: a ridge
+regression on the run value of every ball (batter, bowler, team and match effects) and one on match
+margins (team strength, home side). Ratings are refitted every Monday on earlier matches only.
+Internationals and club matches have separate weights and calibration slopes. The features, the
+model family and the calibration are otherwise those of section 4.
+
+**Protocol.** Choices used the 2023–25 folds, and 2020–22 was held back to confirm them. The model
+was then frozen (`FROZEN_CONFIG_t20_{male,female}_v2.json`) and scored once on 2026. Version 1 had
+been scored on the same matches on 27 December, so **this is a second look at 2026**.
+
+| Out-of-sample set | n | Version 1 | Version 2 |
+|---|---|---|---|
+| Men, validation 2023–25: accuracy, log loss | 2,946 | 65.3%, 0.615 | 65.7%, 0.594 |
+| Men, confirmation 2020–22 | 1,884 | 60.2%, 0.657 | 60.4%, 0.651 |
+| Women, validation 2023–25 | 1,292 | 73.5%, 0.536 | 74.3%, 0.522 |
+
+**2026 holdout** (`results/holdout_t20_{male,female}_v2.json`)
+
+| Metric | Men, pre-toss (n=1,043) | Men, post-toss | Women, pre-toss (n=535) | Women, post-toss |
+|---|---|---|---|---|
+| Accuracy [95% CI] | **66.8% [63.8, 69.5]** | 65.9% [62.8, 68.7] | **72.1% [68.0, 75.9]** | 72.3% [68.4, 76.3] |
+| Brier | 0.2041 [0.1941, 0.2148] | 0.2036 | 0.1732 | 0.1720 |
+| Log loss | 0.583 [0.558, 0.610] | 0.582 | 0.514 [0.458, 0.567] | 0.510 |
+| ECE | 0.051 | 0.037 | 0.054 | 0.053 |
+| Balanced accuracy | 0.667 | 0.655 | 0.720 | 0.723 |
+| Change in accuracy from version 1 (paired) | **+4.9 points [2.5, 7.2]** | +3.4 [1.1, 5.7] | +0.4 [−2.6, 3.4] | +0.8 [−2.2, 3.7] |
+| Change in log loss (paired) | −0.040 [−0.056, −0.023] | −0.040 [−0.057, −0.023] | −0.032 [−0.059, −0.006] | −0.033 [−0.059, −0.007] |
+
+The men's accuracy gain on 2026 is much larger than on validation (0.4 points). The gain in log
+loss is consistent across all sets; treat the size of the accuracy gain as partly luck. For women
+only the probabilities improved, not the accuracy.
+
+**Subsets, men, pre-toss:**
+
+| Subset | n | Accuracy [95% CI] | Log loss |
+|---|---|---|---|
+| International | 577 | 74.2% [70.2, 77.8] | 0.499 |
+| Club / franchise / domestic | 466 | 57.7% [53.4, 62.2] | 0.686 |
+| Full member vs full member | 91 | 61.5% [51.7, 71.4] | 0.680 |
+| Full member vs associate | 30 | 80.0% [63.3, 93.3] | 0.314 |
+| Associate vs associate | 456 | 76.3% [72.4, 80.3] | 0.476 |
+| T20 World Cup | 49 | 75.5% [63.3, 87.8] | 0.454 |
+| IPL | 73 | 52.1% [39.7, 63.0] | 0.699 |
+| BBL | 34 | 67.6% [52.9, 82.4] | 0.665 |
+| Blast | 113 | 64.6% [55.8, 73.5] | 0.668 |
+| PSL | 43 | 67.4% [53.5, 81.4] | 0.658 |
+| CPL | 38 | 50.0% [34.2, 65.9] | 0.710 |
+
+Women: internationals 77.0% [72.9, 80.8] (n=447), club 47.7% [37.5, 58.0] (n=88, no skill shown).
+
+**Accuracy by confidence, men, pre-toss:** at least 0.60: 74.1% (54% of matches); 0.65: 78.1%
+(45%); 0.70: 81.0% (38%); 0.75: 85.1% (32%); 0.80: 87.9% (27%).
+
+### Does it overfit or underfit?
+
+All on matches before 2026 (`results/generalisation_v2_*`, `results/extended_data_*`).
+
+| Check | Men | Women |
+|---|---|---|
+| Accuracy on its own training matches → on the following years | 60.2% → 65.7% | 73.2% → 74.3% |
+| Competitions absent from the training data | 63.9% [61.4, 66.3] (n=1,500); Elo 60.4%, a gap of 3.1 points [0.4, 5.7] | 67.0% [61.1, 72.2] (n=270); edge over Elo not significant |
+| Calibration slope (1 is ideal) | 1.08 | 1.03 |
+| Regularisation from C=0.01 to 10,000 | accuracy moves by 0.03 points | by 0.8 points |
+
+* **Not overfit (men).** A large LightGBM given the same features reaches 99.8% on its training
+  matches and 62.8% afterwards; version 2 shows no such gap. With shuffled labels accuracy falls
+  to 49.8%, as it should.
+* **Not badly underfit.** Elo alone gets 58.6% on the same years. More history stops helping after
+  about eight years, and neither boosted trees nor more competitions improved on it.
+* **Women: mild overfitting.** Training accuracy (73%) is above cross-validated accuracy on the
+  same years (70–71%), but accuracy on later years holds up.
+
+### How high could men's club accuracy go?
+
+About 57–60%, and 63% on a generous reading (`results/club_ceiling.json`). When the same two clubs
+meet again, the same side wins only 54.7% of the time. Extra club features
+(`match_v3_club*.py`) gave no gain that held on the confirmation years, so they were not shipped.

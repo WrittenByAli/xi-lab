@@ -27,6 +27,7 @@ from pathlib import Path
 
 import yaml
 
+from backend.app.routers.recommend import simulated_attack
 from backend.app.routers.teams import get_squad
 from backend.app.services import artifacts
 from backend.app.services.selection import (
@@ -35,19 +36,14 @@ from backend.app.services.selection import (
     build_player_feature_row,
     format_config,
     load_ratings,
+    selection_fields,
 )
-from backend.app.services.sim_setup import (
-    OPPONENT_EVAL_SIM_CAP,
-    build_opponent_evaluate_fn,
-    require_simulation,
-)
+from backend.app.services.sim_setup import build_opponent_evaluate_fn, require_simulation
 from ml.optimize.selector import PlayerOption, select_xi
 from ml.simulate.pitch import PITCH_CONDITIONS
 
 ROOT = Path(__file__).resolve().parents[2]
 PARAMS = yaml.safe_load((ROOT / "params.yaml").read_text())
-
-_OPPONENT_EVAL_SIM_CAP = OPPONENT_EVAL_SIM_CAP
 
 
 def _load_player_meta() -> dict:
@@ -79,7 +75,6 @@ def _build_opponent_evaluate_fn(
     toss_decision: str | None,
     pitch_condition: str,
     squad_rows: list[dict],
-    sim_cap: int = _OPPONENT_EVAL_SIM_CAP,
 ):
     """Same evaluation /recommend uses (backend.app.services.sim_setup), or
     None when the opponent or the match model is unavailable."""
@@ -95,7 +90,7 @@ def _build_opponent_evaluate_fn(
         print(f"[warn] opponent '{opponent_team}' has < 11 recent players; using heuristic")
         return None
 
-    return build_opponent_evaluate_fn(
+    fn = build_opponent_evaluate_fn(
         fmt=fmt,
         gender=gender,
         opponent_players=opp_players,
@@ -103,8 +98,18 @@ def _build_opponent_evaluate_fn(
         venue=venue,
         toss_decision=toss_decision,
         pitch_condition=pitch_condition,
-        sim_cap=sim_cap,
+        sim_cap=PARAMS["optimizer"]["search_sims"],
     )
+    fn.attack = simulated_attack(  # type: ignore[attr-defined]
+        fmt=fmt,
+        gender=gender,
+        opponent_ids=[p["player_id"] for p in opp_players],
+        squad_rows=squad_rows,
+        venue=venue,
+        toss=toss_decision,
+        pitch=pitch_condition,
+    )
+    return fn
 
 
 def main():
@@ -129,6 +134,7 @@ def main():
     meta = _load_player_meta()
     ratings = _load_ratings(args.gender, args.format)
 
+    fields = selection_fields(squad_ids, args.format, args.gender)
     squad = []
     for pid in squad_ids:
         info = meta.get(pid, {})
@@ -144,6 +150,7 @@ def main():
                 is_overseas=False,
                 bat_hand=str(info.get("bat_hand", "R")),
                 bowl_type=str(info.get("bowl_type", "none")),
+                **fields.get(pid, {}),
             )
         )
 
@@ -169,7 +176,7 @@ def main():
 
     # The winning XI is evaluated once more on independent draws with the
     # full simulation budget, so the published win_prob is neither the
-    # capped racing estimate nor biased by having been selected as the max.
+    # capped search estimate nor biased by having been selected as the max.
     final_win_prob = result.win_prob
     if evaluate_fn is not None:
         final_win_prob = evaluate_fn.final(result.xi, PARAMS["simulator"]["n_sims_default"])

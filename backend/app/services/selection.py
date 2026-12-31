@@ -11,6 +11,15 @@ import yaml
 
 from backend.app.services import artifacts
 from ml.models.ball.train import BATTER_SNAPSHOT_FEATURES, BOWLER_SNAPSHOT_FEATURES
+from ml.optimize.player_value import (
+    SNAPSHOT_COLUMNS,
+    USAGE_MONTHS,
+    Usage,
+    player_matches,
+    usage_table,
+    value_params,
+    value_rates,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 PARAMS = yaml.safe_load((ROOT / "params.yaml").read_text())
@@ -34,6 +43,73 @@ def load_player_meta() -> pd.DataFrame:
 def load_snapshots(fmt: str = "t20", gender: str = "male") -> dict[str, dict]:
     """player_id -> latest snapshot row, or {} when none exist."""
     return artifacts.optional(artifacts.latest_snapshots, fmt, gender) or {}
+
+
+def load_usage(fmt: str = "t20", gender: str = "male") -> Usage | None:
+    """How players have been used up to the last match on record (overs, batting
+    position, share of their team's matches), from the line-up table the API already
+    holds. None when there is no line-up data. Built once per data file."""
+
+    def build(_p: Path) -> Usage:
+        matches = artifacts.matches(fmt, gender)
+        lineups = artifacts.lineups(fmt, gender)
+        recent = matches[
+            matches["date"] >= matches["date"].max() - pd.DateOffset(months=USAGE_MONTHS)
+        ]
+        lineups = lineups[lineups["match_id"].isin(recent["match_id"])]
+        return usage_table(player_matches(lineups, recent))
+
+    return artifacts.optional(
+        artifacts.cached_file,
+        ("usage", fmt, gender),
+        artifacts.lineups_path(fmt, gender),
+        build,
+        f"Line-up data ({fmt}/{gender})",
+    )
+
+
+def _likely_team(usage: Usage, ids: set[str]) -> pd.DataFrame | None:
+    """The recent squad these players mostly come from. A request carries players, not
+    a team name; a squad picked from many teams has no selection history to use."""
+    known = usage.team[usage.team["player_id"].isin(ids)]
+    if known.empty:
+        return None
+    per_team = known.groupby("team").agg(n=("player_id", "size"), m=("matches", "sum"))
+    best = per_team.sort_values(["n", "m"], ascending=False, kind="stable").index[0]
+    if per_team.loc[best, "n"] < max(8, 0.5 * len(ids)):
+        return None
+    return known[known["team"] == best]
+
+
+def selection_fields(player_ids: list[str], fmt: str, gender: str) -> dict[str, dict]:
+    """player_id -> PlayerOption's value and usage fields (ml/optimize/selector.py).
+    Players with no line-ups in the window are left out: the selector then falls back
+    to the role and ratings the request gave."""
+    usage = load_usage(fmt, gender)
+    if usage is None:
+        return {}
+    ids = [p for p in player_ids if p in usage.players.index]
+    if not ids:
+        return {}
+    snaps = load_snapshots(fmt, gender)
+    rows = usage.players.loc[ids]
+    rows = rows.assign(
+        overs=rows["overs"] * 20 / format_config(fmt)["overs"],  # fitted on T20 workloads
+        **{c: [snaps.get(p, {}).get(c, np.nan) for p in ids] for c in SNAPSHOT_COLUMNS},
+    )
+    bat, bowl = value_rates(rows, value_params(gender))
+    team = _likely_team(usage, set(player_ids))
+    trust = {} if team is None else dict(zip(team["player_id"], team["trust"], strict=True))
+    return {
+        pid: {
+            "bat_value": float(bat[i]),
+            "bowl_value": float(bowl[i]),
+            "bat_pos": float(rows["bat_pos"].fillna(9.0).iloc[i]),
+            "overs": float(usage.players.at[pid, "overs"]),
+            "trust": float(trust.get(pid, 0.0)),
+        }
+        for i, pid in enumerate(ids)
+    }
 
 
 def get_player_profile(player_id: str, fmt: str = "t20", gender: str = "male") -> dict | None:

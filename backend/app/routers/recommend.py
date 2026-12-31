@@ -1,9 +1,12 @@
 """POST /recommend — best XI from a squad.
 
-When `opponent_team` is given, candidate XIs are ranked by actually
-simulating them against that opponent's current squad (venue/toss/pitch
-aware, via `ml.simulate.cards`) — otherwise falls back to the previous
-rating-sum heuristic, so the endpoint still works with no match context.
+The XI maximises a team objective in runs (ml/optimize/selector.py). Player values
+and usage come from this server's own data, looked up by player_id; a player it has
+no record of is judged on the role and ratings in the request.
+
+When `opponent_team` is given, bench swaps are then tried by simulating them against
+that opponent's current squad (venue/toss/pitch aware) — otherwise the objective
+alone decides, so the endpoint still works with no match context.
 """
 
 from __future__ import annotations
@@ -18,29 +21,34 @@ from backend.app.schemas.models import (
     RecommendResponse,
 )
 from backend.app.services.artifacts import ArtifactUnavailableError
-from backend.app.services.selection import build_player_feature_row, format_config
+from backend.app.services.selection import (
+    build_player_feature_row,
+    enrich_with_snapshot,
+    format_config,
+    selection_fields,
+    side_average,
+)
 from backend.app.services.sim_setup import (
-    OPPONENT_EVAL_SIM_CAP,
     build_opponent_evaluate_fn,
+    card_context,
+    pick_attack,
     require_simulation,
     unrated_warning,
 )
-from ml.optimize.selector import InfeasibleSelectionError, PlayerOption, select_xi
+from ml.optimize.selector import PARAMS, InfeasibleSelectionError, PlayerOption, select_xi
+from ml.simulate.cards import build_cards
 
 router = APIRouter()
 
-# Kept as a module attribute for backward compatibility with callers/tests
-# that read it; the value lives in services/sim_setup.py.
-_OPPONENT_EVAL_SIM_CAP = OPPONENT_EVAL_SIM_CAP
 # The winning XI's reported win_prob is re-estimated once with this many
-# simulations (at most), instead of reporting the capped racing estimate.
+# simulations (at most), instead of reporting the capped search estimate.
 _FINAL_EVAL_SIMS = 5000
 
 
 class _Search:
     """The RECOMMEND_* settings. Defaults are the full search."""
 
-    candidates: int | None = None  # None: params.yaml's optimizer.ilp_n_candidates
+    candidates: int | None = None  # None: params.yaml's optimizer.n_trials
     swap_matrix = True
 
 
@@ -53,7 +61,7 @@ def configure(settings: config.Settings) -> None:
     search.swap_matrix = settings.recommend_swap_matrix
 
 
-def _to_player_option(p) -> PlayerOption:
+def _to_player_option(p, fields: dict) -> PlayerOption:
     return PlayerOption(
         player_id=p.player_id,
         name=p.name,
@@ -64,7 +72,24 @@ def _to_player_option(p) -> PlayerOption:
         is_overseas=p.is_overseas,
         bat_hand=p.bat_hand,
         bowl_type=p.bowl_type,
+        **fields,
     )
+
+
+def simulated_attack(
+    *, fmt: str, gender: str, opponent_ids: list[str], squad_rows: list[dict], venue, toss, pitch
+):
+    """attack(xi) -> ids of the bowlers the simulator bowls with for that XI, so the
+    bowling plan shown is the one that was simulated."""
+    ctx = card_context(fmt, gender, venue, toss, pitch)
+    opp_avg = side_average([enrich_with_snapshot({}, pid, fmt, gender) for pid in opponent_ids])
+    rows = {row["player_id"]: row for row in squad_rows}
+
+    def attack(xi: list[PlayerOption]) -> list[str]:
+        cards = [build_cards(rows[p.player_id], opp_avg, ctx)[1] for p in xi]
+        return [c.player_id for c in pick_attack(cards, xi)]
+
+    return attack
 
 
 def _build_opponent_evaluate_fn(req: RecommendRequest, opponent_team: str, squad_rows: list[dict]):
@@ -98,13 +123,24 @@ def _build_opponent_evaluate_fn(req: RecommendRequest, opponent_team: str, squad
         venue=req.venue,
         toss_decision=req.toss_decision,
         pitch_condition=req.pitch_condition,
+        sim_cap=PARAMS["optimizer"]["search_sims"],
+    )
+    fn.attack = simulated_attack(  # type: ignore[attr-defined]
+        fmt=req.format,
+        gender=req.gender,
+        opponent_ids=[p["player_id"] for p in opp_players],
+        squad_rows=squad_rows,
+        venue=req.venue,
+        toss=req.toss_decision,
+        pitch=req.pitch_condition,
     )
     return fn, None
 
 
 @router.post("", response_model=RecommendResponse)
 def recommend(req: RecommendRequest):
-    squad = [_to_player_option(p) for p in req.squad]
+    fields = selection_fields([p.player_id for p in req.squad], req.format, req.gender)
+    squad = [_to_player_option(p, fields.get(p.player_id, {})) for p in req.squad]
     warnings: list[str] = []
 
     evaluate_fn = None
@@ -145,9 +181,14 @@ def recommend(req: RecommendRequest):
             "No recognized wicketkeeper in this squad — the recommended XI has none. "
             "Add a specialist keeper to the squad for a fieldable team."
         )
-    unrated = unrated_warning(result.xi)
+    unrated = unrated_warning([p for p in result.xi if p.player_id not in fields])
     if unrated:
         warnings.append(unrated)
+    if req.format != "t20" and fields:
+        warnings.append(
+            f"XI-Lab has no player ratings for {req.format.upper()}, so this XI rests on who has "
+            "been playing and how much they bat and bowl."
+        )
     # A small host turns the swap table off (RECOMMEND_SWAP_MATRIX=false). Say so, or the
     # XI Builder's "Swap impact" panel silently disappears.
     if not search.swap_matrix and evaluate_fn is not None and len(req.squad) > 11:

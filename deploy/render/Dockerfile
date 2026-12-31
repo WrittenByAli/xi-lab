@@ -21,8 +21,8 @@
 FROM python:3.11-slim AS artifacts
 # Update both together when the artifacts are retrained (docs/DEPLOYMENT.md,
 # "Render").
-ARG ARTIFACTS_URL=https://github.com/WrittenByAli/xi-lab/releases/download/artifacts-v1/xi-lab-artifacts.tar.gz
-ARG ARTIFACTS_SHA256=9184cf559b6fa463763094868f9e3524cb73e2dc1f8a7d4f0e46156f97eefd10
+ARG ARTIFACTS_URL=https://github.com/WrittenByAli/xi-lab/releases/download/artifacts-v2/xi-lab-artifacts.tar.gz
+ARG ARTIFACTS_SHA256=707e678256f19d7c4380ca11000bf1a4edd6265cb415347bb2b4db6f4568c97e
 WORKDIR /out
 RUN python -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], '/tmp/a.tgz')" "$ARTIFACTS_URL" \
     && echo "$ARTIFACTS_SHA256  /tmp/a.tgz" | sha256sum -c - \

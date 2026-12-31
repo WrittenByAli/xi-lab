@@ -1,74 +1,50 @@
 """
-XI selection via Integer Linear Programming (ILP) + racing search.
+XI selection: a team-level objective in runs, then a simulator check.
 
-Given a squad of ~15-20 players, finds the best XI that maximizes
-expected win probability subject to team composition constraints.
+Given a squad (up to 30 players), the objective of an XI is
 
-Constraints:
-  - Exactly 11 players
-  - At least 1 keeper
-  - At least 5 bowling options (players who bowl)
-  - At least 5 specialist batters in top 7
-  - Max 4 overseas (if applicable)
+    batting   net runs per ball x balls a batter in that position usually faces
+    bowling   net runs per ball x the 20 overs, given to the genuine bowlers
+    trust     a small bonus for the players the team has been picking
 
-Racing search (successive halving):
-  Start with ILP_N_CANDIDATES top XIs, simulate RACING_INITIAL_SIMS each,
-  halve the field each round, doubling sims per round, until ≤2 remain.
+Every rate comes from ml/optimize/player_value.py, already shrunk by sample size, so
+a part-timer's few good overs count for little. A player is a genuine bowling option
+because he bowls in real matches, not because of a role label.
+
+Composition: 11 players, a keeper when the squad has one, at least 5 front-line
+bowlers (2+ overs a match), at least 6 recognised batters, at most `max_overseas`
+overseas. A squad that cannot meet a rule gets as close to it as it can.
+
+With an opponent, single bench swaps are then tried in the simulator against that
+opponent, and kept only when a second, independent set of simulations agrees.
 """
 
 from __future__ import annotations
 
+import heapq
+import time
 from dataclasses import dataclass
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
-
-try:
-    import pulp
-except ImportError:
-    pulp = None
-
 import yaml
+
+from ml.optimize.player_value import value_params
 
 ROOT = Path(__file__).resolve().parents[2]
 PARAMS = yaml.safe_load((ROOT / "params.yaml").read_text())
 
 
-# _norm_bat mirrors ml.simulate.cards's function of the same name;
-# _norm_bowl no longer does (see the audit note above it). They are
-# duplicated rather than imported because cards.py pulls in LightGBM.
-#
-# bat_rating and bowl_rating are not on comparable scales (bat ~0-170,
-# bowl ~-8 to -110, LESS negative being better — bowl_rating is
-# -(shrunk economy + shrunk strike rate)/2, so an elite bowler's low
-# econ/strike-rate keeps it small in magnitude, while a non-bowler
-# shrunk toward their role group's poor-emergency-over prior lands much
-# more negative). An ILP objective over the raw sum is dominated by
-# bat_rating — it credits a batting all-rounder's modest bowling more
-# than it credits a genuine strike bowler's weak batting hurts them, and
-# in practice dropped Bumrah, Shami and the specialist opener entirely
-# from a recommended India ODI XI against a real, strong Australian
-# attack. Normalizing both to [0,1] before combining is the same fix
-# already applied where ratings feed the simulator (see git history:
-# "normalize ratings to [0,1] in simulator and compare card builders")
-# — this was the one place it was missed, and cards.py's own version of
-# _norm_bowl had the sign backwards until the same pass that added this
-# comment (see ml.simulate.cards._norm_bowl for the full derivation).
+# Ratings on a 0-1 scale, for players this server has no history for and for the
+# "rating_score" shown when there is no opponent. bat_rating runs about 25-100.
 def _norm_bat(raw: float) -> float:
     return float(np.clip((raw - 25) / 75, 0, 1))
 
 
-# Audit (2026-12): the comment above assumed non-bowlers land at -50 to
-# -110. They don't: shrinkage pulls everyone toward their role's prior, and
-# among players active in the last 24 months the 5th-95th percentile of
-# bowl_rating is -18.5 to -11.7 (men) and -20.8 to -11.1 (women), with pure
-# batters at about -17.5. On the old (raw + 50) / 40 scale that whole range
-# became 0.77-0.96, while batting spans about 0.3-0.9, so bowling barely moved the
-# objective and the recommended India XI left out Bumrah and Varun
-# Chakravarthy. The selector now maps -20 -> 0 and -11 -> 1, which gives
-# both disciplines a similar spread. Unrated players (-50) still map to 0.
-# ml.simulate.cards keeps its own scale: the simulator was backtested with
-# it, and changing it would need a new simulator backtest.
+# bowl_rating is -(shrunk economy + shrunk strike rate)/2: less negative is better, and
+# among active players the 5th-95th percentile is -18.5 to -11.7 (men). An unrated
+# player's -50 maps to 0.
 def _norm_bowl(raw: float) -> float:
     return float(np.clip((raw + 20) / 9, 0, 1))
 
@@ -86,6 +62,12 @@ class PlayerOption:
     is_overseas: bool = False
     bat_hand: str = "R"
     bowl_type: str = "none"
+    # From ml/optimize/player_value.py; None falls back to the role and ratings.
+    bat_value: float | None = None  # net runs per ball faced
+    bowl_value: float | None = None  # net runs per ball bowled
+    bat_pos: float | None = None  # usual batting position
+    overs: float | None = None  # overs per match, over matches played
+    trust: float | None = None  # share of the team's recent matches played, 0-1
 
 
 @dataclass
@@ -96,7 +78,7 @@ class SelectionResult:
     win_prob: float
     batting_order: list[str]
     bowling_plan: dict[str, int]  # player_id -> overs
-    tie_set: list[list[str]]  # alternative XIs within CI
+    tie_set: list[list[str]]  # near-equal alternative XIs
     swap_matrix: dict[str, dict[str, float]]  # in -> {out -> delta_wp}
 
 
@@ -104,9 +86,73 @@ class InfeasibleSelectionError(ValueError):
     """No valid XI exists for this squad under the requested constraints."""
 
 
-_BOWLING_ROLES = ("bowl_allrounder", "pure_bowl", "bat_allrounder")
-_FRONTLINE_ROLES = ("bowl_allrounder", "pure_bowl")
-_MIN_FRONTLINE = int(PARAMS.get("optimizer", {}).get("min_frontline_bowlers", 4))
+_OPT = PARAMS["optimizer"]
+_MIN_BOWLERS = 5
+_MIN_FRONTLINE = int(_OPT["min_frontline_bowlers"])
+_MIN_BATTERS = int(_OPT["min_batters"])
+_TRUST_RUNS = float(_OPT["trust_runs"])
+_WIN_PER_RUN = float(_OPT["win_per_run"])
+_MIN_GAIN = float(_OPT["min_gain"])
+# Alternatives this close to the XI (win chance) are listed as near-equal.
+_CLOSE = 0.01
+
+# What a role implies when there is no line-up history: (batting position, overs per
+# T20 match).
+_ROLE_USAGE = {
+    "pure_bat": (3.5, 0.0),
+    "keeper_bat": (4.5, 0.0),
+    "bat_allrounder": (5.5, 1.4),
+    "bowl_allrounder": (7.5, 3.0),
+    "pure_bowl": (10.0, 3.6),
+}
+_ROLE_DEFAULT = (6.0, 0.0)
+# Overs per T20 match, on average, that make a player a bowling option / front-line.
+_OPTION_OVERS = 1.0
+_FRONTLINE_OVERS = 2.0
+_LAST_BATTER_POS = 7.0
+# (overs per match at least, share of the per-bowler cap he can be asked to bowl)
+_QUOTA = ((3.0, 1.0), (2.0, 0.75), (1.0, 0.5), (0.5, 0.25))
+# How much an over of usual workload counts against net runs per ball when overs are
+# handed out: captains give them to their regular bowlers.
+_WORKLOAD_WEIGHT = 0.1
+# Balls faced per innings by batting position (0 when not needed), T20 men up to 2023.
+_SLOT_BALLS = np.array(value_params("male")["balls_by_position"])
+# An over nobody in the XI normally bowls costs this much more per ball.
+_FILL_IN_VALUE = -1.5
+
+
+def _bat_pos(p: PlayerOption) -> float:
+    if p.bat_pos is not None:
+        return p.bat_pos
+    return _ROLE_USAGE.get(p.role, _ROLE_DEFAULT)[0]
+
+
+def _overs(p: PlayerOption, total_overs: int = 20) -> float:
+    """Overs per match on the T20 scale."""
+    if p.overs is not None:
+        return p.overs * 20 / total_overs
+    return _ROLE_USAGE.get(p.role, _ROLE_DEFAULT)[1]
+
+
+def _bat_value(p: PlayerOption) -> float:
+    return p.bat_value if p.bat_value is not None else 0.75 + 0.3 * _norm_bat(p.bat_rating)
+
+
+def _bowl_value(p: PlayerOption) -> float:
+    return p.bowl_value if p.bowl_value is not None else -1.15 + 0.3 * _norm_bowl(p.bowl_rating)
+
+
+def _bowler_cap(total_overs: int, max_per_bowler: int | None) -> int:
+    """Overs one bowler may bowl: the format's limit, and never more than a quarter of
+    the innings (Tests have no limit, but no one bowls all day)."""
+    return max(1, min(max_per_bowler or total_overs // 5, -(-total_overs // 4)))
+
+
+def _quota(p: PlayerOption, total_overs: int, cap: int) -> int:
+    """The most overs this player can sensibly be asked to bowl."""
+    usual = _overs(p, total_overs)
+    share = next((s for lo, s in _QUOTA if usual >= lo), 0.0)
+    return int(np.ceil(share * cap))
 
 
 def _check_squad(squad: list[PlayerOption], max_overseas: int) -> None:
@@ -125,311 +171,240 @@ def _check_squad(squad: list[PlayerOption], max_overseas: int) -> None:
         )
 
 
+class _Objective:
+    """The value of many XIs at once. An XI is a sorted row of positions in
+    `self.players`, which is in batting order."""
+
+    def __init__(self, squad, max_overseas, total_overs=20, cap=None, trust_runs=None):
+        self.players = sorted(squad, key=_batting_key)
+        ps = self.players
+        self.total_overs = total_overs
+        self.max_overseas = max_overseas
+        cap = _bowler_cap(total_overs, cap)
+        self.slot_balls = _SLOT_BALLS * total_overs / 20
+        self.bat = np.array([_bat_value(p) for p in ps])
+        self.bonus = np.array([p.trust or 0.0 for p in ps]) * (
+            _TRUST_RUNS if trust_runs is None else trust_runs
+        )
+        # Bowlers in the order they are given overs.
+        self.bowl_order = np.array(sorted(range(len(ps)), key=lambda i: _bowling_key(ps[i])))
+        self.bowl_rank = np.argsort(self.bowl_order)
+        self.bowl = np.array([_bowl_value(p) for p in ps])
+        self.quota = np.array([_quota(p, total_overs, cap) for p in ps])
+        # (flag per player, how many the XI needs): relaxed to what the squad has.
+        overs = np.array([_overs(p, total_overs) for p in ps])
+        rules = (
+            (np.array([p.is_keeper for p in ps]), 1),
+            (overs >= _OPTION_OVERS, _MIN_BOWLERS),  # when the squad is short of the next
+            (overs >= _FRONTLINE_OVERS, _MIN_FRONTLINE),
+            (np.array([_bat_pos(p) for p in ps]) <= _LAST_BATTER_POS, _MIN_BATTERS),
+        )
+        self.rules = [(flag, min(need, int(flag.sum()))) for flag, need in rules]
+        self.overseas = np.array([p.is_overseas for p in ps])
+
+    def __call__(self, xis: np.ndarray) -> np.ndarray:
+        xis = np.sort(xis, axis=1)
+        value = self.bat[xis] @ self.slot_balls + self.bonus[xis].sum(axis=1)
+        by_rank = self.bowl_order[np.sort(self.bowl_rank[xis], axis=1)]
+        done = np.cumsum(self.quota[by_rank], axis=1)
+        before = done - self.quota[by_rank]
+        overs = np.clip(self.total_overs - before, 0, self.quota[by_rank])
+        value += 6 * (overs * self.bowl[by_rank]).sum(axis=1)
+        value += 6 * _FILL_IN_VALUE * np.maximum(self.total_overs - done[:, -1], 0)
+        for flag, need in self.rules:
+            value -= 1e3 * np.maximum(need - flag[xis].sum(axis=1), 0)
+        value -= 1e6 * np.maximum(self.overseas[xis].sum(axis=1) - self.max_overseas, 0)
+        return value
+
+    def swaps(self, xi: np.ndarray, k: int = 1) -> np.ndarray:
+        """Every XI that differs from `xi` in exactly k players."""
+        bench = np.setdiff1d(np.arange(len(self.players)), xi)
+        outs = list(combinations(range(11), k))
+        ins = list(combinations(bench, k))
+        rows = np.tile(xi, (len(outs) * len(ins), 1))
+        r = np.arange(len(rows))
+        for j in range(k):
+            rows[r, np.repeat([o[j] for o in outs], len(ins))] = np.tile(
+                [i[j] for i in ins], len(outs)
+            )
+        return rows
+
+    def climb(self, xi: np.ndarray) -> tuple[np.ndarray, float]:
+        """Best single swap until none helps, then best double swap, and repeat."""
+        best = float(self(xi[None])[0])
+        k = 1
+        while k <= min(2, len(self.players) - 11):
+            rows = self.swaps(xi, k)
+            v = self(rows)
+            i = int(v.argmax())
+            if v[i] > best + 1e-9:
+                xi, best, k = rows[i], float(v[i]), 1
+            else:
+                k += 1
+        return np.sort(xi), best
+
+
 def generate_candidate_xis(
     squad: list[PlayerOption],
     n_candidates: int = 30,
     max_overseas: int = 4,
+    total_overs: int = 20,
+    max_per_bowler: int | None = None,
 ) -> list[list[PlayerOption]]:
-    """
-    Generate up to n_candidates distinct XIs with an ILP: the k-best XIs by
-    normalized rating, each solve adding a "no-good" cut that excludes every
-    XI already found (sum of its x_i <= 10). Small random noise on the
-    objective breaks exact ties.
+    """The best XI by the objective, then the next best reachable by swaps, best
+    first and all distinct, each in batting order.
 
-    The earlier version re-solved the same ILP with noise only, up to
-    3 x n_candidates times, and discarded duplicates; for a 15-18 player
-    squad most solves returned an XI it already had, so a single /recommend
-    spent ~90 CBC subprocess launches (~3 s) to find a handful of
-    candidates. The cut guarantees a new XI per solve and stops as soon as
-    no further XI exists.
-
-    Composition constraints: exactly 11; at least one keeper (when the squad
-    has one); at least 5 bowling options (or as many as the squad has), of
-    which at least `min_frontline_bowlers` (params.yaml) are front-line
-    bowlers (or as many as the squad has); at most `max_overseas` overseas.
+    Exact enumeration is impossible for the squads used here (30 choose 11 is 55
+    million). Climbing by single and double swaps from several starts finds the same
+    XI as enumeration on squads small enough to check (tests/unit/test_selector.py).
     """
     _check_squad(squad, max_overseas)
-
+    obj = _Objective(squad, max_overseas, total_overs, max_per_bowler)
     n = len(squad)
-    has_keeper = any(p.is_keeper for p in squad)
-    n_bowling = sum(1 for p in squad if p.role in _BOWLING_ROLES)
-    min_bowlers = min(5, n_bowling)
-    n_frontline = sum(1 for p in squad if p.role in _FRONTLINE_ROLES)
-    min_frontline = min(_MIN_FRONTLINE, n_frontline, min_bowlers)
-
     rng = np.random.default_rng(42)
-    noise = rng.normal(0, 0.01, n)
-    weights = [
-        _norm_bat(p.bat_rating) + _norm_bowl(p.bowl_rating) + noise[i] for i, p in enumerate(squad)
-    ]
+    starts = [np.argsort(-obj.bat)[:11], np.argsort(-obj.bowl)[:11], np.argsort(-obj.bonus)[:11]]
+    starts += [rng.permutation(n)[:11] for _ in range(3)]
+    best, _ = max((obj.climb(s) for s in starts), key=lambda t: t[1])
 
-    if n <= _ENUMERATE_MAX_SQUAD:
-        return _enumerate_k_best(
-            squad, weights, n_candidates, max_overseas, has_keeper, min_bowlers, min_frontline
-        )
-    if pulp is None:
-        return [_greedy_select(squad, max_overseas)]
-
-    prob = pulp.LpProblem("xi_select", pulp.LpMaximize)
-    x = {i: pulp.LpVariable(f"x_{i}", cat="Binary") for i in range(n)}
-    prob += pulp.lpSum(x[i] * weights[i] for i in range(n))
-    prob += pulp.lpSum(x[i] for i in range(n)) == 11
-    if has_keeper:
-        prob += pulp.lpSum(x[i] for i in range(n) if squad[i].is_keeper) >= 1
-    if min_bowlers:
-        prob += pulp.lpSum(x[i] for i in range(n) if squad[i].role in _BOWLING_ROLES) >= min_bowlers
-    if min_frontline:
-        prob += (
-            pulp.lpSum(x[i] for i in range(n) if squad[i].role in _FRONTLINE_ROLES) >= min_frontline
-        )
-    prob += pulp.lpSum(x[i] for i in range(n) if squad[i].is_overseas) <= max_overseas
-
-    candidates: list[list[PlayerOption]] = []
-    for _ in range(n_candidates):
-        prob.solve(pulp.PULP_CBC_CMD(msg=0))
-        if prob.status != pulp.constants.LpStatusOptimal:
+    # Best-first walk over single swaps.
+    seen = {tuple(best)}
+    heap = [(-float(obj(best[None])[0]), tuple(best))]
+    found: list[tuple] = []
+    while heap and len(found) < n_candidates:
+        _, xi = heapq.heappop(heap)
+        found.append(xi)
+        if len(found) == n_candidates or n == 11:
             break
-        chosen = [i for i in range(n) if (x[i].varValue or 0) > 0.5]
-        if len(chosen) != 11:
-            break
-        candidates.append([squad[i] for i in chosen])
-        prob += pulp.lpSum(x[i] for i in chosen) <= 10
-
-    if not candidates:
-        candidates.append(_greedy_select(squad, max_overseas))
-
-    return candidates
+        rows = np.sort(obj.swaps(np.array(xi)), axis=1)
+        v = obj(rows)
+        for i in np.argsort(-v, kind="stable")[:n_candidates]:
+            key = tuple(rows[i])
+            if key not in seen and v[i] > -1e5:
+                seen.add(key)
+                heapq.heappush(heap, (-float(v[i]), key))
+    return [[obj.players[i] for i in xi] for xi in found]
 
 
-# Up to C(22, 11) = 705,432 subsets, enumerating every XI in-process is exact
-# and much faster than launching a CBC subprocess per candidate (~30-100 ms
-# each on Windows). Larger squads use the ILP.
-_ENUMERATE_MAX_SQUAD = 22
+def _batting_key(p: PlayerOption) -> tuple:
+    return (_bat_pos(p), -_bat_value(p), p.player_id)
 
 
-def _enumerate_k_best(
-    squad: list[PlayerOption],
-    weights: list[float],
-    k: int,
-    max_overseas: int,
-    has_keeper: bool,
-    min_bowlers: int,
-    min_frontline: int = 0,
-) -> list[list[PlayerOption]]:
-    """Exact k-best feasible XIs by objective (same result as the ILP with
-    no-good cuts, up to ties)."""
-    from itertools import combinations
-
-    n = len(squad)
-    idx = np.fromiter(
-        (i for combo in combinations(range(n), 11) for i in combo), dtype=np.int16
-    ).reshape(-1, 11)
-    keeper = np.array([p.is_keeper for p in squad])
-    bowler = np.array([p.role in _BOWLING_ROLES for p in squad])
-    frontline = np.array([p.role in _FRONTLINE_ROLES for p in squad])
-    overseas = np.array([p.is_overseas for p in squad])
-    ok = overseas[idx].sum(axis=1) <= max_overseas
-    if has_keeper:
-        ok &= keeper[idx].any(axis=1)
-    if min_bowlers:
-        ok &= bowler[idx].sum(axis=1) >= min_bowlers
-    if min_frontline:
-        ok &= frontline[idx].sum(axis=1) >= min_frontline
-    idx = idx[ok]
-    if len(idx) == 0:
-        return [_greedy_select(squad, max_overseas)]
-    score = np.asarray(weights)[idx].sum(axis=1)
-    top = np.argsort(-score, kind="stable")[:k]
-    return [[squad[i] for i in idx[t]] for t in top]
-
-
-def _greedy_select(
-    squad: list[PlayerOption],
-    max_overseas: int = 4,
-) -> list[PlayerOption]:
-    """Fallback greedy selection when PuLP is unavailable."""
-    keepers = [p for p in squad if p.is_keeper]
-    bowlers = [p for p in squad if p.role in ("pure_bowl", "bowl_allrounder")]
-    batters = [p for p in squad if p.role in ("pure_bat", "bat_allrounder", "keeper_bat")]
-
-    selected = []
-    selected_ids = set()
-
-    if keepers:
-        k = max(keepers, key=lambda p: p.bat_rating)
-        selected.append(k)
-        selected_ids.add(k.player_id)
-
-    for p in sorted(bowlers, key=lambda p: p.bowl_rating, reverse=True):
-        if p.player_id not in selected_ids and len(selected) < 11:
-            overseas_count = sum(1 for s in selected if s.is_overseas)
-            if not p.is_overseas or overseas_count < max_overseas:
-                selected.append(p)
-                selected_ids.add(p.player_id)
-                if len([s for s in selected if s.role in ("pure_bowl", "bowl_allrounder")]) >= 5:
-                    break
-
-    for p in sorted(batters, key=lambda p: p.bat_rating, reverse=True):
-        if p.player_id not in selected_ids and len(selected) < 11:
-            overseas_count = sum(1 for s in selected if s.is_overseas)
-            if not p.is_overseas or overseas_count < max_overseas:
-                selected.append(p)
-                selected_ids.add(p.player_id)
-
-    remaining = sorted(
-        [p for p in squad if p.player_id not in selected_ids],
-        key=lambda p: _norm_bat(p.bat_rating) + _norm_bowl(p.bowl_rating),
-        reverse=True,
-    )
-    for p in remaining:
-        if len(selected) >= 11:
-            break
-        overseas_count = sum(1 for s in selected if s.is_overseas)
-        if not p.is_overseas or overseas_count < max_overseas:
-            selected.append(p)
-            selected_ids.add(p.player_id)
-
-    return selected[:11]
+def _bowling_key(p: PlayerOption) -> tuple:
+    return (-_bowl_value(p) - _WORKLOAD_WEIGHT * _overs(p), p.player_id)
 
 
 def suggest_batting_order(xi: list[PlayerOption]) -> list[str]:
-    """Suggest a batting order based on role and rating."""
-    [p for p in xi if p.is_keeper]
-    openers = sorted(
-        [p for p in xi if p.role in ("pure_bat", "keeper_bat", "bat_allrounder")],
-        key=lambda p: p.bat_rating,
-        reverse=True,
-    )[:2]
-
-    middle = sorted(
-        [
-            p
-            for p in xi
-            if p not in openers and p.role in ("pure_bat", "bat_allrounder", "keeper_bat")
-        ],
-        key=lambda p: p.bat_rating,
-        reverse=True,
-    )
-
-    lower = sorted(
-        [p for p in xi if p not in openers and p not in middle],
-        key=lambda p: p.bat_rating,
-        reverse=True,
-    )
-
-    order = openers + middle + lower
-    seen = set()
-    deduped = []
-    for p in order:
-        if p.player_id not in seen:
-            deduped.append(p.player_id)
-            seen.add(p.player_id)
-
-    for p in xi:
-        if p.player_id not in seen:
-            deduped.append(p.player_id)
-            seen.add(p.player_id)
-
-    return deduped
+    """Players in the positions they usually bat; better batter first on a tie."""
+    return [p.player_id for p in sorted(xi, key=_batting_key)]
 
 
 def suggest_bowling_plan(
-    xi: list[PlayerOption], total_overs: int = 20, max_per_bowler: int | None = None
+    xi: list[PlayerOption],
+    total_overs: int = 20,
+    max_per_bowler: int | None = None,
+    attack: list[str] | None = None,
 ) -> dict[str, int]:
-    """Allocate overs to bowlers (format-aware: pass the format's overs and
-    per-bowler cap; defaults are T20's 20 and 4)."""
-    bowlers = [p for p in xi if p.role in _BOWLING_ROLES]
-    if len(bowlers) < 5:
-        # Too few specialist options to bowl the full quota at the
-        # per-bowler cap: top up with the best remaining bowlers by rating.
-        rest = sorted(
-            (p for p in xi if p not in bowlers), key=lambda p: p.bowl_rating, reverse=True
-        )
-        bowlers = bowlers + rest[: 5 - len(bowlers)]
+    """Overs per bowler. Genuine bowlers bowl up to the overs they usually bowl, best
+    first; anyone else bowls only when those overs run out.
 
-    # Front-line bowlers take the overs first; part-timers (batting
-    # all-rounders) only fill what is left, each group by rating.
-    bowlers = sorted(
-        bowlers, key=lambda p: (p.role in _FRONTLINE_ROLES, p.bowl_rating), reverse=True
-    )
-    if max_per_bowler is None:
-        max_per_bowler = max(1, total_overs // 5)  # 4 in T20, 10 in ODI
-
-    plan = {}
-    remaining = total_overs
-    for b in bowlers:
-        overs = min(max_per_bowler, remaining)
+    `attack` (player ids, best first) is the attack the simulator bowled with. Those
+    bowlers then bowl their full quota, as they did in the simulated matches, so the plan
+    shown is the one behind the win chance."""
+    cap = _bowler_cap(total_overs, max_per_bowler)  # 4 in T20, 10 in ODI
+    order = sorted(xi, key=_bowling_key)
+    plan: dict[str, int] = {}
+    left = total_overs
+    by_id = {p.player_id: p for p in xi}
+    spells = [(p, _quota(p, total_overs, cap)) for p in order]
+    if attack is not None:
+        spells = [(by_id[i], cap) for i in attack]
+    for p, quota in spells:
+        overs = min(quota, left)
         if overs > 0:
-            plan[b.player_id] = overs
-            remaining -= overs
-        if remaining <= 0:
-            break
-
-    if remaining > 0:
-        for b in bowlers:
-            if remaining <= 0:
-                break
-            extra = min(remaining, max_per_bowler - plan.get(b.player_id, 0))
+            plan[p.player_id] = overs
+            left -= overs
+    if left > 0:  # not enough genuine overs: whoever bowls most goes past his usual
+        for p in sorted(xi, key=lambda p: (-_overs(p, total_overs), *_bowling_key(p))):
+            extra = min(cap - plan.get(p.player_id, 0), left)
             if extra > 0:
-                plan[b.player_id] = plan.get(b.player_id, 0) + extra
-                remaining -= extra
-
+                plan[p.player_id] = plan.get(p.player_id, 0) + extra
+                left -= extra
     return plan
 
 
-def racing_search(
-    candidates: list[list[PlayerOption]],
+def refine_by_simulation(
+    start: list[PlayerOption],
     evaluate_fn,
-    initial_sims: int = 1000,
-    rounds: int = 4,
-    alpha: float = 0.05,
-) -> tuple[list[PlayerOption], float, list[list[str]]]:
-    """
-    Successive halving: evaluate candidates, eliminate bottom half each round,
-    doubling simulation budget. Returns best XI, its WP, and tie set.
+    objective: _Objective,
+    n_trials: int = 30,
+) -> tuple[list[PlayerOption], list[list[PlayerOption]]]:
+    """Improve `start` one bench swap at a time against a simulated opponent.
 
-    evaluate_fn(xi, n_sims) -> float (win probability)
-    """
-    active = list(range(len(candidates)))
-    sims = initial_sims
-    scores = {}
+    Each step simulates the `n_trials` swaps the objective likes best (at most two per
+    incoming player, so the bench gets a hearing) on the same draws as the current XI,
+    and scores them by
 
-    for _rnd in range(rounds):
-        if len(active) <= 2:
+        win chance + win_per_run x objective
+
+    The simulator knows the opponent and the pitch; the objective carries what it does
+    not, such as whom the selectors trust. The best of many noisy estimates is
+    flattered by its luck, so the winner must win again, by `min_gain`, on fresh draws
+    (evaluate_fn.final) before the swap is made. Steps stop when it does not, or after
+    `search_seconds` on a slow host.
+
+    Returns the XI and the close alternatives met in the last step.
+    """
+    confirm = getattr(evaluate_fn, "final", evaluate_fn)
+    index = {p.player_id: i for i, p in enumerate(objective.players)}
+
+    def row(xi) -> np.ndarray:
+        return np.sort([index[p.player_id] for p in xi])
+
+    def players(r) -> list[PlayerOption]:
+        return [objective.players[i] for i in r]
+
+    def score(rows, sim, n) -> np.ndarray:
+        wp = np.array([sim(players(r), n) for r in rows])
+        return wp + _WIN_PER_RUN * objective(np.array(rows))
+
+    xi, close = row(start), []
+    stop_at = time.monotonic() + float(_OPT["search_seconds"])
+    for _ in range(int(_OPT["max_swaps"])):
+        if time.monotonic() > stop_at:
             break
-
-        for idx in active:
-            wp = evaluate_fn(candidates[idx], sims)
-            scores[idx] = wp
-
-        active.sort(key=lambda i: scores[i], reverse=True)
-        half = max(2, len(active) // 2)
-        active = active[:half]
-        sims *= 2
-
-    for idx in active:
-        scores[idx] = evaluate_fn(candidates[idx], sims)
-
-    best_idx = max(active, key=lambda i: scores[i])
-    best_xi = candidates[best_idx]
-    best_wp = scores[best_idx]
-
-    sorted_active = sorted(active, key=lambda i: scores[i], reverse=True)
-    tie_set = []
-    if len(sorted_active) > 1:
-        best_score = scores[sorted_active[0]]
-        for idx in sorted_active[1:]:
-            if abs(scores[idx] - best_score) < alpha:
-                tie_set.append([p.player_id for p in candidates[idx]])
-
-    return best_xi, best_wp, tie_set
+        swaps = objective.swaps(xi)
+        value = objective(swaps)
+        here = float(objective(xi[None])[0])
+        trials: list = []
+        used = dict.fromkeys(range(len(index)), 0)
+        for i in np.argsort(-value, kind="stable"):
+            if len(trials) == n_trials or value[i] < here - 100:  # breaks a composition rule
+                break
+            incoming = int(np.setdiff1d(swaps[i], xi)[0])
+            if used[incoming] < 2:
+                used[incoming] += 1
+                trials.append(np.sort(swaps[i]))
+        if not trials:
+            break
+        total = score([xi, *trials], evaluate_fn, _OPT["search_sims"])
+        order = np.argsort(-total[1:], kind="stable")
+        close = [players(trials[i]) for i in order if total[1 + i] > total[0] - _CLOSE][:5]
+        best = trials[order[0]]
+        if total[1 + order[0]] <= total[0] + _MIN_GAIN:
+            break
+        old, new = score([xi, best], confirm, _OPT["confirm_sims"])
+        if new <= old + _MIN_GAIN:
+            break
+        xi = best
+        close = []
+    return players(xi), close
 
 
 def compute_swap_matrix(
     xi: list[PlayerOption],
     bench: list[PlayerOption],
     evaluate_fn,
-    n_sims: int = 2000,
+    n_sims: int = 400,
 ) -> dict[str, dict[str, float]]:
     """For each bench player, compute delta WP if swapped in for each XI player."""
     base_wp = evaluate_fn(xi, n_sims)
@@ -456,62 +431,47 @@ def select_xi(
     swap_matrix: bool = True,
 ) -> SelectionResult:
     """
-    Full selection pipeline: ILP candidates → racing search → batting/bowling plans.
+    The best XI by the objective, improved against the opponent when there is one.
 
-    evaluate_fn(xi: list[PlayerOption], n_sims: int) -> float
-    If None, uses a simple rating-sum heuristic.
+    evaluate_fn(xi: list[PlayerOption], n_sims: int) -> float, the chance of beating
+    the opponent. None means no opponent: win_prob is then a 0-1 rating score. It may
+    carry `final` (the same on fresh draws) and `attack` (the bowlers it bowled with).
 
-    n_candidates: how many ILP candidates the racing search compares (default
-    params.yaml's optimizer.ilp_n_candidates). swap_matrix=False skips the
-    (bench x XI) swap table, which costs more simulations than the search
-    itself; the result then has an empty swap_matrix.
+    n_candidates: how many swaps each search step simulates (default params.yaml's
+    optimizer.n_trials). swap_matrix=False skips the (bench x XI) swap table, which
+    costs more simulations than the search itself; the result then has an empty
+    swap_matrix.
     """
-    opt_params = PARAMS["optimizer"]
-
+    _check_squad(squad, max_overseas)
+    n_trials = n_candidates or int(_OPT["n_trials"])
+    objective = _Objective(squad, max_overseas, total_overs, max_overs_per_bowler)
+    candidates = generate_candidate_xis(
+        squad, 1 if evaluate_fn else 4, max_overseas, total_overs, max_overs_per_bowler
+    )
     if evaluate_fn is None:
 
         def evaluate_fn(xi, n_sims=1000):
-            # Normalized average player quality in [0,1] — not a real win
-            # probability (there's no opponent to simulate against here),
-            # but it's reported to callers as `win_prob`, so it needs to
-            # stay in a plausible probability range rather than the old
-            # raw bat+bowl sum (unbounded, typically 40-150).
+            # Average normalised rating: there is no opponent to simulate, and callers
+            # report this as `win_prob` of kind "rating_score".
             return sum(_norm_bat(p.bat_rating) + _norm_bowl(p.bowl_rating) for p in xi) / (
                 2 * len(xi)
             )
 
-    candidates = generate_candidate_xis(
-        squad,
-        n_candidates=n_candidates or opt_params["ilp_n_candidates"],
-        max_overseas=max_overseas,
-    )
-
-    if len(candidates) == 1:
-        best_xi = candidates[0]
-        best_wp = evaluate_fn(best_xi, 1000)
-        tie_set: list[list[str]] = []
+        best_xi, close = candidates[0], candidates[1:]
     else:
-        best_xi, best_wp, tie_set = racing_search(
-            candidates,
-            evaluate_fn,
-            initial_sims=opt_params["racing_initial_sims"],
-            rounds=opt_params["racing_rounds"],
-            alpha=opt_params["tie_set_alpha"],
-        )
+        best_xi, close = refine_by_simulation(candidates[0], evaluate_fn, objective, n_trials)
 
-    if len(best_xi) != 11:
-        raise InfeasibleSelectionError(
-            f"Could not build a valid XI from this squad (best effort had {len(best_xi)} players)."
-        )
-
-    bench = [p for p in squad if p.player_id not in {x.player_id for x in best_xi}]
-
+    attack = getattr(evaluate_fn, "attack", None)
+    chosen = {p.player_id for p in best_xi}
+    bench = [p for p in squad if p.player_id not in chosen]
     return SelectionResult(
         xi=best_xi,
-        win_prob=best_wp,
+        win_prob=evaluate_fn(best_xi, _OPT["search_sims"]),
         batting_order=suggest_batting_order(best_xi),
-        bowling_plan=suggest_bowling_plan(best_xi, total_overs, max_overs_per_bowler),
-        tie_set=tie_set,
+        bowling_plan=suggest_bowling_plan(
+            best_xi, total_overs, max_overs_per_bowler, attack(best_xi) if attack else None
+        ),
+        tie_set=[[p.player_id for p in xi] for xi in close],
         swap_matrix=compute_swap_matrix(best_xi, bench, evaluate_fn)
         if bench and swap_matrix
         else {},

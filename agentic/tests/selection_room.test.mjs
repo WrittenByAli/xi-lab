@@ -102,7 +102,7 @@ class FakeApi {
       return FakeApi.json({ delta_wp: -0.05, ci_lower: -0.055, ci_upper: -0.044, n_sims: 10000, warnings: [], model_delta_wp: -0.037, model_team_a: { team1_win_prob: 0.773 } });
     }
     if (path === "/results") {
-      return FakeApi.json({ test_matches: 1043, accuracy: 0.6194, accuracy_ci95: [0.5896, 0.65], brier_score: 0.2195, baseline_brier: 0.25, test_period: "2026", confident_picks: { cutoff: 0.78, rule: "r", holdout_2026: { n: 249, accuracy: 0.8554, coverage: 0.2387 } } });
+      return FakeApi.json({ test_matches: 1043, accuracy: 0.6194, accuracy_ci95: [0.5896, 0.65], brier_score: 0.2195, baseline_brier: 0.25, test_period: "2026", confident_picks: { cutoff: 0.78, rule: "r", holdout_2026: { n: 249, accuracy: 0.8554, accuracy_ci95: [0.8063, 0.8937], coverage: 0.2387 } } });
     }
     if (path === "/publish" && method === "POST") {
       const entry = { ...body, published_at: "2026-12-27T10:00:00+00:00", sha256: "ab".repeat(32) };
@@ -439,8 +439,8 @@ test("the bridge's reads work with no page", async () => {
   // The record leads with firm calls, but never leaves out the overall figure.
   const keys = Object.keys(record).filter((k) => k !== "ok");
   assert.deepEqual(keys.slice(0, 3), ["format", "headline", "firm_call_accuracy"]);
-  assert.match(record.headline, /^When the model names a winner it was right 85\.5% of the time/);
-  assert.match(record.headline, /Across every held-out match it was right 61\.9% of the time\.$/);
+  assert.match(record.headline, /^When the model names a winner it was right 85\.5% \(95% range [\d.]+% to [\d.]+%\) of the time/);
+  assert.match(record.headline, /Across every held-out match it was right 61\.9% \(95% range 59% to 65%\) of the time\.$/);
   const unknown = await shared.get("get_squad").execute({ team: "Nowhere" }, {});
   assert.equal(unknown.ok, false);
   const log = await shared.get("get_public_log").execute({}, {});

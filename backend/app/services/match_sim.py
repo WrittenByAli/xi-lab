@@ -1,16 +1,8 @@
 """Full-match Monte Carlo used by the API routers.
 
-Why this exists instead of calling ``ml.simulate.engine.simulate_match``
-directly: ``simulate_match(team1_ctx, team2_batting, team2_bowling, ...)``
-never reads its ``team2_bowling`` argument. Its 2nd-innings context reuses
-``team1_ctx.bowling_attack`` (the attack that bowled at team1), so the
-chasing side bats against *its own* bowlers and the first-batting side's
-bowlers never affect the result. Every router that passed "the attack that
-bowls at team2" there had it silently ignored, which made /simulate,
-/compare and opponent-aware /recommend blind to the user's bowling.
-
-This module builds both innings from ``simulate_innings`` (the engine's
-vectorized primitive) with the correct attack on each side, keeps the same
+``ml.simulate.engine.simulate_match`` always has team1 batting first. This
+module builds both innings from ``simulate_innings`` with the correct attack
+on each side and the same day's conditions for both, keeps the same
 common-random-number seeding scheme (innings 1 on ``seed``, innings 2 on
 ``seed + 1``), and honours the toss:
 
@@ -27,7 +19,13 @@ from typing import Any, Literal
 
 import numpy as np
 
-from ml.simulate.engine import BattingCard, BowlingCard, MatchContext, simulate_innings
+from ml.simulate.engine import (
+    BattingCard,
+    BowlingCard,
+    MatchContext,
+    draw_days,
+    simulate_innings,
+)
 
 
 @dataclass
@@ -49,6 +47,7 @@ def _one_order(
     """Return (first_scores, second_scores) for n_sims matches where `first`
     bats first against `second`'s attack and `second` chases against
     `first`'s attack."""
+    day1, day2 = draw_days(n_sims, seed)
     inn1 = simulate_innings(
         MatchContext(
             batting_order=first.batting,
@@ -59,6 +58,7 @@ def _one_order(
         ),
         n_sims=n_sims,
         rng=np.random.default_rng(seed),
+        day=day1,
     )
     targets = inn1.scores.astype(np.int64) + 1
     inn2 = simulate_innings(
@@ -72,6 +72,7 @@ def _one_order(
         ),
         n_sims=n_sims,
         rng=np.random.default_rng(seed + 1),
+        day=day2,
     )
     return inn1.scores, inn2.scores
 

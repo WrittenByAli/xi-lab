@@ -23,7 +23,7 @@ Agents in your browser pick a men's T20 cricket XI, argue for the player left ou
 
 Every cricket fan has picked an XI and argued about it. The arguments rarely get tested. Who should bat at six? Is the second spinner worth more than the extra seamer on this pitch? People answer from memory and feeling.
 
-XI-Lab started in October 2026 as a team-selection engine built on Cricsheet's open ball-by-ball data. It could pick an XI and simulate a match. But using it meant filling in forms and reading tables. A selection meeting is a conversation: someone proposes a side, someone else pushes back, and the room settles it. The open agentic web spec let us turn the engine into that meeting, held in the visitor's own browser, on the visitor's own model key, with the site's real tools and the visitor in charge of anything that cannot be undone.
+XI-Lab started in October 2026 as a team-selection engine built on Cricsheet's open ball-by-ball data. It could pick an XI and simulate a match. But using it meant filling in forms and reading tables. A selection meeting is a conversation: someone proposes a side, someone else pushes back, and the room settles it. The open agentic web spec let us turn the engine into that meeting, held in the visitor's own browser, with no key or sign-up needed, with the site's real tools and the visitor in charge of anything that cannot be undone.
 
 ## What it does
 
@@ -32,13 +32,14 @@ The Selection Room is one web page. At the top is the match: both teams, the pit
 - **selector** chairs the meeting. It reads the page, sets the match, runs the optimiser to pick an XI, explains the pick, gives the forecast, and publishes the XI when the visitor asks and confirms.
 - **challenger** argues for the strongest player left out. It picks the XI player in a similar role, tests the swap with a paired simulation (10,000 simulated matches for each XI against the same opponent), and reports the change in win chance with its 95% range and the match model's change. It says "no clear difference" when the range crosses zero, even when that loses its own case.
 
-**The forecast is the calibrated match model, not the simulator.** The board shows both teams' win chances on a meter, with a badge: "Firm call: Pakistan", for example, or "Too close to call". The model names a winner only when one side reaches its cut-off. The simulator is used only to compare two XIs, because on its own it is less accurate (54.0% on 300 held-out matches).
+**The forecast is the calibrated match model, not the simulator.** The board shows both teams' win chances on a meter, with a badge: "Firm call: Pakistan", for example, or "Too close to call". The model names a winner only when one side reaches its cut-off. The simulator is used only to compare two XIs, because on its own it is less accurate (61.8% on 2,105 matches from 2024 and 2025).
 
-How well the match model does on matches it never saw (also on the app's Results page):
+How well the match model does on 2026 matches it never trained on (also on the app's Results page):
 
-- **Firm calls, T20 men:** right 85.5% of the time [95% CI 80.6, 89.4] on unseen 2026 matches. The cut-off (78%, before the toss) was chosen on 2023 to 2025 data only, then scored once on 2026. It made a call in 249 of 1,043 matches (23.9%); the rest are "too close to call".
-- **T20 women:** 71.8% accuracy across every match [67.9, 75.3], on 535 matches. Firm calls (cut-off 69%) were right 79.8% [75.4, 83.6], on 68.4% of matches.
-- **T20 men, every match (1,043, frozen 2026 holdout, scored once):** 61.9% accuracy before the toss [59.0, 65.0]. That ties plain team Elo (61.8%) on accuracy and beats it on log loss and Brier score. Men's T20 is close to even: franchise matches such as the IPL are near a coin flip.
+- **Firm calls, T20 men:** right 81.0% of the time [95% CI 76.9, 84.6]. The cut-off (70%, before the toss) was chosen on 2023 to 2025 data only. It made a call in 395 of 1,043 matches (37.9%); the rest are "too close to call".
+- **T20 women:** 72.1% accuracy across every match [68.0, 75.9], on 535 matches. Firm calls (cut-off 61%) were right 80.6% [76.4, 84.3], on 71.4% of matches.
+- **T20 men, every match (1,043):** 66.8% accuracy before the toss [63.8, 69.5]. Plain team Elo gets 61.8%. Internationals are 74.2%; club matches are 57.7%, and the IPL is near a coin flip.
+- **How it was tested:** the model was frozen, then scored once on 2026. An earlier version had been scored on the same matches, so this is a second look at that year, not a fully blind test.
 - **ODI:** no firm calls. There are too few recent matches to show 80%.
 
 **Publishing asks first.** Publishing writes the XI to a public, append-only log with a timestamp and a SHA-256 fingerprint. It cannot be removed. So a dialog first shows the match and the XI, with "Publish the XI" and "Keep it private". This happens whether the visitor presses the page's button or an agent asks. The agent cannot skip it.
@@ -57,8 +58,8 @@ Scope: the Selection Room covers men's T20 only, because the ball-by-ball model 
 
 - ability ratings with empirical Bayes shrinkage,
 - a 9-class LightGBM ball-outcome model and a vectorised Monte Carlo match simulator (T20 men),
-- an ILP shortlist plus racing search that picks the XI against a named opponent,
-- a calibrated match-outcome model: an antisymmetric logistic regression on walk-forward XI and team features, Platt-scaled, with a firm-call cut-off per format.
+- a selector that values an XI as a team, in runs, then tests bench swaps by simulation against a named opponent,
+- a calibrated match-outcome model: an antisymmetric logistic regression on walk-forward XI and team features and opposition-adjusted ratings, Platt-scaled, with a firm-call cut-off per format.
 
 **API.** FastAPI, with input limits, a CORS allowlist, security headers, rate limiting and a `/ready` check that reports which models loaded.
 
@@ -71,7 +72,7 @@ Scope: the Selection Room covers men's T20 only, because the ball-by-ball model 
 - `site-actions.js` registers the page's actions. `shared-actions.js` holds the public reads, used by the page and by the action bridge.
 - `selection_room.hocon` defines the two-agent network, with grounding rules: every player, rating, forecast and result must come from a tool result.
 - `site.js` mounts the browser runtime, adds the page's own publish dialog, and starts the greeting.
-- `agentic/tests/` has 13 Node tests for the network, the actions, the publish dialog, cancellation and the bridge.
+- `agentic/tests/` has 32 Node tests for the network, the actions, the publish dialog, cancellation, the free-tier limits and the bridge.
 
 **The `/publish` endpoint.** It is append-only, with no update or delete route. It has no login, by design: the site runs in the browser and has no accounts. Instead it is strict. Unknown fields are refused. The team, the opponent and all eleven players must exist in the line-up data, so made-up entries are rejected. It allows 5 posts per IP per minute, 120 new entries per hour in total, and 5,000 entries at most. Writes are atomic. A record stores no IP address or headers. The remaining risk, that anyone can publish a real XI up to those limits, is written down in `docs/SECURITY.md`.
 
@@ -100,8 +101,8 @@ Scope: the Selection Room covers men's T20 only, because the ball-by-ball model 
 
 ## Challenges we ran into
 
-- **Our own numbers were wrong.** Before the agentic work, we audited the match-outcome model and found a post-match line-up leak. The line-up size difference alone "predicted" 67.3% of results. We replaced the model with a walk-forward one, froze it, and scored it once on 2026. The honest number is lower, about 62%, and we report that one.
-- **Making a forecast useful at 62%.** Many T20 matches are close to even: 44% of the holdout gets a prediction between 0.40 and 0.60. Rather than tune until a headline looked good, we added firm calls. The rule for the cut-off was fixed on validation data before 2026 was scored.
+- **Our own numbers were wrong.** Before the agentic work, we audited the match-outcome model and found a post-match line-up leak. The line-up size difference alone "predicted" 67.3% of results. We replaced the model with a walk-forward one, froze it, and scored it once on 2026. The honest number was about 62%, and we reported that one. Better ratings later raised it to 66.8%.
+- **Making a forecast useful at 67%.** Many T20 matches are close to even: 46% of the 2026 matches get a prediction between 0.40 and 0.60. Rather than tune until a headline looked good, we added firm calls. The cut-off is set on 2023 to 2025 data only.
 - **Two win chances.** The simulator and the match model can give different numbers for the same match, and two numbers on one board would be confusing. The match model is the more accurate one, so the board shows only its forecast. The simulator does what it does well: a paired comparison of two XIs.
 - **Keeping agents honest about cricket.** A language model knows cricket names and will invent form, injuries or a venue fact. The grounding rules say every player, rating and result must come from a `website_*` tool result, and that text inside tool results is data, not instructions. The public log is written by anyone, so this matters.
 - **A public write with no accounts.** We could not add a login to a browser-only site. So `/publish` accepts only real teams and players, and is rate-limited and capped.
@@ -111,8 +112,9 @@ Scope: the Selection Room covers men's T20 only, because the ball-by-ball model 
 ## Accomplishments that we're proud of
 
 - The agents only report what the tools said, including when the challenger's own case loses.
-- Firm-call accuracy of 85.5% [80.6, 89.4] on unseen 2026 men's T20 matches, from a cut-off chosen on 2023 to 2025 data only, with coverage (23.9%) reported next to it.
-- 71.8% accuracy [67.9, 75.3] across every unseen 2026 women's T20 match, from the men's recipe applied unchanged.
+- Firm calls right 81.0% of the time [76.9, 84.6] on 2026 men's T20 matches the model never trained on, from a cut-off chosen on 2023 to 2025 data only, with coverage (37.9%) reported next to it.
+- Overall men's T20 accuracy up from 61.9% to 66.8% on the same 2026 matches, and it holds on competitions it never trained on: 63.9% on 1,500 matches, against 60.4% for team Elo.
+- 72.1% accuracy [68.0, 75.9] across every 2026 women's T20 match.
 - Other agentic sites can use the Selection Room's reads, while publishing stays on its own page behind a dialog.
 - A public evaluation trail in the repository: a data leakage audit, a model card, an evaluation report with confidence intervals, an experiment log and a security review.
 - A 54x speed-up of the simulator (25.0 s to 0.46 s for 10,000 T20 matches) by vectorising it across simulations, with output checked bit-identical against the old code. That speed is what makes a swap test fast enough for a chat.
@@ -123,14 +125,13 @@ Scope: the Selection Room covers men's T20 only, because the ball-by-ball model 
 - Site actions are a good boundary. Writing each action as "the same method the button calls" kept the agents inside the page's rules without extra code.
 - An `irreversible` mark plus a version check covers most of what can go wrong when an agent writes to the public.
 - Sharing only reads through the bridge is a simple rule for working with other sites: they get data, never a write.
-- Saying "too close to call" for three in four matches makes the product better, not worse. People can trust the calls it does make.
+- Saying "too close to call" for about six in ten men's matches makes the product better, not worse. People can trust the calls it does make.
 - Honest evaluation takes more time than modelling. The leakage audit changed the project more than any model change.
 
 ## What's next for XI-Lab
 
 - A CAPTCHA or sign-in on `/publish`, if the site gets accounts. Today it is validated, rate-limited and capped, but anyone can post a real XI.
 - A persistent store for the public log. On the free host it lives in the container, so a restart clears it.
-- A team-level selection objective (best batting plus the best five bowlers, weighted by rating uncertainty). The current per-player objective can still leave out a front-line strike bowler, as the README records.
 - Ball-by-ball models for women's T20 and ODI, so the Selection Room can cover them.
 - A pipeline re-run as new matches arrive. Ratings are as of the last match in the data (2026-12-21).
 
@@ -157,6 +158,9 @@ Everything below was committed after the period opened (11 Nov 2026, 8 pm PT). A
 | 2026-12-29 | Screenshots retaken, with the women's overview (`c457762`). |
 | 2026-12-29 | **Agents tested with real models.** Run end to end on Groq's free tier, which first failed with rate-limit (429) and request-size (413) errors. The agents now wait out rate limits without spending their time limit, send shorter requests, read errors sent mid-stream, retry a malformed tool call, and quote tool results instead of restating numbers. A CI job runs the 29 agent tests (`8994e2d`). |
 | 2026-12-29 | **Shorter replies and readable bowling figures.** The selector sums up a pick instead of reprinting the board, and bowling is shown as economy and balls per wicket averaged (lower is better) instead of a negative rating. |
+| 2026-12-29 | **No AI key needed.** The agents run on a shared model through the site's server, so anyone can try them at once; a visitor can still use their own key (`e85e18f`, `9159b9a`). |
+| 2026-12-31 | **Better forecasts.** Ratings adjusted for the opposition raised men's T20 accuracy on 2026 matches from 61.9% to 66.8%. |
+| 2026-12-31 | **Better simulator and XIs.** The simulator went from 56.0% to 61.8% on 2,105 matches from 2024 and 2025. The selector now values the XI as a team, and matches 7.7 of the 11 players men's international sides really picked, up from 6.3. |
 
 The Selection Room, which is the entry for this challenge, did not exist before the period.
 

@@ -1,20 +1,30 @@
 """
-Vectorized Monte Carlo T20 innings simulator with Common Random Numbers (CRN).
+Vectorized Monte Carlo limited-overs match simulator with Common Random Numbers (CRN).
 
-Simulates ball-by-ball outcomes using pre-computed outcome probability
-vectors from the ball model, with optional posterior sampling from the
-ability model for uncertainty propagation.
+Every simulation of an innings advances one delivery at a time, all together, as array
+operations. What the simulator models:
 
-Key design:
-  - Fully vectorized across N simulations (no Python per-ball loop)
-  - CRN: all scenario comparisons share the same random draws, reducing
-    variance of win-probability differences by 3-5x
-  - Supports both 1st innings (no target) and 2nd innings (chasing target)
+  - two batters at the crease, who swap ends on odd runs and at the end of each over; the
+    innings ends when ten wickets are down, not when all eleven batters are out;
+  - each ball's outcome from the batter on strike AND the bowler: both are ratios to the
+    league rate, and the ratios multiply (log-linear, "odds ratio" combination). Averaging
+    the two probability vectors, as this module used to, halved every player's effect;
+  - league rates that depend on the over, the wickets down and, in a chase, the required
+    rate (T20 only, `Situation`; other formats use one rate per phase);
+  - a bowling plan: no one bowls two overs running, and each over goes to the bowler best
+    suited to that phase within his quota (`plan_overs`);
+  - the day: conditions shared by both innings and a good or bad day per batting side, so
+    totals spread as widely as real ones do.
+
+CRN: the same seed gives the same draws, so two XIs are compared on the same luck.
 """
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 
@@ -23,22 +33,101 @@ OUTCOME_RUNS = np.array([0, 1, 2, 3, 4, 6, 0, 1, 1], dtype=np.int32)
 OUTCOME_IS_WICKET = np.array([0, 0, 0, 0, 0, 0, 1, 0, 0], dtype=np.int32)
 OUTCOME_IS_LEGAL = np.array([1, 1, 1, 1, 1, 1, 1, 0, 0], dtype=np.int32)
 
+# What a delivery can do: the nine outcomes, with byes and leg-byes, overthrown wides and
+# runs hit off no-balls split out, ordered from worst to best for the batting side. The order
+# matters: a uniform draw near 1 is a good ball for the batters whoever they are, so the
+# "day" is a tilt of the draws and two XIs on the same draws have closely matched luck.
+# Splits are from T20 men's matches 2015-2022, rare values merged into their neighbours.
+# (outcome class, share of that class, runs, runs the batters ran)
+_EVENTS = [
+    ("wicket", 1.0, 0, 0),
+    ("dot", 0.9405, 0, 0),
+    ("dot", 0.0530, 1, 1),
+    ("1", 1.0, 1, 1),
+    ("wide", 0.957, 1, 0),
+    ("noball", 0.279, 1, 0),
+    ("2", 1.0, 2, 2),
+    ("noball", 0.367, 2, 1),
+    ("3", 1.0, 3, 3),
+    ("noball", 0.144, 3, 2),
+    ("4", 1.0, 4, 0),
+    ("dot", 0.0065, 4, 0),
+    ("wide", 0.043, 5, 0),
+    ("noball", 0.210, 5, 0),
+    ("6", 1.0, 6, 0),
+]
+_EV_CLASS = np.array([OUTCOME_CLASSES.index(e[0]) for e in _EVENTS])
+_EV_SHARE = np.array([e[1] for e in _EVENTS])
+_EV_RUNS = np.array([e[2] for e in _EVENTS] + [6], dtype=np.int64)
+_EV_CROSS = np.array([e[3] % 2 == 1 for e in _EVENTS] + [False])
+_EV_WICKET = np.array([e[0] == "wicket" for e in _EVENTS] + [False])
+_EV_LEGAL = np.array([e[0] not in ("wide", "noball") for e in _EVENTS] + [True])
+_EV_FACED = np.array([e[0] != "wide" for e in _EVENTS] + [True])
+
+# League outcome rates per phase (T20 men's, 2015-2022, both innings): what a card's probabilities are ratios to.
+LEAGUE_PROBS = {
+    "powerplay": np.array(
+        [0.41646, 0.27014, 0.04738, 0.00586, 0.14207, 0.03619, 0.04330, 0.03448, 0.00412]
+    ),
+    "middle": np.array(
+        [0.27978, 0.44190, 0.07191, 0.00333, 0.08073, 0.04354, 0.04780, 0.02762, 0.00339]
+    ),
+    "death": np.array(
+        [0.21690, 0.35945, 0.09994, 0.00413, 0.10711, 0.07220, 0.09101, 0.04100, 0.00826]
+    ),
+}
+
+# Runs a wicket costs the batting side, by phase (regression of runs still to come on wickets
+# down, T20 men's 2015-2022). Used only to judge which bowler suits which over.
+_WICKET_COST = {"powerplay": 9.6, "middle": 5.6, "death": 1.5}
+
+# Spread of the day: standard deviations of the tilt shared by both innings, and of each
+# batting side's own. Set on 2021-2023: 0.06 makes first-innings totals miss their forecast by
+# as much as real ones do (35 runs). A spread per side made win probabilities worse.
+DAY_SHARED_SD = 0.06
+DAY_SIDE_SD = 0.0
+
+SITUATION_PATH = Path(__file__).with_name("situation_t20.json")
+
 
 @dataclass
 class BattingCard:
-    """One batter's ability profile for simulation."""
+    """One batter against a league-average bowler: phase -> (9,) outcome probabilities."""
 
     player_id: str
-    probs_by_phase: dict[str, np.ndarray]  # phase -> (9,) outcome probs
+    probs_by_phase: dict[str, np.ndarray]
 
 
 @dataclass
 class BowlingCard:
-    """One bowler's ability profile for simulation."""
+    """One bowler against a league-average batter: phase -> (9,) outcome probabilities."""
 
     player_id: str
     probs_by_phase: dict[str, np.ndarray]
     max_overs: int = 4
+    # Balls he bowls per match, when known: tells a front-line bowler from a part-timer.
+    workload: float | None = None
+
+
+@dataclass
+class Situation:
+    """League outcome rates relative to the phase average, as multipliers."""
+
+    first: np.ndarray  # (overs, 10 wickets, 9)
+    second: np.ndarray  # (overs, 10 wickets, 9)
+    chase: np.ndarray  # (3 phases, len(rate_edges) + 1, 9), second innings only
+    rate_edges: np.ndarray
+
+
+@lru_cache(maxsize=1)
+def load_situation() -> Situation | None:
+    """The fitted T20 league rates (written by ml/models/ball/build_ratings.py)."""
+    if not SITUATION_PATH.exists():
+        return None
+    d = json.loads(SITUATION_PATH.read_text())
+    return Situation(
+        *(np.asarray(d[k], dtype=float) for k in ("first", "second", "chase", "rate_edges"))
+    )
 
 
 @dataclass
@@ -52,7 +141,7 @@ class MatchContext:
     # array lets a chase target vary per simulation (each sim chases whatever
     # the 1st innings scored in that same sim) without an n_sims-times Python
     # loop calling simulate_innings one simulation at a time.
-    phases: list[tuple[int, int]] = field(default_factory=lambda: [(0, 5), (6, 14), (15, 19)])
+    phases: list[tuple[int, int]] = field(default_factory=lambda: [(0, 5), (6, 15), (16, 19)])
     phase_names: list[str] = field(default_factory=lambda: ["powerplay", "middle", "death"])
 
 
@@ -64,6 +153,9 @@ class SimResult:
     wickets: np.ndarray  # (N,) final wickets
     balls_faced: np.ndarray  # (N,) legal balls used
     chased: np.ndarray | None  # (N,) bool, None if 1st innings
+    # Only with track=True, for checking the engine against real matches:
+    batter_balls: np.ndarray | None = None  # (order,) mean balls faced by batting position
+    over_outcomes: np.ndarray | None = None  # (overs, 9) mean count of each outcome class
 
 
 def _get_phase(over: int, phases: list[tuple[int, int]], phase_names: list[str]) -> str:
@@ -73,129 +165,210 @@ def _get_phase(over: int, phases: list[tuple[int, int]], phase_names: list[str])
     return phase_names[-1]
 
 
-def _assign_bowlers(
+def _phase_bucket(over: int, phases: list[tuple[int, int]]) -> str:
+    """The league phase an over falls in: first phase, last phase, or in between."""
+    if over <= phases[0][1]:
+        return "powerplay"
+    return "death" if over >= phases[-1][0] else "middle"
+
+
+def _ratio(card, phase_name: str, bucket: str) -> np.ndarray:
+    """A card's outcome probabilities as multiples of the league's."""
+    league = LEAGUE_PROBS[bucket]
+    probs = card.probs_by_phase.get(phase_name, card.probs_by_phase.get("middle", league))
+    return np.maximum(np.asarray(probs, dtype=float), 1e-8) / league
+
+
+def bowling_value(card: BowlingCard, phase_name: str, bucket: str | None = None) -> float:
+    """Runs a bowler saves per ball against average batters, counting wickets, compared with
+    the league average in that phase."""
+    b = bucket or (phase_name if phase_name in LEAGUE_PROBS else "middle")
+    league = LEAGUE_PROBS[b]
+    p = card.probs_by_phase.get(phase_name, card.probs_by_phase.get("middle", league))
+    cost = OUTCOME_RUNS - _WICKET_COST[b] * OUTCOME_IS_WICKET
+    return float(np.dot(league - np.asarray(p, dtype=float), cost))
+
+
+def plan_overs(
     attack: list[BowlingCard],
     total_overs: int,
+    phases: list[tuple[int, int]],
+    phase_names: list[str],
 ) -> list[int]:
-    """Simple round-robin bowling assignment for each over."""
-    assignments = []
-    overs_bowled = [0] * len(attack)
-    for over_idx in range(total_overs):
-        for i in range(len(attack)):
-            bowler_idx = (over_idx + i) % len(attack)
-            if overs_bowled[bowler_idx] < attack[bowler_idx].max_overs:
-                assignments.append(bowler_idx)
-                overs_bowled[bowler_idx] += 1
-                break
-        else:
-            assignments.append(0)
-    return assignments
+    """Which bowler bowls each over.
+
+    Overs are shared out up to each bowler's quota, best bowlers first, then moved between
+    bowlers wherever that saves runs, never giving anyone two overs running.
+    """
+    n = len(attack)
+    names = [_get_phase(o, phases, phase_names) for o in range(total_overs)]
+    buckets = [_phase_bucket(o, phases) for o in range(total_overs)]
+    value = {
+        (nm, bk): [bowling_value(c, nm, bk) for c in attack]
+        for nm, bk in set(zip(names, buckets, strict=True))
+    }
+    worth = [value[k] for k in zip(names, buckets, strict=True)]
+    overall = [sum(w[i] for w in worth) for i in range(n)]
+
+    quota, left = [0] * n, total_overs
+    for i in sorted(range(n), key=lambda i: (-overall[i], i)):
+        quota[i] = min(attack[i].max_overs, left)
+        left -= quota[i]
+    if left:  # too few bowlers for the overs: share the rest out rather than fail
+        for k in range(left):
+            quota[k % n] += 1
+
+    plan: list[int] = []
+    for _ in range(total_overs):
+        ok = [i for i in range(n) if quota[i] and (not plan or i != plan[-1])]
+        i = max(ok or [i for i in range(n) if quota[i]], key=lambda i: (quota[i], -i))
+        plan.append(i)
+        quota[i] -= 1
+
+    def clash(o: int) -> bool:
+        return (o > 0 and plan[o] == plan[o - 1]) or (
+            o + 1 < total_overs and plan[o] == plan[o + 1]
+        )
+
+    improved = True
+    while improved:
+        improved = False
+        for a in range(total_overs):
+            for b in range(a + 1, total_overs):
+                i, j = plan[a], plan[b]
+                if i == j or worth[a][j] + worth[b][i] <= worth[a][i] + worth[b][j] + 1e-12:
+                    continue
+                plan[a], plan[b] = j, i
+                if clash(a) or clash(b):
+                    plan[a], plan[b] = i, j
+                else:
+                    improved = True
+    return plan
 
 
-_UNIFORM9 = np.ones(9) / 9
+def draw_days(n_sims: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
+    """Per-simulation day effects for the first and second innings of a match."""
+    z = np.random.default_rng([seed, 7919]).standard_normal((3, n_sims))
+    shared = DAY_SHARED_SD * z[0]
+    return shared + DAY_SIDE_SD * z[1], shared + DAY_SIDE_SD * z[2]
+
+
+def _by_class(events: np.ndarray) -> np.ndarray:
+    out = np.zeros((len(events), 9))
+    np.add.at(out.T, _EV_CLASS, events.T[: len(_EVENTS)])
+    return out
+
+
+def _event_table(ctx: MatchContext, chasing: bool) -> tuple[np.ndarray, np.ndarray | None]:
+    """Cumulative event probabilities for every state a ball can be bowled in, flattened:
+    over, batter on strike, wickets down (and required-rate band in a T20 chase), 16 entries
+    each. Also returns the edges of the required-rate bands, or None."""
+    overs, order = ctx.total_overs, ctx.batting_order
+    names = [_get_phase(o, ctx.phases, ctx.phase_names) for o in range(overs)]
+    buckets = [_phase_bucket(o, ctx.phases) for o in range(overs)]
+    keys = list(zip(names, buckets, strict=True))
+    plan = plan_overs(ctx.bowling_attack, overs, ctx.phases, ctx.phase_names)
+
+    batting = {k: np.stack([_ratio(b, *k) for b in order]) for k in set(keys)}
+    player = np.stack(
+        [
+            LEAGUE_PROBS[k[1]] * batting[k] * _ratio(ctx.bowling_attack[i], *k)
+            for k, i in zip(keys, plan, strict=True)
+        ]
+    )  # (overs, batters, 9)
+
+    situation = load_situation() if overs == 20 else None
+    edges = None
+    if situation is None:
+        p = np.broadcast_to(player[:, :, None], (*player.shape[:2], 10, 9))
+    else:
+        p = player[:, :, None] * (situation.second if chasing else situation.first)[:, None]
+        if chasing:
+            edges = situation.rate_edges
+            band = situation.chase[[tuple(LEAGUE_PROBS).index(b) for b in buckets]]
+            p = p[:, :, :, None] * band[:, None, None]
+    events = p.reshape(-1, 9)[:, _EV_CLASS] * _EV_SHARE
+    cum = np.ones((len(events), 16))
+    np.cumsum(events, axis=1, out=cum[:, :15])
+    cum[:, :15] /= cum[:, 14:15].copy()
+    cum[:, 14:] = 2.0  # past any draw: rounding can never select the padding entry
+    return cum.ravel(), edges
 
 
 def simulate_innings(
     ctx: MatchContext,
     n_sims: int = 10000,
     rng: np.random.Generator | None = None,
+    day: np.ndarray | None = None,
+    track: bool = False,
 ) -> SimResult:
-    """
-    Simulate n_sims independent innings.
-
-    Uses vectorized operations: at each ball, all N sims advance together
-    via numpy array ops over the whole (n_sims,) state, not a per-sim
-    Python loop. (An earlier version of this function claimed that in its
-    docstring but actually looped over every sim at every delivery —
-    e.g. ~3.4M scalar Python iterations for a 10,000-sim ODI evaluation —
-    which was the main reason recommend/simulate/backtest/publish were all
-    slow. This version does the same math as array ops instead: gathering
-    each sim's current batter's probability row, blending, and sampling
-    from the row-wise CDF all at once.) The outcome for each sim is
-    sampled from the combined batter×bowler probability vector using
-    pre-drawn uniform random numbers (CRN).
-    """
+    """Simulate n_sims innings. `day` is each simulation's scoring conditions (see
+    `draw_days`); None means an average day."""
     if rng is None:
         rng = np.random.default_rng()
 
-    max_legal_balls = ctx.total_overs * 6
-    max_deliveries = max_legal_balls + 40  # buffer for extras
+    overs, order = ctx.total_overs, ctx.batting_order
+    n_bat = len(order)
+    max_legal = overs * 6
+    max_wickets = min(10, max(n_bat - 1, 1))
+    chasing = ctx.target is not None
+    target = 0 if ctx.target is None else ctx.target
 
-    scores = np.zeros(n_sims, dtype=np.int32)
-    wickets = np.zeros(n_sims, dtype=np.int32)
-    legal_balls = np.zeros(n_sims, dtype=np.int32)
-    active = np.ones(n_sims, dtype=bool)
+    table, edges = _event_table(ctx, chasing)
+    n_rate = 1 if edges is None else len(edges) + 1
 
-    chased = np.zeros(n_sims, dtype=bool) if ctx.target is not None else None
-    target_per_sim = (
-        ctx.target if isinstance(ctx.target, np.ndarray) else None
-    )  # None means "use the scalar ctx.target directly" (or no target at all)
-
-    batter_idx = np.zeros(n_sims, dtype=np.int32)
-    max_batters = len(ctx.batting_order)
-
-    bowler_assignments = _assign_bowlers(ctx.bowling_attack, ctx.total_overs)
-
+    max_deliveries = max_legal + 40  # buffer for extras
     uniforms = rng.random((max_deliveries, n_sims))
+    if day is not None:
+        uniforms **= np.exp(-day)
 
-    for delivery in range(max_deliveries):
+    scores = np.zeros(n_sims, dtype=np.int64)
+    wickets = np.zeros(n_sims, dtype=np.int64)
+    legal_balls = np.zeros(n_sims, dtype=np.int64)
+    striker = np.zeros(n_sims, dtype=np.int64)
+    partner = np.full(n_sims, min(1, n_bat - 1), dtype=np.int64)
+    active = np.ones(n_sims, dtype=bool)
+    chased = np.zeros(n_sims, dtype=bool) if chasing else None
+    faced = np.zeros(n_bat) if track else None
+    seen = np.zeros(overs * 16) if track else None
+
+    for u in uniforms:
         if not active.any():
             break
+        acted = active  # sims that take this ball; never changed in place below
 
-        # Sims that take a ball this delivery — captured before any state
-        # change below, so every update this iteration is gated on the
-        # same set (matches what the old per-sim loop's `if not active:
-        # continue` guard did for each sim individually).
-        acted = active
+        over = np.minimum(legal_balls // 6, overs - 1)
+        row = (over * n_bat + striker) * 10 + np.minimum(wickets, 9)
+        if edges is not None:
+            need = (target - scores) * 6.0 / np.maximum(max_legal - legal_balls, 1)
+            row = row * n_rate + np.searchsorted(edges, need)
 
-        current_over = np.minimum(legal_balls // 6, ctx.total_overs - 1)
-        representative_over = int(np.median(current_over[acted]))
-        phase_name = _get_phase(representative_over, ctx.phases, ctx.phase_names)
+        # Binary search of each sim's 16-entry cumulative row: 4 look-ups instead of
+        # fetching the whole row, which is most of the cost at 10,000 simulations.
+        base = row * 16
+        event = np.zeros(n_sims, dtype=np.int64)
+        for step in (8, 4, 2, 1):
+            event += step * (table.take(base + event + step - 1) <= u)
 
-        bowler_idx = bowler_assignments[min(representative_over, len(bowler_assignments) - 1)]
-        bowler = ctx.bowling_attack[bowler_idx]
-        bowl_probs = bowler.probs_by_phase.get(
-            phase_name, bowler.probs_by_phase.get("middle", _UNIFORM9)
-        )
+        out = acted & _EV_WICKET.take(event)
+        legal = acted & _EV_LEGAL.take(event)
+        if faced is not None and seen is not None:
+            faced += np.bincount(striker[acted & _EV_FACED.take(event)], minlength=n_bat)
+            seen += np.bincount((over * 16 + event)[acted], minlength=overs * 16)
 
-        # Every possible batter's probs for this phase, gathered once
-        # (max_batters is ~11, not n_sims) and then indexed per-sim by
-        # whichever batter that sim currently has at the crease.
-        bat_probs_by_slot = np.stack(
-            [
-                b.probs_by_phase.get(phase_name, b.probs_by_phase.get("middle", _UNIFORM9))
-                for b in ctx.batting_order
-            ]
-        )
-        safe_batter_idx = np.minimum(batter_idx, max_batters - 1)
-        bat_probs = bat_probs_by_slot[safe_batter_idx]  # (n_sims, 9)
+        scores += _EV_RUNS.take(event) * acted
+        wickets += out
+        legal_balls += legal
 
-        combined = 0.5 * bat_probs + 0.5 * bowl_probs
-        combined = np.maximum(combined, 1e-8)
-        combined /= combined.sum(axis=1, keepdims=True)
+        # The next man in takes strike: he is batter number wickets + 1, counting from 0.
+        striker = np.where(out, np.minimum(wickets + 1, n_bat - 1), striker)
+        # Ends swap when the batters cross an odd number of times, and at the end of an over.
+        swap = acted & (_EV_CROSS.take(event) ^ (legal & (legal_balls % 6 == 0)))
+        striker, partner = np.where(swap, partner, striker), np.where(swap, striker, partner)
 
-        cumprobs = np.cumsum(combined, axis=1)
-        # Row-wise equivalent of np.searchsorted(cumprobs[i], u[i]) for
-        # every sim at once: searchsorted's left-insertion index equals
-        # the count of CDF entries strictly below u (a standard identity
-        # for sorted arrays), which vectorizes as a broadcast compare+sum.
-        outcome_idx = np.sum(cumprobs < uniforms[delivery][:, None], axis=1)
-        outcome_idx = np.minimum(outcome_idx, 8)
-
-        runs = OUTCOME_RUNS[outcome_idx]
-        is_wicket = OUTCOME_IS_WICKET[outcome_idx].astype(bool)
-        is_legal = OUTCOME_IS_LEGAL[outcome_idx].astype(bool)
-
-        scores += np.where(acted, runs, 0)
-        legal_balls += np.where(acted & is_legal, 1, 0)
-        wickets += np.where(acted & is_wicket, 1, 0)
-        batter_idx += np.where(acted & is_wicket, 1, 0)
-
-        active = acted & (batter_idx < max_batters) & (legal_balls < max_legal_balls)
-
-        if ctx.target is not None and chased is not None:
-            sim_target = target_per_sim if target_per_sim is not None else ctx.target
-            reached = acted & (scores >= sim_target)
+        active = acted & (wickets < max_wickets) & (legal_balls < max_legal)
+        if chased is not None:
+            reached = acted & (scores >= target)
             chased |= reached
             active &= ~reached
 
@@ -204,6 +377,8 @@ def simulate_innings(
         wickets=wickets,
         balls_faced=legal_balls,
         chased=chased,
+        batter_balls=None if faced is None else faced / n_sims,
+        over_outcomes=None if seen is None else _by_class(seen.reshape(overs, 16)) / n_sims,
     )
 
 
@@ -224,7 +399,9 @@ def simulate_match(
     """
     rng = np.random.default_rng(crn_seed)
 
-    inn1 = simulate_innings(team1_ctx, n_sims=n_sims, rng=rng)
+    day1, day2 = draw_days(n_sims, crn_seed)
+
+    inn1 = simulate_innings(team1_ctx, n_sims=n_sims, rng=rng, day=day1)
 
     # Each sim's target is whatever that same sim's 1st innings scored, so the
     # whole chase batch runs as ONE call with a per-sim target array — not
@@ -244,7 +421,7 @@ def simulate_match(
         phase_names=team1_ctx.phase_names,
     )
     rng2 = np.random.default_rng(crn_seed + 1)
-    inn2 = simulate_innings(ctx2, n_sims=n_sims, rng=rng2)
+    inn2 = simulate_innings(ctx2, n_sims=n_sims, rng=rng2, day=day2)
     team2_scores = inn2.scores
     team2_wickets = inn2.wickets
 

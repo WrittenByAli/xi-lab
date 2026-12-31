@@ -1,0 +1,258 @@
+{
+  "format": "t20",
+  "gender": "male",
+  "feature_config_name": "fc_hl180_k4",
+  "feature_config": {
+    "half_life_days": 180.0,
+    "player_k": 4.0,
+    "team_k": 8.0,
+    "newcomer_offset": -30.0,
+    "shrink_balls": 120.0,
+    "shrink_outs": 4.0,
+    "form_half_life_matches": 8.0,
+    "elo_scale": 400.0
+  },
+  "rating_config": {
+    "half_life_days": 1460.0,
+    "lam_player": 800.0,
+    "lam_team": 50.0,
+    "lam_match": 150.0,
+    "usage_half_life_days": 365.0,
+    "usage_prior": 2.0,
+    "margin_half_life_days": 1460.0,
+    "margin_lam_player": 40.0,
+    "margin_lam_team": 2.0,
+    "margin_lam_home": 5.0,
+    "margin_cap": 60.0,
+    "min_weight": 0.02,
+    "refit": "W"
+  },
+  "models": {
+    "pre_toss": {
+      "kind": "segmented",
+      "international": {
+        "kind": "logit",
+        "features": [
+          "d_p_elo_mean",
+          "d_p_elo_top6",
+          "d_bat_rpb",
+          "d_bat_avg",
+          "d_bat_index",
+          "d_bowl_cpb",
+          "d_bowl_wpb",
+          "d_exp_log_matches",
+          "d_n_newcomers",
+          "d_bowl_depth",
+          "d_t_elo",
+          "d_city_share",
+          "d_venue_share",
+          "d_team_log_matches",
+          "h2h",
+          "d_rv_bat",
+          "d_rv_bowl",
+          "d_mg_player",
+          "d_mg_team",
+          "home"
+        ],
+        "C": 1.0,
+        "platt": true
+      },
+      "club": {
+        "kind": "logit",
+        "features": [
+          "d_p_elo_mean",
+          "d_p_elo_top6",
+          "d_bat_rpb",
+          "d_bat_avg",
+          "d_bat_index",
+          "d_bowl_cpb",
+          "d_bowl_wpb",
+          "d_exp_log_matches",
+          "d_n_newcomers",
+          "d_bowl_depth",
+          "d_t_elo",
+          "d_city_share",
+          "d_venue_share",
+          "d_team_log_matches",
+          "h2h",
+          "d_rv_bat",
+          "d_rv_bowl",
+          "d_mg_player",
+          "d_mg_team",
+          "home"
+        ],
+        "C": 1.0,
+        "platt": true
+      }
+    },
+    "post_toss": {
+      "kind": "segmented",
+      "international": {
+        "kind": "logit",
+        "features": [
+          "d_p_elo_mean",
+          "d_p_elo_top6",
+          "d_bat_rpb",
+          "d_bat_avg",
+          "d_bat_index",
+          "d_bowl_cpb",
+          "d_bowl_wpb",
+          "d_exp_log_matches",
+          "d_n_newcomers",
+          "d_bowl_depth",
+          "d_t_elo",
+          "d_city_share",
+          "d_venue_share",
+          "d_team_log_matches",
+          "h2h",
+          "d_rv_bat",
+          "d_rv_bowl",
+          "d_mg_player",
+          "d_mg_team",
+          "home",
+          "bat_first_a"
+        ],
+        "C": 1.0,
+        "platt": true
+      },
+      "club": {
+        "kind": "logit",
+        "features": [
+          "d_p_elo_mean",
+          "d_p_elo_top6",
+          "d_bat_rpb",
+          "d_bat_avg",
+          "d_bat_index",
+          "d_bowl_cpb",
+          "d_bowl_wpb",
+          "d_exp_log_matches",
+          "d_n_newcomers",
+          "d_bowl_depth",
+          "d_t_elo",
+          "d_city_share",
+          "d_venue_share",
+          "d_team_log_matches",
+          "h2h",
+          "d_rv_bat",
+          "d_rv_bowl",
+          "d_mg_player",
+          "d_mg_team",
+          "home",
+          "bat_first_a"
+        ],
+        "C": 1.0,
+        "platt": true
+      }
+    }
+  },
+  "selection_basis": "v2 recipe unchanged; added competitions used for ratings and as training rows; no tuning",
+  "validation_metrics": {
+    "pre_toss": {
+      "validation_2023_2025": {
+        "n": 2946,
+        "ll_a": 0.59367,
+        "ll_b": 0.59204,
+        "d_ll": -0.00163,
+        "d_ll_ci": [
+          -0.00485,
+          0.00157
+        ],
+        "acc_a": 0.6572,
+        "acc_b": 0.6514,
+        "d_acc": -0.0058,
+        "d_acc_ci": [
+          -0.01494,
+          0.00305
+        ]
+      },
+      "confirmation_2020_2022": {
+        "n": 1884,
+        "ll_a": 0.65081,
+        "ll_b": 0.63954,
+        "d_ll": -0.01127,
+        "d_ll_ci": [
+          -0.01888,
+          -0.00373
+        ],
+        "acc_a": 0.604,
+        "acc_b": 0.6131,
+        "d_acc": 0.009,
+        "d_acc_ci": [
+          -0.00478,
+          0.02282
+        ]
+      },
+      "all_2020_2025": {
+        "n": 4830,
+        "ll_a": 0.61596,
+        "ll_b": 0.61057,
+        "d_ll": -0.00539,
+        "d_ll_ci": [
+          -0.009,
+          -0.00176
+        ],
+        "acc_a": 0.6364,
+        "acc_b": 0.6364,
+        "d_acc": 0.0,
+        "d_acc_ci": [
+          -0.00725,
+          0.00745
+        ]
+      }
+    },
+    "post_toss": {
+      "validation_2023_2025": {
+        "n": 2946,
+        "ll_a": 0.59318,
+        "ll_b": 0.5907,
+        "d_ll": -0.00248,
+        "d_ll_ci": [
+          -0.00577,
+          0.00083
+        ],
+        "acc_a": 0.6599,
+        "acc_b": 0.6572,
+        "d_acc": -0.0027,
+        "d_acc_ci": [
+          -0.01154,
+          0.00679
+        ]
+      },
+      "confirmation_2020_2022": {
+        "n": 1884,
+        "ll_a": 0.65197,
+        "ll_b": 0.64157,
+        "d_ll": -0.01039,
+        "d_ll_ci": [
+          -0.01798,
+          -0.00293
+        ],
+        "acc_a": 0.6178,
+        "acc_b": 0.6109,
+        "d_acc": -0.0069,
+        "d_acc_ci": [
+          -0.02017,
+          0.00637
+        ]
+      },
+      "all_2020_2025": {
+        "n": 4830,
+        "ll_a": 0.61611,
+        "ll_b": 0.61054,
+        "d_ll": -0.00557,
+        "d_ll_ci": [
+          -0.0092,
+          -0.00195
+        ],
+        "acc_a": 0.6435,
+        "acc_b": 0.6391,
+        "d_acc": -0.0043,
+        "d_acc_ci": [
+          -0.01201,
+          0.00331
+        ]
+      }
+    }
+  },
+  "data": "extended: data/interim plus D:/xi-fresh/leagues (ml/experiments/ext_data.py)"
+}

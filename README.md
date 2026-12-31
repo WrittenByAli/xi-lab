@@ -19,7 +19,7 @@ team's current roster or its all-time player pool.
 | Monthly as-of player snapshots and ability ratings | T20 men and women; ratings now run to the latest data month (they used to stop at 2023-12) |
 | Calibrated match-outcome model (`ml/models/match`) | T20 men, T20 women, ODI men, ODI women |
 | Ball-outcome model + Monte Carlo simulator | T20 men only |
-| ILP optimiser + racing search | All formats for rating-based selection; opponent-aware selection needs the simulator (T20 men) |
+| XI selector (team-level objective + swap search) | All formats without an opponent; opponent-aware selection needs the simulator (T20 men) |
 | FastAPI backend | 9 routers; input limits, CORS allowlist, security headers, `/ready` |
 | React frontend | 6 pages; Playwright e2e at desktop, tablet and mobile |
 | Tests | see [Testing](#testing) |
@@ -81,7 +81,7 @@ MODELS    A. Ability ratings (empirical Bayes shrinkage, as-of priors)
           C. Ball-outcome model (LightGBM 9-class) → Monte Carlo simulator
              (score distributions, paired XI comparisons)
           D. Batting-order + bowling-allocation policies
-          E. Selection optimiser (ILP shortlist → racing search → tie set)
+          E. Selection optimiser (team objective in runs → simulated swap search → tie set)
 EVAL      Rolling-origin validation (2023, 2024, 2025) + a frozen 2026 holdout
 SERVING   FastAPI backend + React/TypeScript frontend
 DEPLOY    Docker (runtime / bundled targets), Render, Fly.io, GitHub Actions CI
@@ -89,7 +89,7 @@ DEPLOY    Docker (runtime / bundled targets), Render, Fly.io, GitHub Actions CI
 
 The headline win probability comes from model B. The simulator (C) is still
 used for score ranges and for ranking XIs against an opponent, but on its own
-it scored 54.0% on 300 held-out matches (docs/MODEL_EVALUATION.md).
+it scored 61.8% on 2,105 held-out matches from 2024-25 (docs/MODEL_EVALUATION.md).
 
 ---
 
@@ -151,7 +151,7 @@ uvicorn backend.app.main:app --reload
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/health` | GET | Liveness check |
-| `/recommend` | POST | Best XI from squad (ILP + racing search); response includes `warnings` for degenerate squads (e.g. no recognized keeper) |
+| `/recommend` | POST | Best XI from squad (team objective + simulated swaps); response includes `warnings` for degenerate squads (e.g. no recognized keeper) |
 | `/simulate` | POST | Match simulation with score distributions |
 | `/predict` | POST | Calibrated match-outcome probability (T20/ODI, men's and women's) |
 | `/ready` | GET | Readiness: which artifacts and models are available, with versions |
@@ -173,7 +173,7 @@ Interactive docs at `http://localhost:8000/docs`.
 
 A scheduled GitHub Action (`publish_prediction.yml`) runs
 `ml/optimize/publish.py` before a real match: given a squad, opponent,
-venue, and toss/pitch context, it runs the same ILP + racing search +
+venue, and toss/pitch context, it runs the same selector +
 context-aware simulator the `/recommend` endpoint uses, then commits the
 XI, win probability, batting order, bowling plan, and swap matrix to
 `live/predictions/<team>_vs_<opponent>_<date>.json` and tags a GitHub
@@ -216,63 +216,74 @@ All pages support T20/ODI/Test format toggle, and men's/women's.
 
 All numbers come from `docs/MODEL_EVALUATION.md`. Protocol: every feature is
 computed walk-forward (only matches strictly before the one being predicted).
-Model selection used rolling folds 2023, 2024 and 2025. The final model was
-frozen and then scored **once** on every match from 2026-01-01 onwards.
+Model selection used rolling folds 2023, 2024 and 2025. The T20 model is now version 2 (30 December
+2026). It was chosen on 2023–25, confirmed on 2020–22, frozen, and scored **once** on every match
+from 2026-01-01 onwards. Version 1 had been scored on the same 2026 matches three days earlier, so
+for version 2 this is a second look at that year, not a fully blind test.
 
-**Headline results, on 2026 matches the model never saw:**
+**Headline results, on 2026 matches the model never trained on:**
 
 | | Accuracy [95% CI] | Matches |
 |---|---|---|
-| Firm calls, T20 men (the app names a winner) | **85.5%** [80.6, 89.4] | 249 of 1,043 (24%) get a call |
-| Firm calls, T20 women | **79.8%** [75.4, 83.6] | 366 of 535 (68%) get a call |
-| T20 women, every match | **71.8%** [67.9, 75.3] | 535 |
-| T20 men, every match | 61.9% [59.0, 65.0] | 1,043 |
+| Firm calls, T20 men (the app names a winner) | **81.0%** [76.9, 84.6] | 395 of 1,043 (38%) get a call |
+| Firm calls, T20 women | **80.6%** [76.4, 84.3] | 382 of 535 (71%) get a call |
+| T20 women, every match | **72.1%** [68.0, 75.9] | 535 |
+| T20 men, every match | **66.8%** [63.8, 69.5] | 1,043 |
 
 A firm call is made only when the model is sure enough; otherwise the app says "too close to
-call". The cut-off was fixed on 2023–25 data before 2026 was scored. Firm-call accuracy is not
-overall accuracy: across every men's T20 match the model is right 61.9% of the time.
+call". The cut-off was fixed on 2023–25 data. Firm-call accuracy is not overall accuracy: across
+every men's T20 match the model is right 66.8% of the time.
 
-### T20 men, frozen 2026 holdout (n = 1,043, 95% bootstrap CIs)
+### T20 men, 2026 holdout (n = 1,043, 95% bootstrap CIs)
 
 | Model | Accuracy | Brier | Log loss |
 |---|---|---|---|
 | Always the side batting first (validation) | 52.4% | — | 0.692 |
 | Original logistic (shipped weights) | 58.0% [54.9, 61.1] | — | 0.676 |
 | Plain team Elo | 61.8% | — | 0.641 |
-| **Match-outcome model, pre-toss** | **61.9% [59.0, 65.0]** | 0.2195 [0.2085, 0.2305] | 0.623 [0.597, 0.650] |
-| Match-outcome model, post-toss | 62.5% [59.5, 65.6] | 0.2192 | 0.622 |
+| Match-outcome model v1, pre-toss | 61.9% [59.0, 65.0] | 0.2195 [0.2085, 0.2305] | 0.623 [0.597, 0.650] |
+| **Match-outcome model v2, pre-toss** | **66.8% [63.8, 69.5]** | **0.2041 [0.1941, 0.2148]** | **0.583 [0.558, 0.610]** |
+| Match-outcome model v2, post-toss | 65.9% [62.8, 68.7] | 0.2036 | 0.582 |
 
-Balanced accuracy 0.619, macro F1 0.619, ECE 0.069. By subset: internationals
-67.9% (n=577), franchise/domestic 54.5% (n=466; IPL 49.3%, n=73). When the
-model is at least 75% confident (30% of matches), it is right 79.7% of the time.
+Version 2 is 4.9 points [2.5, 7.2] more accurate than version 1 on the same matches. Balanced
+accuracy 0.667, macro F1 0.667, ECE 0.051. By subset: internationals 74.2% (n=577),
+franchise/domestic 57.7% (n=466; IPL 52.1%, n=73). When the model is at least 75% confident (32%
+of matches), it is right 85.1% of the time.
 
-**Firm calls.** The app names a winner only when the model is sure enough, and shows
-"too close to call" otherwise. The cut-off was chosen on 2023–25 data only (the lowest one
-where 2025's firm calls were at least 80% right even at the bottom of their 95% interval),
-then scored once on 2026:
+**What changed in version 2.** Players and teams now get ratings adjusted for who they played
+against (ridge regressions on every ball and on margins, refitted weekly on earlier matches only),
+and internationals and club matches have separate weights.
+
+**Firm calls.** The cut-off is the lowest one where 2025's firm calls were at least 80% right even
+at the bottom of their 95% interval. The rule is the same as for version 1:
 
 | | Cut-off | Firm-call accuracy, 2026 [95% CI] | Matches with a call |
 |---|---|---|---|
-| T20 men, pre-toss | 78% | **85.5%** [80.6, 89.4] | 249 of 1,043 (24%) |
-| T20 men, post-toss | 80% | **87.8%** [82.9, 91.5] | 222 of 1,043 (21%) |
-| T20 women, pre-toss | 69% | **79.8%** [75.4, 83.6] | 366 of 535 (68%) |
+| T20 men, pre-toss | 70% | **81.0%** [76.9, 84.6] | 395 of 1,043 (38%) |
+| T20 men, post-toss | 70% | **80.9%** [76.7, 84.4] | 397 of 1,043 (38%) |
+| T20 women, pre-toss | 61% | **80.6%** [76.4, 84.3] | 382 of 535 (71%) |
+| T20 women, post-toss | 58% | **79.2%** [75.0, 82.8] | 408 of 535 (76%) |
 | ODI | — | no firm calls (too few recent matches to show 80%) | — |
 
-This is accuracy on the calls the app makes, not on every match. See section 8 of
+Version 1's men's calls were right 85.5% of the time, but it made one in only 24% of matches.
+Version 2 calls 395 matches instead of 249. See section 8 of
 [docs/MODEL_EVALUATION.md](docs/MODEL_EVALUATION.md) for the rule and its caveats.
 
-**The 75–80% target is not met overall, and the audit explains why it is not
-realistic for pre-match T20 prediction from public data.** Many matches are
-close to even: 44% of the holdout gets a prediction within 0.40–0.60, and a
-perfectly calibrated version of this model would be expected to score about 64%.
-The old pipeline's numbers were partly inflated by a post-match line-up leak:
-the line-up-size difference alone "predicts" 67.3% (see the leakage audit).
+**Does it generalise?** On 1,500 men's matches from competitions that are not in the training data
+(all before 2026) it was right 63.9% [61.4, 66.3] of the time, 3.1 points [0.4, 5.7] better than
+team Elo. Accuracy on its own training matches is lower than on the years that follow, so it is not
+memorising: 60.2% against 65.7%, a rise plain Elo shows too.
 
-### Other formats (same recipe, not re-tuned; 2026 holdout, pre-toss)
+**75–80% on every match is not realistic for pre-match T20 prediction from public data.** Many
+matches are close to even: 46% of the 2026 matches get a prediction within 0.40–0.60. Men's club
+cricket looks capped near 57–60%. The old pipeline's numbers were partly inflated by a post-match
+line-up leak: the line-up-size difference alone "predicts" 67.3% (see the leakage audit).
+
+### Other formats (2026 holdout, pre-toss; ODI and Test use the version 1 recipe)
 
 | Format | n | Accuracy [95% CI] |
 |---|---|---|
-| T20 women | 535 | 71.8% [67.9, 75.3] |
+| T20 women (v2) | 535 | 72.1% [68.0, 75.9] |
 | ODI men | 150 | 57.3% [49.3, 64.7] |
 | ODI women | 56 | 76.8% [66.1, 89.3] |
 | Test men | 26 | 50.0% (draws not modelled; not served) |
@@ -442,27 +453,15 @@ so a deployment must ship them, for example with the `bundled` image target.
   front-line bowlers (`params.yaml` `optimizer.min_frontline_bowlers`).
   The selector's bowling scale was re-based on the real rating spread
   (−20 → 0, −11 → 1; the old one assumed non-bowlers at −50 to −110).
-  **Still open:** the objective adds per-player scores, so a batter with a
-  small, lucky bowling sample (Rinku Singh at −14.9) scores like a specialist
-  even though he will rarely bowl, and India's recommended XI still leaves out
-  Bumrah and Varun Chakravarthy. Fixing it needs a team-level objective (best
-  batting plus best five bowlers, with each bowling rating weighted by its
-  uncertainty) that is checked against real results. That has not been done.
-- **Remaining, deliberately not fixed (earlier round):** even with both of the above
-  corrected, the objective still sums normalized bat + bowl in equal
-  weight, which structurally favors all-rounders over pure specialists —
-  a specialist's weak secondary skill drags their sum below an
-  all-rounder's two merely-good skills, even when the specialist is
-  elite at the one thing the XI needs them for. In the same India-vs-
-  Australia test case, Bumrah and Shami were still excluded after the
-  sign/scale fix. The existing "≥5 bowling options" constraint doesn't
-  prevent this — it's satisfied by any mix of pure bowlers and
-  occasional-bowling all-rounders, so the objective is free to swap out
-  genuine strike bowlers entirely. A real fix needs role-aware weighting
-  (e.g. weight bowling heavily for pure_bowl, lightly for pure_bat) or a
-  minimum-specialist-bowlers constraint, both of which are judgment calls
-  on actual weights that deserve their own validation pass, not a
-  same-session follow-on to a sign-convention bug fix.
+- **XI selection rebuilt (30 December 2026).** The old objective added per-player scores, so a
+  batter with a small, lucky bowling sample scored like a specialist, all-rounders beat pure
+  specialists, and India's XI left out Bumrah. The new one is a team total in runs: batting by the
+  balls each position usually faces, plus the best 20 overs of genuine bowlers, with every rate
+  shrunk by its sample size, and a bonus for recently picked players. Every XI needs a keeper,
+  five bowlers who average 2+ overs and six recognised batters, when the squad has them. On
+  2024–25 men's internationals (n=1,909) it matches 7.74 of the 11 players really picked, up from
+  6.29. "The eleven most recently picked players" matches 8.88: the selector is choosing the side
+  it rates best, not guessing the team sheet.
 - **Squad Builder, Simulator and Compare's player search added every
   result with a flat, neutral rating**, discarding whatever real ability
   data that player actually had — `/player/search` is a lightweight bio

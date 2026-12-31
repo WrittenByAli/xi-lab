@@ -14,9 +14,9 @@ from ml.models.match.model import FittedSpec
 def _save_fitted(
     d: Path, name: str, fs: FittedSpec, features: list[str], antisym: set[str]
 ) -> dict:
-    if fs.kind == "ensemble":
+    if fs.kind in ("ensemble", "segmented"):
         return {
-            "kind": "ensemble",
+            "kind": fs.kind,
             "members": [
                 _save_fitted(d, f"{name}_m{i}", m, getattr(m.model, "features", features), antisym)
                 for i, m in enumerate(fs.members)
@@ -67,6 +67,7 @@ def save_artifact(
     name_map: dict,
     antisym: set[str],
     meta: dict,
+    ratings: dict | None = None,
 ) -> None:
     d.mkdir(parents=True, exist_ok=True)
     models = {}
@@ -81,4 +82,7 @@ def save_artifact(
         "name_map_file": "name_map.json",
         "state_last_day": last_day,
     }
+    if ratings is not None:  # models using ml/models/match/ratings.py features
+        (d / "ratings.json").write_text(json.dumps(ratings))
+        meta["ratings_file"] = "ratings.json"
     (d / "metadata.json").write_text(json.dumps(meta, indent=2, default=str))

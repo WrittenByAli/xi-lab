@@ -1,8 +1,8 @@
 """Calibrated match-outcome model (ml/models/match) for the API.
 
 The Monte Carlo simulator is kept for score distributions. Its win
-probability scored 54.0% accuracy on 300 held-out 2024-25 matches, while this
-model scored 61.9% on the frozen 2026 holdout (docs/MODEL_EVALUATION.md), so
+probability scored 61.8% accuracy on 2,105 held-out 2024-25 matches, while this
+model scored 66.8% on the 2026 holdout (docs/MODEL_EVALUATION.md), so
 the headline win probability comes from here whenever a model exists.
 """
 

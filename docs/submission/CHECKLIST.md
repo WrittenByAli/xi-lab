@@ -57,7 +57,7 @@ Type the key in your own terminal. Do not paste it into a chat, a commit or a sc
 | # | Item | Status |
 |---|---|---|
 | 2.1 | One Railway service built from `deploy/render/Dockerfile` (variable `RAILWAY_DOCKERFILE_PATH`): agent site at `/`, API at `/api`, React app at `/app/`. Hugging Face now needs PRO for Docker and Gradio Spaces, and Render needs a card | Done: live at https://xi-lab-production-511621e9.up.railway.app/ |
-| 2.2 | The trained model files are not in Git. The image downloads them from release `artifacts-v1` and checks their sha256 | Done |
+| 2.2 | The trained model files are not in Git. The image downloads them from release `artifacts-v2` and checks their sha256 | Done |
 | 2.3 | `agentic/config.js` uses `/api` on the same origin when hosted, and `http://127.0.0.1:8000` only for a local site on port 8080 | Done. Nothing to change at deploy |
 | 2.4 | Production settings are set in the Space image: `ENABLE_DOCS=false`, `RATE_LIMIT_PER_MINUTE=60`, `CORS_ORIGINS` empty, `WEB_CONCURRENCY=1`, publish limits `5` per minute per IP, `120` per hour, `5000` entries | Done (Dockerfile). **Check** under the Railway service's Variables that nothing overrides them |
 | 2.5 | `/api/health` and `/api/ready` return 200 on the live URL, and `/ready` lists `t20/male` under `simulation_available_for`. `/agent-manifest.json` has `access-control-allow-origin: *` | **Owner must do**, after deploy |
@@ -120,7 +120,7 @@ All four are weighted equally. Judges may judge from the text, video and images 
 
 | # | Item | Status |
 |---|---|---|
-| 8.1 | Every number in `DEVPOST.md`, the video and the captions matches `docs/MODEL_EVALUATION.md` and the live Results page | Done against the docs (61.9%, 85.5% [80.6, 89.4] on 23.9%, T20 women 71.8% and 79.8%, ODI no firm calls, simulator 54.0%). **Check** against the live Results page |
+| 8.1 | Every number in `DEVPOST.md`, the video and the captions matches `docs/MODEL_EVALUATION.md` and the live Results page | Done against the docs (66.8%, 81.0% [76.9, 84.6] on 37.9%, T20 women 72.1% and 80.6%, ODI no firm calls, simulator 61.8%). **Check** against the live Results page |
 | 8.2 | Licence. The code is under the MIT licence (`LICENSE`). Third-party parts keep their own licences: the browser runtime is Apache-2.0 (`agentic/runtime/LICENSE.txt`) and the Cricsheet match data is ODC-BY | Done |
 | 8.3 | Repository is public: https://github.com/WrittenByAli/xi-lab | Done (public on GitHub as of 2026-12-27) |
 | 8.4 | `agentic/site.js` had a `TODO` comment from the template near its top | Done: replaced with a plain comment (2026-12-29) |

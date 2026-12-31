@@ -34,8 +34,8 @@ class Settings:
     publish_max_per_hour: int = 120
     publish_max_entries: int = 5000
     # POST /recommend's search (backend/app/routers/recommend.py). A small host
-    # (a fraction of a CPU) cannot afford the full search: 0 candidates means
-    # params.yaml's optimizer.ilp_n_candidates.
+    # (a fraction of a CPU) cannot afford the full search: this many swaps are simulated per step,
+    # and 0 means params.yaml's optimizer.n_trials.
     recommend_candidates: int = 0
     recommend_swap_matrix: bool = True
     # The shared demo model (backend/app/routers/demo_llm.py): the Selection Room's

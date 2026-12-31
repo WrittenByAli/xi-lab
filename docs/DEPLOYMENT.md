@@ -106,7 +106,7 @@ tenth of a CPU. Create it with **New > Blueprint** in the Render dashboard,
 pointed at this repository; pushes to `master` then redeploy it.
 
 **Artifacts.** They are not in Git, so the Dockerfile downloads them from the
-GitHub release `artifacts-v1` (`xi-lab-artifacts.tar.gz`, the same files
+GitHub release `artifacts-v2` (`xi-lab-artifacts.tar.gz`, the same files
 `deploy/hf-space/build_space.sh` copies) and checks the archive's SHA-256.
 After retraining, pack the files again, publish them as a new release, and
 update `ARTIFACTS_URL` and `ARTIFACTS_SHA256` in the Dockerfile together:
@@ -115,7 +115,7 @@ update `ARTIFACTS_URL` and `ARTIFACTS_SHA256` in the Dockerfile together:
 { for d in models metrics snapshots predictions; do find -L data/processed/$d -type f ! -name '*.tmp'; done
   find -L data/interim -type f \( -name lineups.parquet -o -name matches.parquet \); } | sort > files.txt
 tar -czf xi-lab-artifacts.tar.gz -T files.txt && sha256sum xi-lab-artifacts.tar.gz
-gh release create artifacts-v2 xi-lab-artifacts.tar.gz --title "Trained artifacts v2"
+gh release create artifacts-v3 xi-lab-artifacts.tar.gz --title "Trained artifacts v3"
 ```
 
 **Fitting 512 MB and 0.1 CPU.** Measured locally (Windows working set):
@@ -130,12 +130,10 @@ gh release create artifacts-v2 xi-lab-artifacts.tar.gz --title "Trained artifact
   tables a few columns at a time, keeping only each player's latest row, and
   returns Arrow's freed buffers. The result is identical (tests in
   `tests/unit/test_latest_by_player_file.py`); this applies everywhere.
-- `RECOMMEND_CANDIDATES=8` races 8 ILP candidates instead of 30, and
+- `RECOMMEND_CANDIDATES=8` simulates 8 swaps per step instead of 30, and
   `RECOMMEND_SWAP_MATRIX=false` skips the bench-by-XI swap table (about 80%
   of the simulations), so `swap_matrix` comes back empty and the XI Builder
-  shows no swap suggestions. On five matchups the 8-candidate XI differed
-  from the full search's by at most two players, with win chances within
-  0.01. Only the Render Dockerfile sets these; the defaults are the full
+  shows no swap suggestions. Only the Render Dockerfile sets these; the defaults are the full
   search.
 - At 0.1 CPU, expect about 30 s to pick an XI and about 30 s to test a swap (CI measured 30 s and 31 s in a container limited to 512 MB and 0.1 CPU; peak memory was about 382 MiB).
   The free service sleeps after 15 idle minutes and takes about a minute to

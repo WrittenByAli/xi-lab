@@ -357,12 +357,16 @@ export function modelRecord() {
         const hold = cp.holdout_2026 || {};
         const firm = cp.cutoff != null && hold.accuracy != null;
         const overall = r.accuracy == null ? null : pct(r.accuracy);
+        // The 95% ranges are written into the headline: left as separate fields, a model once
+        // turned them into its own (wrong) "±" figure.
+        const range = (ci) => (Array.isArray(ci) && ci.length === 2 ? ` (95% range ${pct(ci[0])} to ${pct(ci[1])})` : "");
+        const overallText = `${overall ?? "an unknown share"}${overall ? range(r.accuracy_ci95) : ""}`;
         return {
           format: "men's T20",
           // Firm calls lead: they are the winners the site names. Overall accuracy stays beside them.
           headline: firm
-            ? `When the model names a winner it was right ${pct(hold.accuracy)} of the time on held-out matches it never saw. It named one in ${pct(hold.coverage)} of them; the rest were too close to call. Across every held-out match it was right ${overall ?? "an unknown share"} of the time.`
-            : `On held-out matches it never saw, the model was right ${overall ?? "an unknown share"} of the time. It makes no firm calls for this format.`,
+            ? `When the model names a winner it was right ${pct(hold.accuracy)}${range(hold.accuracy_ci95)} of the time on held-out matches it never trained on. It named one in ${pct(hold.coverage)} of them; the rest were too close to call. Across every held-out match it was right ${overallText} of the time.`
+            : `On held-out matches it never trained on, the model was right ${overallText} of the time. It makes no firm calls for this format.`,
           firm_call_accuracy: hold.accuracy == null ? null : pct(hold.accuracy),
           firm_call_coverage: hold.coverage == null ? null : pct(hold.coverage),
           firm_calls_held_out: hold.n ?? null,
