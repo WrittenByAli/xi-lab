@@ -198,7 +198,7 @@ jobs:
           curl -fsS --max-time 600 -o xi.json 'http://127.0.0.1:10000/api/match/recommend?team=India&opponent=Pakistan&pitch_condition=spin_friendly&toss_decision=bat'
           echo "recommend took $(( $(date +%s) - start ))s"
           python3 -c "import json; d = json.load(open('xi.json')); assert len(d['xi']) == 11 and d['swap_matrix'] == {}, d; print([p['name'] for p in d['xi']], d['win_prob'])"
-          q=$(python3 -c "import json, urllib.parse as u; d = json.load(open('xi.json')); ids = [p['player_id'] for p in d['xi']]; print(u.urlencode([('team', 'India'), ('opponent', 'Pakistan')] + [('xi', i) for i in ids] + [('out', ids[-1]), ('in', 'JJ Bumrah' if 'JJ Bumrah' not in ids else 'Arshdeep Singh')]))")
+          q=$(python3 -c "import json, urllib.parse as u; d = json.load(open('xi.json')); ids = [p['player_id'] for p in d['xi']]; print(u.urlencode([('team', 'India'), ('opponent', 'Pakistan')] + [('xi', i) for i in ids] + [('out', ids[-1]), ('in', next(p for p in ('HH Pandya', 'Washington Sundar', 'Rinku Singh', 'JJ Bumrah', 'Arshdeep Singh') if p not in ids))]))")
           start=$(date +%s)
           curl -fsS --max-time 600 -o /dev/null "http://127.0.0.1:10000/api/match/compare?$q"
           echo "compare took $(( $(date +%s) - start ))s"

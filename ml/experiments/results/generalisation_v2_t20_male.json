@@ -1,0 +1,572 @@
+{
+  "note": "pre-toss v2 recipe; matches before 2026-01-01 only",
+  "overfit_gap": {
+    "2020": {
+      "train_in_sample": {
+        "n": 3140,
+        "accuracy": 0.5901,
+        "log_loss": 0.66984
+      },
+      "train_5fold_cv": {
+        "n": 3140,
+        "accuracy": 0.5605,
+        "log_loss": 0.67708
+      },
+      "next_year": {
+        "n": 399,
+        "accuracy": 0.5764,
+        "log_loss": 0.67146
+      }
+    },
+    "2021": {
+      "train_in_sample": {
+        "n": 3539,
+        "accuracy": 0.5886,
+        "log_loss": 0.66914
+      },
+      "train_5fold_cv": {
+        "n": 3539,
+        "accuracy": 0.5688,
+        "log_loss": 0.67739
+      },
+      "next_year": {
+        "n": 657,
+        "accuracy": 0.6043,
+        "log_loss": 0.65391
+      }
+    },
+    "2022": {
+      "train_in_sample": {
+        "n": 4196,
+        "accuracy": 0.586,
+        "log_loss": 0.6591
+      },
+      "train_5fold_cv": {
+        "n": 4196,
+        "accuracy": 0.5803,
+        "log_loss": 0.66772
+      },
+      "next_year": {
+        "n": 828,
+        "accuracy": 0.6171,
+        "log_loss": 0.63841
+      }
+    },
+    "2023": {
+      "train_in_sample": {
+        "n": 5024,
+        "accuracy": 0.5922,
+        "log_loss": 0.65501
+      },
+      "train_5fold_cv": {
+        "n": 5024,
+        "accuracy": 0.5818,
+        "log_loss": 0.6627
+      },
+      "next_year": {
+        "n": 836,
+        "accuracy": 0.6364,
+        "log_loss": 0.62282
+      }
+    },
+    "2024": {
+      "train_in_sample": {
+        "n": 5860,
+        "accuracy": 0.6019,
+        "log_loss": 0.6504
+      },
+      "train_5fold_cv": {
+        "n": 5860,
+        "accuracy": 0.5942,
+        "log_loss": 0.65731
+      },
+      "next_year": {
+        "n": 1082,
+        "accuracy": 0.6534,
+        "log_loss": 0.5804
+      }
+    },
+    "2025": {
+      "train_in_sample": {
+        "n": 6942,
+        "accuracy": 0.6085,
+        "log_loss": 0.63795
+      },
+      "train_5fold_cv": {
+        "n": 6942,
+        "accuracy": 0.5974,
+        "log_loss": 0.64477
+      },
+      "next_year": {
+        "n": 1028,
+        "accuracy": 0.678,
+        "log_loss": 0.58393
+      }
+    }
+  },
+  "learning_curve_2023_2025": {
+    "last_1_years": {
+      "n": 2946,
+      "accuracy": 0.6337,
+      "log_loss": 0.61179
+    },
+    "last_2_years": {
+      "n": 2946,
+      "accuracy": 0.6361,
+      "log_loss": 0.60567
+    },
+    "last_4_years": {
+      "n": 2946,
+      "accuracy": 0.6507,
+      "log_loss": 0.59843
+    },
+    "last_8_years": {
+      "n": 2946,
+      "accuracy": 0.6548,
+      "log_loss": 0.59381
+    },
+    "all_years": {
+      "n": 2946,
+      "accuracy": 0.6572,
+      "log_loss": 0.59367
+    },
+    "random_10pct": {
+      "accuracy": 0.62475,
+      "log_loss": 0.66308,
+      "runs": 6
+    },
+    "random_25pct": {
+      "accuracy": 0.63962,
+      "log_loss": 0.60614,
+      "runs": 6
+    },
+    "random_50pct": {
+      "accuracy": 0.65077,
+      "log_loss": 0.60016,
+      "runs": 6
+    },
+    "random_75pct": {
+      "accuracy": 0.65505,
+      "log_loss": 0.59495,
+      "runs": 6
+    },
+    "random_100pct": {
+      "accuracy": 0.6572,
+      "log_loss": 0.59367,
+      "runs": 1
+    }
+  },
+  "regularisation_path_2023_2025": {
+    "C=1e-05": {
+      "train": {
+        "n": 17826,
+        "accuracy": 0.5961,
+        "log_loss": 0.67421
+      },
+      "out_of_time": {
+        "n": 2946,
+        "accuracy": 0.6511,
+        "log_loss": 0.65667
+      }
+    },
+    "C=0.0001": {
+      "train": {
+        "n": 17826,
+        "accuracy": 0.5972,
+        "log_loss": 0.65466
+      },
+      "out_of_time": {
+        "n": 2946,
+        "accuracy": 0.6524,
+        "log_loss": 0.59856
+      }
+    },
+    "C=0.001": {
+      "train": {
+        "n": 17826,
+        "accuracy": 0.6,
+        "log_loss": 0.64949
+      },
+      "out_of_time": {
+        "n": 2946,
+        "accuracy": 0.6538,
+        "log_loss": 0.59513
+      }
+    },
+    "C=0.01": {
+      "train": {
+        "n": 17826,
+        "accuracy": 0.5986,
+        "log_loss": 0.64721
+      },
+      "out_of_time": {
+        "n": 2946,
+        "accuracy": 0.6572,
+        "log_loss": 0.59401
+      }
+    },
+    "C=0.1": {
+      "train": {
+        "n": 17826,
+        "accuracy": 0.6013,
+        "log_loss": 0.64685
+      },
+      "out_of_time": {
+        "n": 2946,
+        "accuracy": 0.6575,
+        "log_loss": 0.59366
+      }
+    },
+    "C=1": {
+      "train": {
+        "n": 17826,
+        "accuracy": 0.6017,
+        "log_loss": 0.64685
+      },
+      "out_of_time": {
+        "n": 2946,
+        "accuracy": 0.6572,
+        "log_loss": 0.59367
+      }
+    },
+    "C=10": {
+      "train": {
+        "n": 17826,
+        "accuracy": 0.6017,
+        "log_loss": 0.64688
+      },
+      "out_of_time": {
+        "n": 2946,
+        "accuracy": 0.6575,
+        "log_loss": 0.5938
+      }
+    },
+    "C=100": {
+      "train": {
+        "n": 17826,
+        "accuracy": 0.6015,
+        "log_loss": 0.64689
+      },
+      "out_of_time": {
+        "n": 2946,
+        "accuracy": 0.6575,
+        "log_loss": 0.5938
+      }
+    },
+    "C=10000": {
+      "train": {
+        "n": 17826,
+        "accuracy": 0.6015,
+        "log_loss": 0.64689
+      },
+      "out_of_time": {
+        "n": 2946,
+        "accuracy": 0.6575,
+        "log_loss": 0.59381
+      }
+    }
+  },
+  "bracket_2023_2025": {
+    "elo_only_1_feature": {
+      "train": {
+        "n": 17826,
+        "accuracy": 0.5629,
+        "log_loss": 0.68395
+      },
+      "out_of_time": {
+        "n": 2946,
+        "accuracy": 0.5859,
+        "log_loss": 0.66809
+      }
+    },
+    "v2": {
+      "train": {
+        "n": 17826,
+        "accuracy": 0.6017,
+        "log_loss": 0.64685
+      },
+      "out_of_time": {
+        "n": 2946,
+        "accuracy": 0.6572,
+        "log_loss": 0.59367
+      }
+    },
+    "large_gbm_127_leaves_500_trees": {
+      "train": {
+        "n": 17826,
+        "accuracy": 0.9981,
+        "log_loss": 0.09128
+      },
+      "out_of_time": {
+        "n": 2946,
+        "accuracy": 0.6283,
+        "log_loss": 0.65326
+      }
+    }
+  },
+  "calibration": {
+    "2020": {
+      "n": 399,
+      "slope": 1.963,
+      "slope_se": 0.447,
+      "intercept": -0.108,
+      "intercept_se": 0.103
+    },
+    "2021": {
+      "n": 657,
+      "slope": 2.014,
+      "slope_se": 0.275,
+      "intercept": -0.224,
+      "intercept_se": 0.083
+    },
+    "2022": {
+      "n": 828,
+      "slope": 0.876,
+      "slope_se": 0.104,
+      "intercept": 0.034,
+      "intercept_se": 0.073
+    },
+    "2023": {
+      "n": 836,
+      "slope": 1.313,
+      "slope_se": 0.146,
+      "intercept": -0.07,
+      "intercept_se": 0.074
+    },
+    "2024": {
+      "n": 1082,
+      "slope": 0.937,
+      "slope_se": 0.083,
+      "intercept": -0.011,
+      "intercept_se": 0.068
+    },
+    "2025": {
+      "n": 1028,
+      "slope": 1.124,
+      "slope_se": 0.098,
+      "intercept": -0.038,
+      "intercept_se": 0.07
+    },
+    "international_2020_2022": {
+      "n": 780,
+      "slope": 1.187,
+      "slope_se": 0.117,
+      "intercept": -0.077,
+      "intercept_se": 0.079
+    },
+    "international_2023_2025": {
+      "n": 1451,
+      "slope": 1.066,
+      "slope_se": 0.063,
+      "intercept": -0.008,
+      "intercept_se": 0.064
+    },
+    "club_2020_2022": {
+      "n": 1104,
+      "slope": 0.798,
+      "slope_se": 0.205,
+      "intercept": -0.089,
+      "intercept_se": 0.061
+    },
+    "club_2023_2025": {
+      "n": 1495,
+      "slope": 1.126,
+      "slope_se": 0.181,
+      "intercept": -0.059,
+      "intercept_se": 0.053
+    },
+    "all_2023_2025": {
+      "n": 2946,
+      "slope": 1.075,
+      "slope_se": 0.059,
+      "intercept": -0.039,
+      "intercept_se": 0.041
+    }
+  },
+  "leave_one_club_league_out": {
+    "bbl": {
+      "league_in_training": {
+        "n": 134,
+        "accuracy": 0.5821,
+        "log_loss": 0.67833
+      },
+      "league_left_out": {
+        "n": 134,
+        "accuracy": 0.5522,
+        "log_loss": 0.68253
+      }
+    },
+    "blast": {
+      "league_in_training": {
+        "n": 379,
+        "accuracy": 0.6174,
+        "log_loss": 0.66787
+      },
+      "league_left_out": {
+        "n": 379,
+        "accuracy": 0.6095,
+        "log_loss": 0.67397
+      }
+    },
+    "bpl": {
+      "league_in_training": {
+        "n": 143,
+        "accuracy": 0.6573,
+        "log_loss": 0.64154
+      },
+      "league_left_out": {
+        "n": 143,
+        "accuracy": 0.6643,
+        "log_loss": 0.64478
+      }
+    },
+    "cpl": {
+      "league_in_training": {
+        "n": 96,
+        "accuracy": 0.6458,
+        "log_loss": 0.6538
+      },
+      "league_left_out": {
+        "n": 96,
+        "accuracy": 0.6458,
+        "log_loss": 0.6535
+      }
+    },
+    "ilt20": {
+      "league_in_training": {
+        "n": 130,
+        "accuracy": 0.5308,
+        "log_loss": 0.69631
+      },
+      "league_left_out": {
+        "n": 130,
+        "accuracy": 0.5385,
+        "log_loss": 0.69719
+      }
+    },
+    "ipl": {
+      "league_in_training": {
+        "n": 215,
+        "accuracy": 0.5442,
+        "log_loss": 0.68805
+      },
+      "league_left_out": {
+        "n": 215,
+        "accuracy": 0.5209,
+        "log_loss": 0.68884
+      }
+    },
+    "lpl": {
+      "league_in_training": {
+        "n": 48,
+        "accuracy": 0.4583,
+        "log_loss": 0.71849
+      },
+      "league_left_out": {
+        "n": 48,
+        "accuracy": 0.4583,
+        "log_loss": 0.71856
+      }
+    },
+    "mlc": {
+      "league_in_training": {
+        "n": 74,
+        "accuracy": 0.5676,
+        "log_loss": 0.68377
+      },
+      "league_left_out": {
+        "n": 74,
+        "accuracy": 0.5676,
+        "log_loss": 0.68404
+      }
+    },
+    "psl": {
+      "league_in_training": {
+        "n": 99,
+        "accuracy": 0.5253,
+        "log_loss": 0.6892
+      },
+      "league_left_out": {
+        "n": 99,
+        "accuracy": 0.5455,
+        "log_loss": 0.68711
+      }
+    },
+    "sa20": {
+      "league_in_training": {
+        "n": 101,
+        "accuracy": 0.505,
+        "log_loss": 0.707
+      },
+      "league_left_out": {
+        "n": 101,
+        "accuracy": 0.505,
+        "log_loss": 0.70888
+      }
+    },
+    "super_smash": {
+      "league_in_training": {
+        "n": 76,
+        "accuracy": 0.5,
+        "log_loss": 0.7109
+      },
+      "league_left_out": {
+        "n": 76,
+        "accuracy": 0.4868,
+        "log_loss": 0.70976
+      }
+    }
+  },
+  "by_prior_matches_of_newer_team": {
+    "international": {
+      "0-9": {
+        "n": 184,
+        "accuracy": 0.7826,
+        "log_loss": 0.41935
+      },
+      "10-29": {
+        "n": 510,
+        "accuracy": 0.7765,
+        "log_loss": 0.47429
+      },
+      "30-99": {
+        "n": 507,
+        "accuracy": 0.7318,
+        "log_loss": 0.5143
+      },
+      "100+": {
+        "n": 250,
+        "accuracy": 0.664,
+        "log_loss": 0.61369
+      }
+    },
+    "club": {
+      "0-9": {
+        "n": 211,
+        "accuracy": 0.5308,
+        "log_loss": 0.68762
+      },
+      "10-29": {
+        "n": 299,
+        "accuracy": 0.5886,
+        "log_loss": 0.68351
+      },
+      "30-99": {
+        "n": 425,
+        "accuracy": 0.5624,
+        "log_loss": 0.68386
+      },
+      "100+": {
+        "n": 560,
+        "accuracy": 0.5929,
+        "log_loss": 0.67077
+      }
+    }
+  },
+  "permutation_test": {
+    "accuracy_mean": 0.498,
+    "accuracy_min": 0.4593,
+    "accuracy_max": 0.5468,
+    "runs": 10
+  }
+}

@@ -399,7 +399,7 @@ export default function Compare() {
                   </ul>
                   <p className="mt-1 text-[12px] text-ink-3">
                     It names a winner only when it is confident enough that such calls were right about 80% of the time or better on unseen 2026 matches.{' '}
-                    The model looks at XI strength, experience, venue and head-to-head, and was right about 62% of the time on unseen 2026 T20 matches. It has no
+                    The model looks at XI strength, experience, venue and head-to-head, and was right about 67% of the time on 2026 men's T20 matches it never trained on. It has no
                     confidence interval for a single change, so small differences mean little.
                   </p>
                 </div>

@@ -17,6 +17,7 @@ from backend.app.services.selection import (
 )
 from ml.optimize.selector import suggest_batting_order
 from ml.simulate.cards import CardContext, build_cards
+from ml.simulate.engine import bowling_value
 
 BOWLING_ROLES = ("pure_bowl", "bowl_allrounder", "bat_allrounder")
 
@@ -51,18 +52,41 @@ def card_context(fmt: str, gender: str, venue: str | None, toss: str | None, pit
 
 
 def pick_attack(bowl_cards: list, players: Sequence) -> list:
-    """Five bowlers: players whose role bowls, in list order, topped up with
-    the remaining players with the best bowl_rating (previously a side with
-    fewer than five bowling roles fell back to its first five *listed*
-    players, i.e. its openers)."""
-    chosen = [i for i, p in enumerate(players) if _role(p) in BOWLING_ROLES][:5]
-    if len(chosen) < 5:
-        rest = sorted(
-            (i for i in range(len(players)) if i not in chosen),
-            key=lambda i: -_bowl_rating(players[i]),
+    """The five bowlers a captain would use, best first.
+
+    Bowlers are ranked by the runs they save per ball on their cards (wickets counted, so the
+    pitch preset matters), plus a credit for how much they usually bowl: a part-timer's few
+    overs were chosen to suit him, and say little about bowling four. Players whose role does
+    not bowl come last. The order the XI is listed in has no effect; it used to decide, so
+    batting all-rounders listed first kept front-line bowlers off."""
+    credit = 0.25  # runs per ball, for someone who bowls his full four overs every match
+
+    def rank(i: int) -> tuple:
+        card, player = bowl_cards[i], players[i]
+        runs = sum(w * bowling_value(card, p) for p, w in _phase_weights(card).items())
+        if card.workload is None:
+            usual = _ROLE_WORKLOAD.get(_role(player), 0.0)
+        else:
+            usual = min(card.workload, 20.0) / 20.0
+        return (
+            _role(player) not in BOWLING_ROLES,
+            -(runs + credit * usual),
+            -_bowl_rating(player),
+            card.player_id,
         )
-        chosen += rest[: 5 - len(chosen)]
-    return [bowl_cards[i] for i in chosen]
+
+    return [bowl_cards[i] for i in sorted(range(len(players)), key=rank)[:5]]
+
+
+# Share of a full spell each role usually bowls, when there is no record to go by.
+_ROLE_WORKLOAD = {"pure_bowl": 0.9, "bowl_allrounder": 0.75, "bat_allrounder": 0.35}
+
+
+def _phase_weights(card) -> dict[str, float]:
+    names = list(card.probs_by_phase)
+    if names == ["powerplay", "middle", "death"]:
+        return dict(zip(names, (0.3, 0.5, 0.2), strict=True))
+    return {n: 1 / len(names) for n in names}
 
 
 def _role(p) -> str:

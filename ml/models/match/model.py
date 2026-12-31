@@ -59,9 +59,10 @@ class LogitModel:
         A = X[self.features].to_numpy(float)
         A = np.nan_to_num(A, nan=0.0)
         # Scale only (no centring: centring would break antisymmetry).
-        self.scale_ = np.sqrt(np.mean(A**2, axis=0))
-        self.scale_[self.scale_ < 1e-9] = 1.0
-        Xb, yb, wb = symmetrize(pd.DataFrame(A / self.scale_), y, list(range(A.shape[1])), w)
+        scale = np.sqrt(np.mean(A**2, axis=0))
+        scale[scale < 1e-9] = 1.0
+        self.scale_ = scale
+        Xb, yb, wb = symmetrize(pd.DataFrame(A / scale), y, list(range(A.shape[1])), w)
         lr = LogisticRegression(C=self.C, fit_intercept=False, max_iter=2000)
         lr.fit(Xb.to_numpy(), yb, sample_weight=wb)
         self.coef_ = lr.coef_.ravel()
@@ -170,6 +171,13 @@ class FittedSpec:
     def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
         if self.kind == "ensemble":
             return np.mean([m.predict_proba(X) for m in self.members], axis=0)
+        if self.kind == "segmented":  # members: [international, club]
+            intl = X["intl"].to_numpy(float) > 0.5
+            out = np.empty(len(X))
+            for mask, m in zip((intl, ~intl), self.members, strict=True):
+                if mask.any():
+                    out[mask] = m.predict_proba(X[mask])
+            return out
         p = self.model.predict_proba(X)
         return apply_platt(p, self.platt) if self.platt != 1.0 else p
 
@@ -180,6 +188,15 @@ def fit_spec(spec: dict, tr: pd.DataFrame, antisymmetric: set[str]) -> FittedSpe
     if kind == "ensemble":
         return FittedSpec(
             "ensemble", members=[fit_spec(s, tr, antisymmetric) for s in spec["members"]]
+        )
+    if kind == "segmented":  # separate fits for internationals and club games
+        intl = tr["intl"].to_numpy(float) > 0.5
+        return FittedSpec(
+            "segmented",
+            members=[
+                fit_spec(spec["international"], tr[intl], antisymmetric),
+                fit_spec(spec["club"], tr[~intl], antisymmetric),
+            ],
         )
     feats = spec["features"]
     y = tr["y"].to_numpy()

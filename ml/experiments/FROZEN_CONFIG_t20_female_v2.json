@@ -1,0 +1,296 @@
+{
+  "format": "t20",
+  "gender": "female",
+  "chosen": {
+    "format": "t20",
+    "gender": "female",
+    "feature_config_name": "fc_hl180_k4",
+    "feature_config": {
+      "half_life_days": 180.0,
+      "player_k": 4.0,
+      "team_k": 8.0,
+      "newcomer_offset": -30.0,
+      "shrink_balls": 120.0,
+      "shrink_outs": 4.0,
+      "form_half_life_matches": 8.0,
+      "elo_scale": 400.0
+    },
+    "rating_config": {
+      "half_life_days": 1460.0,
+      "lam_player": 800.0,
+      "lam_team": 50.0,
+      "lam_match": 150.0,
+      "usage_half_life_days": 365.0,
+      "usage_prior": 2.0,
+      "margin_half_life_days": 1460.0,
+      "margin_lam_player": 40.0,
+      "margin_lam_team": 2.0,
+      "margin_lam_home": 5.0,
+      "margin_cap": 60.0,
+      "min_weight": 0.02,
+      "refit": "W"
+    },
+    "models": {
+      "pre_toss": {
+        "kind": "segmented",
+        "international": {
+          "kind": "logit",
+          "features": [
+            "d_p_elo_mean",
+            "d_p_elo_top6",
+            "d_bat_rpb",
+            "d_bat_avg",
+            "d_bat_index",
+            "d_bowl_cpb",
+            "d_bowl_wpb",
+            "d_exp_log_matches",
+            "d_n_newcomers",
+            "d_bowl_depth",
+            "d_t_elo",
+            "d_city_share",
+            "d_venue_share",
+            "d_team_log_matches",
+            "h2h",
+            "d_rv_bat",
+            "d_rv_bowl",
+            "d_mg_player",
+            "d_mg_team",
+            "home"
+          ],
+          "C": 1.0,
+          "platt": true
+        },
+        "club": {
+          "kind": "logit",
+          "features": [
+            "d_p_elo_mean",
+            "d_p_elo_top6",
+            "d_bat_rpb",
+            "d_bat_avg",
+            "d_bat_index",
+            "d_bowl_cpb",
+            "d_bowl_wpb",
+            "d_exp_log_matches",
+            "d_n_newcomers",
+            "d_bowl_depth",
+            "d_t_elo",
+            "d_city_share",
+            "d_venue_share",
+            "d_team_log_matches",
+            "h2h",
+            "d_rv_bat",
+            "d_rv_bowl",
+            "d_mg_player",
+            "d_mg_team",
+            "home"
+          ],
+          "C": 1.0,
+          "platt": true
+        }
+      },
+      "post_toss": {
+        "kind": "segmented",
+        "international": {
+          "kind": "logit",
+          "features": [
+            "d_p_elo_mean",
+            "d_p_elo_top6",
+            "d_bat_rpb",
+            "d_bat_avg",
+            "d_bat_index",
+            "d_bowl_cpb",
+            "d_bowl_wpb",
+            "d_exp_log_matches",
+            "d_n_newcomers",
+            "d_bowl_depth",
+            "d_t_elo",
+            "d_city_share",
+            "d_venue_share",
+            "d_team_log_matches",
+            "h2h",
+            "d_rv_bat",
+            "d_rv_bowl",
+            "d_mg_player",
+            "d_mg_team",
+            "home",
+            "bat_first_a"
+          ],
+          "C": 1.0,
+          "platt": true
+        },
+        "club": {
+          "kind": "logit",
+          "features": [
+            "d_p_elo_mean",
+            "d_p_elo_top6",
+            "d_bat_rpb",
+            "d_bat_avg",
+            "d_bat_index",
+            "d_bowl_cpb",
+            "d_bowl_wpb",
+            "d_exp_log_matches",
+            "d_n_newcomers",
+            "d_bowl_depth",
+            "d_t_elo",
+            "d_city_share",
+            "d_venue_share",
+            "d_team_log_matches",
+            "h2h",
+            "d_rv_bat",
+            "d_rv_bowl",
+            "d_mg_player",
+            "d_mg_team",
+            "home",
+            "bat_first_a"
+          ],
+          "C": 1.0,
+          "platt": true
+        }
+      }
+    },
+    "selection_basis": "transferred unchanged from choice_t20_male_v2.json",
+    "validation_metrics": {
+      "pre_toss": {
+        "validation_2023_2025": {
+          "n": 1292,
+          "accuracy": 0.743,
+          "log_loss": 0.5215,
+          "current_accuracy": 0.7345,
+          "current_log_loss": 0.53596,
+          "d_log_loss_ci95": [
+            -0.02818,
+            -6e-05
+          ],
+          "ece": 0.0297,
+          "per_fold": {
+            "2023": {
+              "n": 360,
+              "accuracy": 0.7,
+              "log_loss": 0.60734,
+              "brier": 0.20731
+            },
+            "2024": {
+              "n": 430,
+              "accuracy": 0.7302,
+              "log_loss": 0.52401,
+              "brier": 0.17491
+            },
+            "2025": {
+              "n": 502,
+              "accuracy": 0.7849,
+              "log_loss": 0.45779,
+              "brier": 0.15073
+            }
+          }
+        },
+        "confirmation_2020_2022": {
+          "n": 590,
+          "accuracy": 0.722,
+          "log_loss": 0.54446,
+          "current_accuracy": 0.7034,
+          "current_log_loss": 0.56217,
+          "d_log_loss_ci95": [
+            -0.04578,
+            0.01193
+          ],
+          "ece": 0.0375,
+          "per_fold": {
+            "2020": {
+              "n": 116,
+              "accuracy": 0.6638,
+              "log_loss": 0.5934,
+              "brier": 0.20602
+            },
+            "2021": {
+              "n": 194,
+              "accuracy": 0.7371,
+              "log_loss": 0.55142,
+              "brier": 0.18834
+            },
+            "2022": {
+              "n": 280,
+              "accuracy": 0.7357,
+              "log_loss": 0.51936,
+              "brier": 0.17211
+            }
+          }
+        }
+      },
+      "post_toss": {
+        "validation_2023_2025": {
+          "n": 1292,
+          "accuracy": 0.7423,
+          "log_loss": 0.52175,
+          "current_accuracy": 0.733,
+          "current_log_loss": 0.53571,
+          "d_log_loss_ci95": [
+            -0.02819,
+            0.00062
+          ],
+          "ece": 0.0294,
+          "per_fold": {
+            "2023": {
+              "n": 360,
+              "accuracy": 0.6917,
+              "log_loss": 0.60698,
+              "brier": 0.20724
+            },
+            "2024": {
+              "n": 430,
+              "accuracy": 0.7326,
+              "log_loss": 0.52132,
+              "brier": 0.1738
+            },
+            "2025": {
+              "n": 502,
+              "accuracy": 0.7869,
+              "log_loss": 0.46099,
+              "brier": 0.15177
+            }
+          }
+        },
+        "confirmation_2020_2022": {
+          "n": 590,
+          "accuracy": 0.7237,
+          "log_loss": 0.54731,
+          "current_accuracy": 0.7051,
+          "current_log_loss": 0.5634,
+          "d_log_loss_ci95": [
+            -0.04489,
+            0.01399
+          ],
+          "ece": 0.0432,
+          "per_fold": {
+            "2020": {
+              "n": 116,
+              "accuracy": 0.6724,
+              "log_loss": 0.59251,
+              "brier": 0.20537
+            },
+            "2021": {
+              "n": 194,
+              "accuracy": 0.7216,
+              "log_loss": 0.54987,
+              "brier": 0.18775
+            },
+            "2022": {
+              "n": 280,
+              "accuracy": 0.7464,
+              "log_loss": 0.52681,
+              "brier": 0.17437
+            }
+          }
+        }
+      }
+    }
+  },
+  "training_window": [
+    "2009-06-18",
+    "2025-12-31"
+  ],
+  "n_training_matches": 2504,
+  "holdout": "matches dated >= 2026-01-01 (not used for any choice)",
+  "frozen_at": "2026-12-30T04:05:43",
+  "git_head": "12b273d20b01855b330a0c07703f21114600277a",
+  "dataset_hash": "9fc30e513a926fad"
+}

@@ -1,16 +1,14 @@
-"""Tests for ml/optimize/selector.py's ILP candidate generation.
+"""Tests for ml/optimize/selector.py: the team objective, composition rules,
+batting order, bowling plan and the simulated swap search.
 
-Regression coverage for a real bug found while using the live-prediction
-pipeline: the ILP objective summed raw bat_rating + bowl_rating, which
-are not on comparable scales (bat ~0-170, bowl ~-10 to -110, less
-negative being better). That let batting all-rounders' modest bowling
-numerically outweigh genuine strike bowlers' weak batting, and concretely
-dropped Bumrah and Shami from a recommended India ODI XI. Fixed by
-normalizing both to [0,1] before combining (ml.optimize.selector._norm_bat
-/_norm_bowl, mirroring ml.simulate.cards's functions of the same name).
+The history behind them: the objective used to add a batting and a bowling score per
+player, so all-rounders beat specialists and a batter's few lucky overs made him a
+bowler. Front-line bowlers were left out and part-timers were given four overs.
 """
 
 from __future__ import annotations
+
+from itertools import combinations
 
 from ml.optimize.selector import PlayerOption, _norm_bat, _norm_bowl, generate_candidate_xis
 
@@ -175,14 +173,35 @@ class TestBowlingPlan:
         assert sum(plan.values()) == 20
 
 
-def test_select_xi_racing_picks_the_best_candidate():
-    # evaluate_fn rewards one specific bowler; the optimiser must find an XI with him.
+def test_select_xi_finds_the_swap_the_simulator_wants():
+    # evaluate_fn rewards one bowler the ratings like least; the search must bring him in.
     def evaluate_fn(xi, n_sims=1000):
-        return 0.5 + 0.1 * any(p.player_id == "W6" for p in xi)
+        return 0.5 + 0.2 * any(p.player_id == "W6" for p in xi)
 
+    assert "W6" not in {p.player_id for p in select_xi(_squad16()).xi}
     res = select_xi(_squad16(), evaluate_fn=evaluate_fn)
     assert "W6" in {p.player_id for p in res.xi}
     assert len(res.xi) == 11
+
+
+def test_a_swap_must_win_again_on_fresh_draws():
+    """The best of many noisy estimates is flattered by its luck."""
+
+    def evaluate_fn(xi, n_sims=1000):
+        return 0.5 + 0.2 * any(p.player_id == "W6" for p in xi)
+
+    evaluate_fn.final = lambda xi, n_sims: 0.5
+    res = select_xi(_squad16(), evaluate_fn=evaluate_fn)
+    assert "W6" not in {p.player_id for p in res.xi}
+
+
+def test_simulator_cannot_break_the_composition_rules():
+    def evaluate_fn(xi, n_sims=1000):  # wants batters only
+        return 0.05 * sum(p.role == "pure_bat" for p in xi)
+
+    xi = select_xi(_squad16(), evaluate_fn=evaluate_fn).xi
+    assert sum(p.role == "pure_bowl" for p in xi) >= 5
+    assert any(p.is_keeper for p in xi)
 
 
 def test_select_xi_full_search_by_default():
@@ -198,46 +217,57 @@ def test_select_xi_full_search_by_default():
 
 
 def test_select_xi_slim_search_for_small_hosts():
-    """RECOMMEND_CANDIDATES / RECOMMEND_SWAP_MATRIX: fewer candidates raced and
-    no swap table, for a host with a fraction of a CPU."""
+    """RECOMMEND_CANDIDATES / RECOMMEND_SWAP_MATRIX: fewer swaps per step and no swap
+    table, for a host with a fraction of a CPU."""
     calls = []
 
     def evaluate_fn(xi, n_sims=1000):
         calls.append(n_sims)
-        return 0.5 + 0.1 * any(p.player_id == "W6" for p in xi)
+        return 0.5 + 0.2 * any(p.player_id == "W6" for p in xi)
 
     res = select_xi(_squad16(), evaluate_fn=evaluate_fn, n_candidates=8, swap_matrix=False)
     assert res.swap_matrix == {}
     assert len(res.xi) == 11
-    assert "W6" in {p.player_id for p in res.xi}
-    # 8 candidates halve over the racing rounds: 8 + 4 + 2 (+ the last pair).
-    assert len(calls) <= 8 + 4 + 2 + 2
+    # At most max_swaps steps of the XI + 8 swaps + 2 confirmations, and the final XI.
+    assert len(calls) <= 5 * (1 + 8 + 2) + 1
 
 
-def test_enumeration_matches_ilp(monkeypatch):
-    """The in-process enumeration (squads <= 22) must return exactly the
-    ILP's k-best XIs; it exists only because CBC subprocesses are slow."""
-    pytest.importorskip("pulp")
+def _random_squad(seed: int, n: int = 15) -> list[PlayerOption]:
+    rng = np.random.default_rng(seed)
+    roles = ["pure_bat", "bat_allrounder", "bowl_allrounder", "pure_bowl", "keeper_bat"]
+    squad = []
+    for i in range(n):
+        bowls = rng.random() < 0.55
+        squad.append(
+            PlayerOption(
+                f"p{i}",
+                f"p{i}",
+                roles[rng.integers(5)],
+                50.0,
+                -15.0,
+                bool(i == 0 or rng.random() < 0.1),
+                bool(rng.random() < 0.3),
+                bat_value=float(rng.normal(0.9, 0.25)),
+                bowl_value=float(rng.normal(-1.0, 0.1)),
+                bat_pos=float(rng.uniform(1, 11)),
+                overs=float(rng.uniform(0.5, 4)) if bowls else 0.0,
+                trust=float(rng.random()),
+            )
+        )
+    return squad
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_search_finds_the_same_best_xi_as_enumeration(seed):
     import ml.optimize.selector as sel
 
-    rng = np.random.default_rng(3)
-    roles = ["pure_bat", "bat_allrounder", "bowl_allrounder", "pure_bowl", "keeper_bat"]
-    squad = [
-        PlayerOption(
-            f"p{i}",
-            f"p{i}",
-            roles[rng.integers(5)],
-            float(rng.uniform(10, 150)),
-            float(rng.uniform(-90, -8)),
-            bool(i == 0 or rng.random() < 0.1),
-            bool(rng.random() < 0.3),
-        )
-        for i in range(15)
-    ]
-    enum = [frozenset(p.player_id for p in c) for c in sel.generate_candidate_xis(squad, 12, 4)]
-    monkeypatch.setattr(sel, "_ENUMERATE_MAX_SQUAD", 0)
-    ilp = [frozenset(p.player_id for p in c) for c in sel.generate_candidate_xis(squad, 12, 4)]
-    assert enum == ilp
+    squad = _random_squad(seed)
+    objective = sel._Objective(squad, 4)
+    every = np.array(list(combinations(range(len(squad)), 11)))
+    players = objective.players
+    want = {players[i].player_id for i in every[objective(every).argmax()]}
+    got = {p.player_id for p in sel.generate_candidate_xis(squad, 1, 4)[0]}
+    assert got == want
 
 
 def _india_like_squad() -> list[PlayerOption]:
@@ -256,15 +286,11 @@ def _india_like_squad() -> list[PlayerOption]:
     return squad
 
 
-@pytest.mark.parametrize("enumerate_", [True, False])
-def test_xi_keeps_frontline_bowlers(monkeypatch, enumerate_):
+def test_xi_keeps_frontline_bowlers():
     """Regression: '5 bowling options' was satisfied by batting all-rounders,
     and the recommended India XI had no specialist bowler at all."""
     import ml.optimize.selector as sel
 
-    if not enumerate_:
-        pytest.importorskip("pulp")
-        monkeypatch.setattr(sel, "_ENUMERATE_MAX_SQUAD", 0)
     for xi in sel.generate_candidate_xis(_india_like_squad(), 5, 4):
         assert sum(p.role in ("pure_bowl", "bowl_allrounder") for p in xi) >= sel._MIN_FRONTLINE
 
@@ -277,3 +303,125 @@ def test_bowling_plan_gives_frontline_bowlers_overs_first():
     plan = sel.suggest_bowling_plan(xi, 20, 4)
     assert sum(plan.values()) == 20
     assert all(plan.get(p.player_id, 0) == 4 for p in squad[11:15])
+
+
+def _with_usage(pid, pos, overs, bowl=-1.0, bat=0.9, **kw) -> PlayerOption:
+    return PlayerOption(
+        pid,
+        pid,
+        kw.pop("role", "bat_allrounder"),
+        80.0,
+        -13.0,
+        kw.pop("keeper", False),
+        bat_pos=pos,
+        overs=overs,
+        bat_value=bat,
+        bowl_value=bowl,
+        trust=0.5,
+        **kw,
+    )
+
+
+def _side_with_part_timer() -> list[PlayerOption]:
+    return [
+        _with_usage("wk", 1, 0.0, keeper=True),
+        *[_with_usage(f"bat{i}", 2 + i, 0.0) for i in range(4)],
+        # A batter who hardly bowls, with the best bowling figures in the side.
+        _with_usage("lucky", 6, 0.1, bowl=-0.4),
+        *[_with_usage(f"bowl{i}", 7 + i, 3.6, bat=0.6) for i in range(5)],
+    ]
+
+
+def test_part_timer_gets_no_overs_however_good_his_figures():
+    plan = suggest_bowling_plan(_side_with_part_timer(), 20, 4)
+    assert "lucky" not in plan
+    assert plan == {f"bowl{i}": 4 for i in range(5)}
+
+
+def test_part_timers_are_not_bowling_options():
+    """Regression: a role label made a batter with a few overs a bowling option, and
+    specialists were left on the bench for him."""
+    squad = _side_with_part_timer()
+    squad += [_with_usage(f"part{i}", 5, 0.2, bowl=-0.4, bat=1.1) for i in range(6)]
+    xi = {p.player_id for p in generate_candidate_xis(squad, 1)[0]}
+    assert {f"bowl{i}" for i in range(5)} <= xi
+
+
+def test_batting_order_follows_usual_positions():
+    from ml.optimize.selector import suggest_batting_order
+
+    xi = _side_with_part_timer()
+    assert suggest_batting_order(xi[::-1]) == [p.player_id for p in xi]
+
+
+def test_plan_has_no_marathon_spell_in_a_test():
+    plan = suggest_bowling_plan(_side_with_part_timer(), 90, 90)
+    assert sum(plan.values()) == 90
+    assert max(plan.values()) <= 23
+
+
+# ── player values and usage (ml/optimize/player_value.py) ────────────────────
+
+import pandas as pd  # noqa: E402
+
+from ml.optimize.player_value import (  # noqa: E402
+    player_matches,
+    usage_table,
+    value_params,
+    value_rates,
+)
+
+
+def _history(n: int = 6):
+    """Six matches of one team: X bowls 4 overs in the first five, Y never bowls."""
+    days = pd.date_range("2024-01-01", periods=n, freq="10D")
+    matches = pd.DataFrame({"match_id": [f"m{i}" for i in range(n)], "date": days})
+    rows = []
+    for i in range(n):
+        rows.append((f"m{i}", "A", "Y", 1.0, None))
+        if i < n - 1:  # two rows in one match: one batting, one bowling
+            rows.append((f"m{i}", "A", "X", 9.0, None))
+            rows.append((f"m{i}", "A", "X", None, 4.0))
+    cols = ["match_id", "team", "player_id", "bat_position_actual", "overs_bowled"]
+    return pd.DataFrame(rows, columns=cols), matches
+
+
+def test_usage_counts_each_match_once():
+    u = usage_table(player_matches(*_history()))
+    assert u.players.at["X", "overs"] == 4.0 and u.players.at["X", "bat_pos"] == 9.0
+    assert u.players.at["Y", "overs"] == 0.0
+    team = u.team.set_index("player_id")
+    assert team.at["Y", "trust"] == pytest.approx(1.0)
+    assert 0.7 < team.at["X", "trust"] < 5 / 6  # missed the latest match, which counts most
+
+
+def test_usage_is_strictly_as_of():
+    lineups, matches = _history()
+    pm = player_matches(lineups, matches)
+    asof = usage_table(pm, asof=matches["date"][3])
+    assert asof.players.at["X", "n"] == 3
+    pm.loc[pm["date"] >= matches["date"][3], "overs"] = 0.0  # changing the future
+    again = usage_table(pm, asof=matches["date"][3])
+    pd.testing.assert_frame_equal(asof.players, again.players)
+
+
+@pytest.mark.parametrize("gender", ["male", "female"])
+def test_a_small_sample_is_pulled_to_the_prior(gender):
+    """The same excellent economy counts for less over 24 balls than over 1,200."""
+    row = {"bowl_share": 1.0, "overs": 3.5, "bat_pos": 9.0}
+    few = {**row, "bowl_balls_wtd": 24, "bowl_runs_wtd": 16, "bowl_wkts_wtd": 3}
+    many = {**row, "bowl_balls_wtd": 1200, "bowl_runs_wtd": 800, "bowl_wkts_wtd": 150}
+    _, (none, small, large) = value_rates(pd.DataFrame([row, few, many]), value_params(gender))
+    assert none < small < large
+    assert small - none < 0.35 * (large - none)
+
+
+def test_plan_shows_the_attack_that_was_simulated():
+    """The bowling plan and the win chance shown with it must describe the same match."""
+
+    def evaluate_fn(xi, n_sims=1000):
+        return 0.5
+
+    evaluate_fn.attack = lambda xi: ["W0", "W1", "W2", "W3", "W4"]
+    res = select_xi(_squad16(), evaluate_fn=evaluate_fn, swap_matrix=False)
+    assert res.bowling_plan == {f"W{i}": 4 for i in range(5)}

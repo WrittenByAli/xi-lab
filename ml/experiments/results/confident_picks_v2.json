@@ -1,0 +1,242 @@
+{
+  "chosen_at": "2026-12-30T04:00:33",
+  "models": {
+    "t20_male": {
+      "pre_toss": {
+        "cutoff": 0.7,
+        "validation": {
+          "pooled": {
+            "n": 797,
+            "coverage": 0.2705,
+            "accuracy": 0.8545,
+            "accuracy_ci95": [
+              0.8283,
+              0.8772
+            ]
+          },
+          "by_year": {
+            "2023": {
+              "n": 142,
+              "coverage": 0.1699,
+              "accuracy": 0.8521,
+              "accuracy_ci95": [
+                0.7845,
+                0.9012
+              ]
+            },
+            "2024": {
+              "n": 356,
+              "coverage": 0.329,
+              "accuracy": 0.8539,
+              "accuracy_ci95": [
+                0.8135,
+                0.8868
+              ]
+            },
+            "2025": {
+              "n": 299,
+              "coverage": 0.2909,
+              "accuracy": 0.8562,
+              "accuracy_ci95": [
+                0.8119,
+                0.8914
+              ]
+            }
+          }
+        },
+        "holdout_2026": {
+          "n": 395,
+          "coverage": 0.3787,
+          "accuracy": 0.8101,
+          "accuracy_ci95": [
+            0.7685,
+            0.8457
+          ],
+          "all_matches_accuracy": 0.6683,
+          "n_holdout": 1043,
+          "period": [
+            "2026-01-01",
+            "2026-12-21"
+          ]
+        }
+      },
+      "post_toss": {
+        "cutoff": 0.7,
+        "validation": {
+          "pooled": {
+            "n": 802,
+            "coverage": 0.2722,
+            "accuracy": 0.8516,
+            "accuracy_ci95": [
+              0.8253,
+              0.8745
+            ]
+          },
+          "by_year": {
+            "2023": {
+              "n": 143,
+              "coverage": 0.1711,
+              "accuracy": 0.8531,
+              "accuracy_ci95": [
+                0.7859,
+                0.9019
+              ]
+            },
+            "2024": {
+              "n": 352,
+              "coverage": 0.3253,
+              "accuracy": 0.8523,
+              "accuracy_ci95": [
+                0.8114,
+                0.8855
+              ]
+            },
+            "2025": {
+              "n": 307,
+              "coverage": 0.2986,
+              "accuracy": 0.8502,
+              "accuracy_ci95": [
+                0.8059,
+                0.8857
+              ]
+            }
+          }
+        },
+        "holdout_2026": {
+          "n": 397,
+          "coverage": 0.3806,
+          "accuracy": 0.8086,
+          "accuracy_ci95": [
+            0.767,
+            0.8442
+          ],
+          "all_matches_accuracy": 0.6587,
+          "n_holdout": 1043,
+          "period": [
+            "2026-01-01",
+            "2026-12-21"
+          ]
+        }
+      }
+    },
+    "t20_female": {
+      "pre_toss": {
+        "cutoff": 0.61,
+        "validation": {
+          "pooled": {
+            "n": 915,
+            "coverage": 0.7082,
+            "accuracy": 0.8055,
+            "accuracy_ci95": [
+              0.7786,
+              0.8298
+            ]
+          },
+          "by_year": {
+            "2023": {
+              "n": 272,
+              "coverage": 0.7556,
+              "accuracy": 0.7132,
+              "accuracy_ci95": [
+                0.6568,
+                0.7637
+              ]
+            },
+            "2024": {
+              "n": 255,
+              "coverage": 0.593,
+              "accuracy": 0.851,
+              "accuracy_ci95": [
+                0.8021,
+                0.8895
+              ]
+            },
+            "2025": {
+              "n": 388,
+              "coverage": 0.7729,
+              "accuracy": 0.8402,
+              "accuracy_ci95": [
+                0.8004,
+                0.8733
+              ]
+            }
+          }
+        },
+        "holdout_2026": {
+          "n": 382,
+          "coverage": 0.714,
+          "accuracy": 0.8063,
+          "accuracy_ci95": [
+            0.7637,
+            0.8428
+          ],
+          "all_matches_accuracy": 0.7215,
+          "n_holdout": 535,
+          "period": [
+            "2026-01-01",
+            "2026-12-15"
+          ]
+        }
+      },
+      "post_toss": {
+        "cutoff": 0.58,
+        "validation": {
+          "pooled": {
+            "n": 984,
+            "coverage": 0.7616,
+            "accuracy": 0.8028,
+            "accuracy_ci95": [
+              0.7768,
+              0.8265
+            ]
+          },
+          "by_year": {
+            "2023": {
+              "n": 301,
+              "coverage": 0.8361,
+              "accuracy": 0.7076,
+              "accuracy_ci95": [
+                0.6539,
+                0.7562
+              ]
+            },
+            "2024": {
+              "n": 287,
+              "coverage": 0.6674,
+              "accuracy": 0.8467,
+              "accuracy_ci95": [
+                0.8005,
+                0.8838
+              ]
+            },
+            "2025": {
+              "n": 396,
+              "coverage": 0.7888,
+              "accuracy": 0.8434,
+              "accuracy_ci95": [
+                0.8044,
+                0.8759
+              ]
+            }
+          }
+        },
+        "holdout_2026": {
+          "n": 408,
+          "coverage": 0.7626,
+          "accuracy": 0.7917,
+          "accuracy_ci95": [
+            0.7496,
+            0.8283
+          ],
+          "all_matches_accuracy": 0.7234,
+          "n_holdout": 535,
+          "period": [
+            "2026-01-01",
+            "2026-12-15"
+          ]
+        }
+      }
+    }
+  },
+  "holdout_scored_at": "2026-12-30T04:09:42"
+}

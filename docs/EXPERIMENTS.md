@@ -28,7 +28,7 @@ ODI and Test: download Cricsheet `odis_json.zip` and `tests_json.zip` (as
 $PY ml/experiments/data_audit.py --gender male          # results/data_audit_t20_male.json
 $PY -c "from ml.evaluate.backtest import backtest; print(backtest('t20','male'))"  # reproduces 57.82%
 $PY ml/experiments/original_baseline.py                 # original logistic under the protocol
-$PY ml/experiments/simulator_backtest.py --n 300 --sims 2000   # ~5 min
+# The simulator rows of MODEL_EVALUATION.md section 2 came from an older simulator_backtest.py (in Git history)
 ```
 
 `original_baseline.py` needs the pre-audit ratings in
@@ -82,14 +82,46 @@ actually used for the holdout is the `frozen_at` recorded in `results/holdout_t2
 production state with new matches, re-parse, re-run `match_info.py`, then re-run
 `train_final.py`.
 
-## 4. Tests
+## 4. Version 2 of the T20 models (30 December 2026)
+
+Choices use 2023–25, and 2020–22 is a confirmation set. Everything from 2026 on is dropped on load,
+except in the two scripts marked "holdout".
+
+```bash
+$PY ml/experiments/match_v2.py --gender male            # rating features; also --gender female
+$PY ml/experiments/generalisation_v2.py --gender male   # overfitting checks, results/generalisation_v2_*
+$PY ml/experiments/ext_eval.py --gender male            # unseen competitions (needs the extra Cricsheet leagues)
+$PY ml/experiments/club_ceiling.py                      # how predictable men's club matches are
+$PY ml/experiments/train_final_v2.py --choice ml/experiments/choice_t20_male_v2.json --freeze
+$PY ml/experiments/evaluate_holdout_v2.py --format t20 --gender male   # holdout; refuses a second run
+$PY ml/experiments/confident_picks_v2.py                # firm-call cut-offs, validation only
+$PY ml/experiments/confident_picks_v2.py --holdout      # holdout; score them on 2026
+$PY ml/experiments/write_ui_metrics_v2.py               # metrics and confident_picks.json the API serves
+```
+
+Tried and not shipped: `match_v3_club*.py` (extra club features) and `match_v4_*.py` (more
+competitions, and stacking the simulator). Neither showed a clear validation gain with no loss on
+the confirmation years, so neither was scored on 2026.
+
+## 5. Simulator and XI selector (30 December 2026)
+
+```bash
+$PY ml/models/ball/build_ratings.py --through 2027-01-01   # the simulator's player ratings
+$PY ml/experiments/sim_baseline.py                         # the old engine, ~15 min
+$PY ml/experiments/sim_eval.py --build ratings             # as-of ratings, ~3 min
+$PY ml/experiments/simulator_backtest.py                   # before/after on 2024-25, results/simulator_v2.json
+$PY ml/experiments/xi_fit.py                               # constants in ml/optimize/value_params.json
+$PY -m ml.experiments.xi_validate --gender male --from 2024 --to 2025   # overlap with the real XIs
+```
+
+## 6. Tests
 
 ```bash
 $PY -m pytest -q tests/leakage tests/ml tests/unit/test_ability.py tests/simulator
 $PY -m pytest -q        # whole suite
 ```
 
-## 5. Restoring the original baseline
+## 7. Restoring the original baseline
 
 The pre-audit metrics and ability ratings are in `data/processed/_backup_pre_audit/`. Copy
 `metrics/*` and `models/ability/male/*` back to restore what the UI showed before the audit.

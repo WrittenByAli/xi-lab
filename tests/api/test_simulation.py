@@ -58,7 +58,8 @@ def test_engine_simulate_match_uses_team2_bowling():
 def test_fixture_uses_each_sides_own_attack():
     """Team1's bowling must affect team2's score (regression for the engine
     bug above, which /simulate, /compare and /recommend all inherited)."""
-    t2 = _side("t2", STRONG_BOWL)
+    # Team2 bowls weakly, so team1 posts a big total and the chase is not cut short.
+    t2 = _side("t2", WEAK_BOWL)
     strong = simulate_fixture(_side("a", STRONG_BOWL), t2, n_sims=3000, **KW)
     weak = simulate_fixture(_side("a", WEAK_BOWL), t2, n_sims=3000, **KW)
     assert weak["team2_scores"].mean() > strong["team2_scores"].mean() + 10
@@ -174,7 +175,8 @@ def test_simulate_team1_bowling_matters(client, real_squads):
     best5 = [dict(p, role="pure_bowl") for p in by_bowling[:5]]
     core = [dict(p, role="pure_bat") for p in by_bowling[5:11]]
     with_bowlers, without = core + best5, core + worst5
-    body = {"team2": _xi(s2), "n_sims": 2000, "toss_decision": "bat"}
+    # Team1 bowls first, so team2's innings is never cut short by reaching a target.
+    body = {"team2": _xi(s2), "n_sims": 2000, "toss_decision": "bowl"}
     r1 = client.post("/simulate", json={**body, "team1": with_bowlers}).json()
     r2 = client.post("/simulate", json={**body, "team1": without}).json()
     assert r2["team2_scores"]["mean"] > r1["team2_scores"]["mean"]

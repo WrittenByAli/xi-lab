@@ -32,15 +32,19 @@ simulator:
 
 # ── Optimizer ────────────────────────────────────────────────────────────────
 optimizer:
-  ilp_n_candidates: 30
-  racing_initial_sims: 1000
-  racing_rounds: 4                # halve field each round → final 2 at ~8k sims
-  n_opponent_draws: 5
-  tie_set_alpha: 0.05             # CI level for tie-set inclusion
-  # Front-line bowlers (pure_bowl / bowl_allrounder) every XI must include, when the
-  # squad has them. "5 bowling options" alone was met by batting all-rounders, and the
-  # rating objective then dropped every specialist (India: no Bumrah, Arshdeep or Varun).
-  min_frontline_bowlers: 4
+  # Swap search against a simulated opponent (ml/optimize/selector.py).
+  n_trials: 30                    # swaps simulated per step (RECOMMEND_CANDIDATES overrides)
+  max_swaps: 5                    # steps, each making at most one swap
+  search_seconds: 20              # no new step after this long (a slow host)
+  search_sims: 1000               # per swap, on common random numbers
+  confirm_sims: 4000              # the step's winner against the current XI, on fresh draws
+  min_gain: 0.005                 # win chance a swap must add, both times
+  win_per_run: 0.005              # win chance one objective run is worth beside the simulator
+  # Players averaging 2+ overs a match that every XI must include, when the squad has them:
+  # the simulator bowls five men four overs each, so all five should be real bowlers.
+  min_frontline_bowlers: 5
+  min_batters: 6                  # players who usually bat in the top 7
+  trust_runs: 10                  # runs a regular pick is worth over a player never picked
 
 # ── Formats ───────────────────────────────────────────────────────────────────
 formats:

@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 from ml.simulate.engine import (
+    LEAGUE_PROBS,
     BattingCard,
     BowlingCard,
     MatchContext,
@@ -28,10 +29,11 @@ PHASE_NAMES = ["powerplay", "middle", "death"]
 
 
 def _probs(seed: int) -> dict[str, np.ndarray]:
+    """A made-up player: league rates, each moved by up to about 30%."""
     rng = np.random.default_rng(seed)
     out = {}
     for ph in PHASE_NAMES:
-        p = rng.random(9) + 0.1
+        p = LEAGUE_PROBS[ph] * np.exp(rng.uniform(-0.3, 0.3, 9))
         out[ph] = p / p.sum()
     return out
 
@@ -63,7 +65,7 @@ class TestSimulateInningsInvariants:
 
     def test_wickets_capped_at_batting_order_size(self):
         result = simulate_innings(_ctx(), n_sims=self.N, rng=np.random.default_rng(1))
-        assert (result.wickets <= 11).all()
+        assert (result.wickets <= 10).all()
 
     def test_legal_balls_capped_at_overs(self):
         result = simulate_innings(_ctx(), n_sims=self.N, rng=np.random.default_rng(2))

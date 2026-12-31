@@ -66,6 +66,13 @@ def load_bundle(fmt: str, gender: str, root: str | None = None) -> dict:
         meta = json.loads(meta_p.read_text(encoding="utf-8"))
         state = state_from_dict(json.loads((d / meta["state_file"]).read_text(encoding="utf-8")))
         name_map = json.loads((d / meta["name_map_file"]).read_text(encoding="utf-8"))
+        ratings = None
+        if meta.get("ratings_file"):  # artifacts without ratings are served as before
+            from ml.models.match.ratings import RatingStore
+
+            ratings = RatingStore(
+                json.loads((d / meta["ratings_file"]).read_text(encoding="utf-8"))
+            )
         models = {}
         for moment, spec in meta["models"].items():
             models[moment] = _load_model(d, spec)
@@ -73,7 +80,13 @@ def load_bundle(fmt: str, gender: str, root: str | None = None) -> dict:
         raise
     except Exception as exc:  # corrupt / partial artifact
         raise ModelUnavailableError(f"match model for {fmt}/{gender} is unreadable: {exc}") from exc
-    return {"meta": meta, "state": state, "name_map": name_map, "models": models}
+    return {
+        "meta": meta,
+        "state": state,
+        "name_map": name_map,
+        "models": models,
+        "ratings": ratings,
+    }
 
 
 @lru_cache(maxsize=1)
@@ -132,8 +145,8 @@ def _load_model(d: Path, spec: dict):
             "platt": float(spec.get("platt", 1.0)),
             "num_iteration": int(spec.get("num_iteration", 0)) or None,
         }
-    if kind == "ensemble":
-        return {"kind": "ensemble", "members": [_load_model(d, m) for m in spec["members"]]}
+    if kind in ("ensemble", "segmented"):
+        return {"kind": kind, "members": [_load_model(d, m) for m in spec["members"]]}
     raise ValueError(f"unknown model kind {kind}")
 
 
@@ -151,6 +164,8 @@ def _model_prob(model: dict, row: dict) -> float:
     kind = model["kind"]
     if kind == "ensemble":
         return float(np.mean([_model_prob(m, row) for m in model["members"]]))
+    if kind == "segmented":  # members: [international, club]
+        return _model_prob(model["members"][0 if row.get("intl", 0.0) > 0.5 else 1], row)
     x = np.array([row.get(f, 0.0) for f in model["features"]], float)
     x = np.nan_to_num(x, nan=0.0, posinf=0.0, neginf=0.0)
     if kind == "logit":
@@ -262,6 +277,8 @@ def predict_match(
 
     day = int(meta["state_last_day"])
     row = featurise_one(state, day, t1, t2, pid1, pid2, venue, city, bat_first, toss_team)
+    if bundle.get("ratings") is not None:
+        row.update(bundle["ratings"].row(pid1, pid2, t1, t2, city, state.t_city))
     p = _model_prob(bundle["models"][moment], row)
     if not math.isfinite(p):
         p = 0.5

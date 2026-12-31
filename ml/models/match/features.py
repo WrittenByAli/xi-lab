@@ -400,9 +400,13 @@ def _update(
 
 
 def build_features(
-    inp: dict[str, pd.DataFrame], cfg: FeatureConfig | None = None, return_state: bool = False
+    inp: dict[str, pd.DataFrame],
+    cfg: FeatureConfig | None = None,
+    return_state: bool = False,
+    no_update: frozenset | set = frozenset(),
 ):
-    """Walk-forward feature table, one row per match (A = team1)."""
+    """Walk-forward feature table, one row per match (A = team1). Matches in
+    `no_update` get features but their own play never enters the state."""
     cfg = cfg or FeatureConfig()
     mt = build_match_table(inp)
     xi = inp["xi"].copy()
@@ -443,6 +447,8 @@ def build_features(
             feats.append((f, m, xa, xb))
         rows.extend(f for f, *_ in feats)
         for _f, m, xa, xb in feats:  # update only after the whole day is featurised
+            if m["match_id"] in no_update:
+                continue
             _update(
                 state, day, m, xa, xb, lines_by_match.get(m["match_id"]), nm.get(m["match_id"], {})
             )
