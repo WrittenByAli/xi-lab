@@ -21,11 +21,32 @@ log = logging.getLogger("xilab.picks")
 
 MODELS = Path(__file__).resolve().parents[3] / "data" / "processed" / "models"
 MAX_PICKS = 256
+# Warming beside a first page load needs about 450 MB, and the hosts with less have little
+# CPU too, where it would slow the visitors it is meant to help.
+WARM_NEEDS = 768 * 1024 * 1024
+CGROUP_LIMITS = (
+    Path("/sys/fs/cgroup/memory.max"),
+    Path("/sys/fs/cgroup/memory/memory.limit_in_bytes"),
+)
 
 
 def artifacts_stamp(root: Path = MODELS) -> int:
-    """The newest change to any trained file."""
-    return max((p.stat().st_mtime_ns for p in root.rglob("*") if p.is_file()), default=0)
+    """The newest change to any trained file. The latest-rows files (artifacts.py) are left
+    out: the API writes them itself on first use, from the trained files."""
+    files = (p for p in root.rglob("*") if p.is_file() and ".latest-" not in p.name)
+    return max((p.stat().st_mtime_ns for p in files), default=0)
+
+
+def memory_limit() -> int | None:
+    """The container's memory limit in bytes, or None when there is none."""
+    for path in CGROUP_LIMITS:
+        try:
+            value = int(path.read_text().strip())
+        except (OSError, ValueError):  # no such file, or "max"
+            continue
+        if value < 1 << 50:  # cgroup v1 writes a huge number for "no limit"
+            return value
+    return None
 
 
 class PickCache:
@@ -47,14 +68,14 @@ class PickCache:
                     return self._picks[key]
             try:
                 value = pick()  # an error is raised to the caller and never kept
+                with self._lock:
+                    self._picks[key] = value
+                    while len(self._picks) > self.size:
+                        self._picks.popitem(last=False)
+                return value
             finally:
                 with self._lock:
                     self._running.pop(key, None)
-            with self._lock:
-                self._picks[key] = value
-                while len(self._picks) > self.size:
-                    self._picks.popitem(last=False)
-            return value
 
     def clear(self) -> None:
         with self._lock:

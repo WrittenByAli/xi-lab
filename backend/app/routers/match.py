@@ -42,7 +42,13 @@ from backend.app.schemas.models import (
     RecommendResponse,
     TossDecision,
 )
-from backend.app.services.pick_cache import PickCache, artifacts_stamp, warm
+from backend.app.services.pick_cache import (
+    WARM_NEEDS,
+    PickCache,
+    artifacts_stamp,
+    memory_limit,
+    warm,
+)
 
 router = APIRouter()
 picks = PickCache()
@@ -186,7 +192,11 @@ def recommend(
 
 
 def warm_suggested() -> None:
-    """Pick the suggested matches in the background, as the Selection Room asks for them."""
+    """Pick the suggested matches in the background, as the Selection Room asks for them.
+    Does nothing in a container too small for it."""
+    limit = memory_limit()
+    if limit is not None and limit < WARM_NEEDS:
+        return
 
     def job(team: str, opponent: str, pitch: PitchCondition, toss: TossDecision | None):
         return lambda: recommend(

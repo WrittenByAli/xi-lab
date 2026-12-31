@@ -140,7 +140,8 @@ gh release create artifacts-v4 xi-lab-artifacts.tar.gz --title "Trained artifact
 - `GET /match/recommend` answers are kept in memory (`backend/app/services/pick_cache.py`)
   until the model or data files change, so a repeated pick is instant. With
   `RECOMMEND_WARM=true` (set in this Dockerfile, off by default) the server works out the
-  picks the page suggests in the background after it starts.
+  picks the page suggests in the background after it starts. It skips this in a container
+  with less than 768 MB, such as Render's free plan, which has no memory or CPU to spare.
 - At 0.1 CPU, expect about 30 s to pick an XI and about 30 s to test a swap (CI measured 30 s and 31 s in a container limited to 512 MB and 0.1 CPU; peak memory was about 382 MiB).
   The free service sleeps after 15 idle minutes and takes about a minute to
   wake; the `/publish` log is lost on each restart.
