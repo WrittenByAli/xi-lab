@@ -13,7 +13,7 @@ import { CalibrationChart, RankedBars, TableToggle } from '../components/charts/
 import { api } from '../lib/api'
 import type { ConfidentPicksSummary, PredictionRecord } from '../lib/api'
 import { useGender } from '../lib/genderContext'
-import { FORMATS, FORMAT_LABEL, formatDate } from '../lib/format'
+import { FORMATS, FORMAT_LABEL, formatDate, pct } from '../lib/format'
 
 const FORMAT_OPTIONS = FORMATS.map((f) => ({ value: f, label: FORMAT_LABEL[f] }))
 const PAGE = 12
@@ -91,7 +91,6 @@ function FirmCalls({ cp, format }: { cp: ConfidentPicksSummary | null; format: s
       </Notice>
     )
   }
-  const pc = (v: number) => `${(v * 100).toFixed(1)}%`
   return (
     <div className="mt-6 grid gap-5 rounded-[4px] border-2 border-ink bg-card p-5 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-8 sm:p-6" data-testid="confident-picks">
       <div>
@@ -100,14 +99,14 @@ function FirmCalls({ cp, format }: { cp: ConfidentPicksSummary | null; format: s
           <CountUp value={h.accuracy * 100} format={(v) => `${v.toFixed(1)}%`} />
         </div>
         <div className="mt-2 text-[12px] text-ink-3 tnum">
-          95% CI {pc(h.accuracy_ci95[0])}–{pc(h.accuracy_ci95[1])}
+          95% CI {pct(h.accuracy_ci95[0])}–{pct(h.accuracy_ci95[1])}
         </div>
       </div>
       <div className="text-[13px] leading-relaxed text-ink-2">
         <p>
           The model names a winner only when it is at least <b className="tnum">{Math.round(cp.cutoff * 100)}%</b> sure. On the unseen 2026
           matches that happened in <b className="tnum">{h.n.toLocaleString()}</b> of {h.n_holdout.toLocaleString()} ({Math.round(h.coverage * 100)}%), and
-          it was right in <b className="tnum">{pc(h.accuracy)}</b> of them. Across every match it was right {pc(h.all_matches_accuracy)} of the time; the rest
+          it was right in <b className="tnum">{pct(h.accuracy)}</b> of them. Across every match it was right {pct(h.all_matches_accuracy)} of the time; the rest
           are shown as too close to call.
         </p>
         <p className="mt-2 text-[12px] text-ink-3">
@@ -201,7 +200,7 @@ export default function Results() {
                 m!.accuracy == null
                   ? undefined
                   : m!.accuracy_ci95
-                    ? `${((m!.accuracy - 0.5) * 100).toFixed(1)} pts over a coin toss · 95% CI ${(m!.accuracy_ci95[0] * 100).toFixed(1)}–${(m!.accuracy_ci95[1] * 100).toFixed(1)}%`
+                    ? `${((m!.accuracy - 0.5) * 100).toFixed(1)} pts over a coin toss · 95% CI ${pct(m!.accuracy_ci95[0])}–${pct(m!.accuracy_ci95[1])}`
                     : `${((m!.accuracy - 0.5) * 100).toFixed(1)} pts over a coin toss`
               }
               good={m!.accuracy != null ? m!.accuracy > 0.5 : null}
@@ -271,7 +270,7 @@ export default function Results() {
                         <tr key={k} className="border-b border-rule/60">
                           <td className="py-1.5">{k.replace(/_/g, ' ')}</td>
                           <td className="text-right">{v.n.toLocaleString()}</td>
-                          <td className="text-right">{(v.accuracy * 100).toFixed(1)}%</td>
+                          <td className="text-right">{pct(v.accuracy)}</td>
                         </tr>
                       ))}
                   </tbody>
@@ -297,7 +296,7 @@ export default function Results() {
                       <tr key={c.min_confidence} className="border-b border-rule/60">
                         <td className="py-1.5">{(c.min_confidence * 100).toFixed(0)}%</td>
                         <td className="text-right">{(c.coverage * 100).toFixed(0)}% · {c.n.toLocaleString()}</td>
-                        <td className="text-right">{(c.accuracy * 100).toFixed(1)}%</td>
+                        <td className="text-right">{pct(c.accuracy)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -334,8 +333,8 @@ export default function Results() {
                       {m!.calibration.map((c) => (
                         <tr key={c.bin_center} className="border-b border-rule/60">
                           <td className="py-1.5">{(c.bin_center * 100).toFixed(0)}%</td>
-                          <td>{(c.predicted_mean * 100).toFixed(1)}%</td>
-                          <td>{(c.actual_mean * 100).toFixed(1)}%</td>
+                          <td>{pct(c.predicted_mean)}</td>
+                          <td>{pct(c.actual_mean)}</td>
                           <td className="text-right">{c.count.toLocaleString()}</td>
                         </tr>
                       ))}
@@ -427,10 +426,10 @@ export default function Results() {
                     {Object.entries(ballTest.per_class).map(([k, v]) => (
                       <tr key={k} className="border-b border-rule">
                         <td className="py-1.5 text-ink">{k === 'dot' ? 'Dot' : /^\d$/.test(k) ? `${k} run${k === '1' ? '' : 's'}` : k[0].toUpperCase() + k.slice(1)}</td>
-                        <td>{(v.precision * 100).toFixed(1)}%</td>
+                        <td>{pct(v.precision)}</td>
                         <td>
                           <span className="inline-flex w-full items-center gap-2">
-                            <span className="w-11">{(v.recall * 100).toFixed(1)}%</span>
+                            <span className="w-11">{pct(v.recall)}</span>
                             <span className="h-[5px] flex-1 rounded-full bg-paper-3">
                               <span className="block h-full rounded-full bg-ink-2" style={{ width: `${v.recall * 100}%` }} />
                             </span>
@@ -530,7 +529,7 @@ export default function Results() {
                         <td className="py-2 text-ink">
                           {p.team1} <span className="text-ink-4">v</span> {p.team2}
                         </td>
-                        <td className="py-2 text-right">{(p.predicted_wp * 100).toFixed(1)}%</td>
+                        <td className="py-2 text-right">{pct(p.predicted_wp)}</td>
                         <td className="py-2 pl-4 text-ink-2">{p.actual_winner ?? '—'}</td>
                         <td className={clsx('px-3 py-2 text-right', p.correct == null ? 'text-ink-3' : p.correct ? 'text-pitch' : 'text-oxblood')}>
                           {p.correct == null ? 'Awaiting' : p.correct ? 'Correct' : 'Missed'}

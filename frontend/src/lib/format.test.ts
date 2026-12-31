@@ -7,6 +7,12 @@ describe('pct', () => {
     expect(pct(0.12345, 2)).toBe('12.35%')
     expect(pct(1, 0)).toBe('100%')
   })
+  it('rounds halves up, whatever their binary form', () => {
+    expect(pct(0.7685)).toBe('76.9%')
+    expect(pct(0.8457)).toBe('84.6%')
+    expect(pct(0.76849)).toBe('76.8%')
+    expect(pct(0)).toBe('0.0%')
+  })
   it('shows a dash for missing values', () => {
     expect(pct(null)).toBe('—')
     expect(pct(undefined)).toBe('—')

@@ -135,7 +135,7 @@ gh release create artifacts-v3 xi-lab-artifacts.tar.gz --title "Trained artifact
   of the simulations), so `swap_matrix` comes back empty and the XI Builder
   shows no swap suggestions. Only the Render Dockerfile sets these; the defaults are the full
   search.
-- At 0.1 CPU, expect about 30 s to pick an XI and about 30 s to test a swap (CI measured 30 s and 31 s in a container limited to 512 MB and 0.1 CPU; peak memory was about 382 MiB).
+- At 0.1 CPU, expect about 10 s to pick an XI and about 5 s to test a swap (on 31 December 2026 CI measured 8 to 11 s and 3 to 5 s in a container limited to 512 MB and 0.1 CPU; peak memory was about 380 MiB).
   The free service sleeps after 15 idle minutes and takes about a minute to
   wake; the `/publish` log is lost on each restart.
 

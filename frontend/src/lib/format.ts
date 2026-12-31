@@ -1,6 +1,8 @@
 export function pct(v: number | null | undefined, digits = 1): string {
   if (v == null || Number.isNaN(v)) return '—'
-  return `${(v * 100).toFixed(digits)}%`
+  // toFixed alone prints 0.7685 as 76.8%, because 76.85 is stored just below itself.
+  const scaled = Number((v * 10 ** (digits + 2)).toPrecision(12))
+  return `${(Math.round(scaled) / 10 ** digits).toFixed(digits)}%`
 }
 
 export function num(v: number | null | undefined, digits = 1): string {
