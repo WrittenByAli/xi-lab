@@ -223,6 +223,9 @@ in `agent-manifest.json` (ignored when `mock` is true). Then:
   site (`/api/demo-llm/v1`) absolute, against the site's origin, so one manifest works
   on every host. XI-Lab's server serves such a manifest when its shared demo model is
   on (`backend/app/space.py`, `backend/app/routers/demo_llm.py`).
+- XI-Lab edit: `ui.js` says "Free shared model, ready" on the model badge before the first
+  answer when the site pays for the model, instead of "awaiting verification", which reads
+  as a fault. The first answer still replaces it with the model's own name.
 - XI-Lab edit: `ui.js` names the model a publisher-funded router's server uses, from
   `llm_router.publisher_model`, in the "In use" line, since that server, not the
   agents' declared model, decides it.

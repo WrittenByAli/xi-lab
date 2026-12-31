@@ -31,12 +31,24 @@ def test_artifact_predicts(fmt, gender):
     assert a["team1_win_prob"] == pytest.approx(r["team2_win_prob"], abs=1e-9)
 
 
-def test_metadata_training_window_precedes_holdout():
-    if not _available("t20", "male"):
+@pytest.mark.parametrize("gender", ["male", "female"])
+def test_published_2026_scores_belong_to_a_model_that_never_saw_2026(gender):
+    """The served model may be a refit that includes 2026 (train_final_v2.py --refresh), but
+    then it must say so, and the published scores must name the earlier version instead."""
+    if not _available("t20", gender):
         pytest.skip("artifact not built")
-    meta = json.loads((artifact_dir("t20", "male") / "metadata.json").read_text())
-    assert meta["training_window"][1] < "2026-01-01"
-    assert set(meta["models"]) == {"pre_toss", "post_toss"}
+    served = json.loads((artifact_dir("t20", gender) / "metadata.json").read_text())
+    assert set(served["models"]) == {"pre_toss", "post_toss"}
+    scores = artifact_dir("t20", gender).parents[2] / "metrics" / f"backtest_t20_{gender}.json"
+    if not scores.exists():
+        pytest.skip("metrics not built")
+    scored = json.loads(scores.read_text())
+    assert scored["training_window"][1] < "2026-01-01"
+    if served["training_window"][1] < "2026-01-01":
+        assert scored["model_version"] == served["version"]
+    else:
+        assert served["refreshed"] is True
+        assert scored["model_version"] != served["version"]
 
 
 def test_latency_under_50ms():

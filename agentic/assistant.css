@@ -1,127 +1,207 @@
-/* Assistant layout. Append to the site's stylesheet and set the colors to the site's palette. */
+/* The selection meeting: the runtime's chat (runtime/ui.js) in the page's own dark look,
+   and the live view meeting.js adds to it. The runtime draws with many light colours of
+   its own, so each of its surfaces is set here. Text keeps at least 4.5:1 contrast. */
 .assistant { margin-top: 0; }
 
-/* The runtime reads these variables for its chat, settings and agent panels.
-   The chat background below also uses --ns-bg. White text sits on --ns-primary (the
-   visitor's messages, Send, and the chat form and settings buttons) and on --ns-accent
-   (Send while a turn is steered), so give both at least 4.5:1 contrast with white.
-   --ns-accent also underlines the chat header. */
+/* The runtime reads these. White text sits on --ns-primary (the visitor's messages) and
+   --ns-accent (Send while a turn is steered), so both keep 4.5:1 with white. */
 #agent-app {
-  --ns-font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --ns-bg: #faf8f3;
-  --ns-fg: #171713;
-  --ns-primary: #8d282b;
-  --ns-accent: #2f5d3a;
-  --ns-border: #d8d2c3;
-  --ns-panelbg: #faf8f3;
-  --ns-msgbg: #ebe7dc;
-  --ns-muted: #5f5b51;
+  --ns-font: var(--font-sans);
+  --ns-bg: #15120f;
+  --ns-fg: #efe8dc;
+  --ns-primary: #ad4a30;
+  --ns-accent: #437a37;
+  --ns-border: #3a352e;
+  --ns-panelbg: #211e1a;
+  --ns-msgbg: #26221d;
+  --ns-muted: #b3aa9c;
+  --ns-radius: 16px;
 }
 
-.assistant-panels {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 240px;
-  gap: 16px;
-  margin-top: 16px;
-}
+/* ── The table: two agents and what passes between them ───────────────────────────── */
+.table { display: grid; grid-template-columns: auto minmax(2rem, 1fr) auto; align-items: center; gap: 1rem; margin-top: 1.4rem; padding: .9rem 1.2rem; border: 1px solid var(--glass-line); border-radius: 18px 18px 0 0; background: linear-gradient(90deg, #8fbf7f1c, transparent 36%, transparent 64%, #d06a4c24), rgb(21 18 15 / .95); }
+.seat { --tone: var(--pitch); display: flex; align-items: center; gap: .9rem; padding: .3rem; border: 0; border-radius: 14px; background: none; color: var(--ink); font: 14px var(--font-sans); text-align: left; cursor: pointer; }
+.seat-challenger { --tone: var(--oxblood-2); text-align: right; }
+.seat-text { display: grid; }
+.seat strong { font: 500 1.25rem/1.2 var(--font-serif); }
+.seat-line { color: var(--ink-3); font-size: 13px; }
+.seat.is-speaking .seat-line { color: var(--tone); }
+.orb { position: relative; flex: none; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; transform-style: preserve-3d; perspective: 300px;
+  background: radial-gradient(circle at 32% 26%, #fff9, transparent 30%), radial-gradient(circle at 50% 45%, var(--tone), color-mix(in srgb, var(--tone) 34%, #000) 86%);
+  box-shadow: 0 12px 26px -8px color-mix(in srgb, var(--tone) 60%, transparent), inset 0 -8px 14px rgb(0 0 0 / .4); transition: transform 500ms var(--ease), box-shadow 500ms; }
+.orb svg { width: 26px; fill: none; stroke: #15100c; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.orb i { position: absolute; inset: -7px; border-radius: 50%; border: 1.5px solid transparent; border-top-color: var(--tone); border-bottom-color: color-mix(in srgb, var(--tone) 45%, transparent); transform: rotateX(66deg); animation: orbit 5s linear infinite; }
+.orb i + i { animation-duration: 7s; animation-direction: reverse; transform: rotateY(66deg); animation-name: orbit-y; }
+@keyframes orbit { from { transform: rotateX(66deg) rotateZ(0); } to { transform: rotateX(66deg) rotateZ(360deg); } }
+@keyframes orbit-y { from { transform: rotateY(66deg) rotateZ(0); } to { transform: rotateY(66deg) rotateZ(360deg); } }
+.seat:hover .orb { transform: scale(1.07) rotate(-6deg); }
+.seat.is-speaking .orb { animation: speak 1.1s ease-in-out infinite; }
+.seat.is-speaking .orb i { animation-duration: 1.3s; }
+@keyframes speak { 50% { transform: scale(1.1); box-shadow: 0 0 0 9px color-mix(in srgb, var(--tone) 18%, transparent), 0 0 44px color-mix(in srgb, var(--tone) 65%, transparent), inset 0 -8px 14px rgb(0 0 0 / .4); } }
+.beam { position: relative; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #8fbf7f66, #efe8dc22 50%, #d06a4c66); }
+.beam i { position: absolute; top: -4px; left: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--pitch); box-shadow: 0 0 14px var(--pitch); opacity: 0; }
+.table.is-live .beam i { animation: pass 1.7s linear infinite; }
+.table.is-live .beam i:nth-child(2) { animation-delay: .55s; } .table.is-live .beam i:nth-child(3) { animation-delay: 1.1s; }
+.table[data-speaker="challenger"] .beam i { background: var(--oxblood-2); box-shadow: 0 0 14px var(--oxblood-2); animation-direction: reverse; }
+@keyframes pass { 0% { left: 0; opacity: 0; } 15%, 85% { opacity: 1; } 100% { left: calc(100% - 10px); opacity: 0; } }
 
-/* Set the height once the runtime has mounted the chat, so a failed load leaves no
-   empty box. */
-#agent-app.ns-composed-app [data-ns-slot="chat"] { height: 720px; }
-/* The runtime gives the chat no background of its own. Keep --ns-msgbg different from
-   --ns-bg, or bot replies lose their bubble. */
-#agent-app .ns-chat { background: var(--ns-bg); }
+/* ── The panel ─────────────────────────────────────────────────────────────────────── */
+#agent-app { margin: 0; }
+#agent-app.ns-composed-app { color: var(--ns-fg); background: rgb(24 21 18 / .96); border: 1px solid var(--glass-line); border-top: 0; border-radius: 0 0 18px 18px; padding: 14px; box-shadow: 0 50px 90px -40px #000; }
+/* Set the height once the runtime has mounted the chat, so a failed load leaves no empty box. */
+#agent-app.ns-composed-app [data-ns-slot="chat"] { height: min(680px, 80vh); }
+.assistant-panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 12px; }
+/* The table above shows the agents. The runtime's own list and trace open with Developer. */
+#agent-app:not([data-dev="true"]) [data-ns-slot="agents"] { display: none; }
+#agent-app[data-dev="true"] .assistant-panels { grid-template-columns: minmax(0, 1fr) 300px; }
+#agent-app[data-dev="true"] [data-ns-slot="agents"] { max-height: min(680px, 80vh); }
+#agent-app .ns-chat { background: var(--ns-bg); border-radius: 14px; }
+#agent-app .ns-header { flex-wrap: wrap; border-bottom: 0; padding: 0 2px; }
+#agent-app :is(.ns-title, .ns-breadcrumb) { display: none; }
+#agent-app .ns-llmbadge { margin: 0 auto 0 0; font-weight: 600; background: #8fbf7f1f; color: #b4dca6; border: 1px solid #8fbf7f66; }
+#agent-app .ns-llmbadge.pending::before { content: "●  "; }
+#agent-app .ns-llmbadge.mock { background: #d29a3a22; color: #ecc27c; border-color: #d29a3a77; }
+#agent-app .ns-llmbadge.error { background: #e07d5f22; color: #f3a68e; border-color: #e07d5f77; }
+
+/* Messages */
+#agent-app .ns-msgs { padding: 18px; gap: 14px; scrollbar-width: thin; scrollbar-color: #47423a transparent; overscroll-behavior: contain; }
+#agent-app .ns-msg { overflow-wrap: break-word; padding: 11px 15px; font-size: 15px; line-height: 1.55; animation: msg-in 650ms var(--ease) both; }
+#agent-app .ns-msg.user { border-bottom-right-radius: 5px; background: linear-gradient(140deg, #b8512f, #96402a); box-shadow: 0 12px 26px -14px #d06a4c; transform-origin: 100% 100%; animation-name: msg-user; }
+#agent-app .ns-msg.bot { border-bottom-left-radius: 5px; transform-origin: 0 100%; border: 1px solid #efe8dc12; }
+@keyframes msg-in { from { opacity: 0; transform: perspective(700px) translateY(18px) rotateX(-22deg) scale(.96); } }
+@keyframes msg-user { from { opacity: 0; transform: translate(26px, 16px) scale(.86); } }
+.w { animation: word 420ms var(--ease) both; animation-delay: calc(var(--i) * 14ms); }
+@keyframes word { from { opacity: 0; filter: blur(3px); } }
+#agent-app .ns-rich :is(th, pre) { background: #2d2822; }
+#agent-app :is(a, .ns-rich a, .ns-key-help > a) { color: #f0a084; }
+#agent-app code { color: inherit; background: #38322b; }
+/* The turn card shows this in more detail; screen readers still hear the runtime's line. */
+#agent-app .ns-turn-status { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* A turn, live: a bouncing ball, what is happening now, and each step with its time. */
+.turn { align-self: stretch; border-radius: 14px; border: 1px solid #efe8dc14; background: rgb(239 232 220 / .03); color: var(--ink-2); font-size: 14px; animation: msg-in 500ms var(--ease) both; }
+.turn.is-live { border-color: #8fbf7f55; background: linear-gradient(100deg, #8fbf7f14, transparent 55%); }
+.turn-line { display: flex; align-items: center; gap: .8rem; padding: .7rem .95rem; cursor: pointer; list-style: none; }
+.turn-line::-webkit-details-marker { display: none; }
+.turn-now { flex: 1; }
+.turn.is-live .turn-now { color: var(--ink); background: linear-gradient(90deg, var(--ink-2) 35%, #fff 50%, var(--ink-2) 65%) 0 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sweep 2.1s linear infinite; }
+@keyframes sweep { from { background-position: 110% 0; } to { background-position: -110% 0; } }
+.turn-clock { font: 12px var(--font-mono); color: var(--ink-3); }
+.turn:not(.is-live) .turn-line { padding: .45rem .95rem; font-size: 13px; color: var(--ink-3); }
+.turn.is-bare .turn-line { cursor: default; }
+.turn-ball { position: relative; width: 20px; height: 30px; }
+.turn-ball i { position: absolute; bottom: 3px; left: 1px; width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(90deg, transparent 42%, #f1e2c4 42% 46%, transparent 46% 54%, #f1e2c4 54% 58%, transparent 58%), radial-gradient(circle at 34% 28%, #f06a58, #8d1713 62%, #4a0907); animation: bounce 720ms cubic-bezier(.3, 0, .7, 1) infinite alternate, orbit-ball 1.1s linear infinite; }
+.turn-ball::after { content: ""; position: absolute; bottom: 0; left: 2px; width: 16px; height: 4px; border-radius: 50%; background: #000a; animation: shadow 720ms cubic-bezier(.3, 0, .7, 1) infinite alternate; }
+@keyframes bounce { from { bottom: 14px; } to { bottom: 3px; } }
+@keyframes orbit-ball { to { transform: rotate(360deg); } }
+@keyframes shadow { from { transform: scaleX(.5); opacity: .4; } }
+.turn:not(.is-live) .turn-ball { height: 16px; width: 14px; }
+.turn:not(.is-live) .turn-ball i { animation: none; width: 14px; height: 14px; bottom: 1px; }
+.turn:not(.is-live) .turn-ball::after { display: none; }
+.turn-steps { list-style: none; margin: 0; padding: 0 .95rem .5rem 1.05rem; }
+.turn-steps:empty { display: none; }
+.turn-step { --tone: var(--pitch); position: relative; display: flex; align-items: center; gap: .75rem; padding: .32rem 0; animation: step-in 500ms var(--ease) both; }
+.turn-step.by-challenger { --tone: var(--oxblood-2); }
+@keyframes step-in { from { opacity: 0; transform: translateX(-18px); } }
+.turn-step + .turn-step::before { content: ""; position: absolute; left: 8px; bottom: calc(50% + 10px); height: calc(100% - 20px); width: 1.5px; background: var(--rule-strong); }
+.turn-tick { flex: none; width: 17px; height: 17px; border-radius: 50%; border: 2px solid var(--tone); display: grid; place-items: center; font: 700 10px var(--font-sans); color: #14100c; }
+.is-running .turn-tick { border-right-color: transparent; animation: spin 700ms linear infinite; }
+.is-done .turn-tick { background: var(--tone); animation: tick 480ms var(--ease); }
+.is-done .turn-tick::before { content: "✓"; }
+.is-off .turn-tick { border-color: var(--ink-3); color: var(--ink-3); } .is-off .turn-tick::before { content: "–"; }
+@keyframes tick { from { transform: scale(0) rotate(-90deg); } 60% { transform: scale(1.35); } }
+.turn-what { flex: 1; } .turn-took { font: 12px var(--font-mono); color: var(--ink-3); }
+.turn-draft { white-space: pre-wrap; margin: 0 .95rem .9rem; padding-top: .7rem; border-top: 1px dashed var(--rule-strong); color: var(--ink); line-height: 1.55; max-height: 11rem; overflow: hidden; }
+.turn-draft::after { content: ""; display: inline-block; width: .5em; height: 1em; margin-left: 3px; vertical-align: -2px; background: var(--pitch); animation: blink 800ms steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* Results and suggestions */
+.chat-card { align-self: stretch; animation: card-in 900ms var(--ease) both; }
+@keyframes card-in { from { opacity: 0; transform: perspective(1000px) translateY(50px) rotateX(24deg); } }
+.rcard-xi .field3d { max-width: 620px; width: 100%; margin-inline: auto; }
+.asks { display: flex; flex-wrap: wrap; gap: .5rem; }
+.asks .chip { animation: chip-in 600ms var(--ease) backwards; animation-delay: calc(var(--i) * 80ms + 120ms); }
+@keyframes chip-in { from { opacity: 0; transform: translateY(16px) scale(.9); } }
+
+/* The message box */
+#agent-app .ns-inputbar { padding: 12px; gap: 10px; background: #1b1814; transition: box-shadow 400ms; }
+#agent-app .ns-inputbar input { min-height: 46px; padding: 8px 18px; border-radius: 999px; border-color: #57503f; background: #110f0c; color: var(--ink); font: 15px var(--font-sans); transition: border-color 200ms, box-shadow 200ms; }
+#agent-app .ns-inputbar input::placeholder { color: #a39b8e; }
+#agent-app .ns-inputbar input:focus { outline: none; border-color: var(--oxblood-2); box-shadow: 0 0 0 4px #d06a4c33, 0 0 34px -8px var(--oxblood); }
+#agent-app .ns-inputbar button { min-height: 46px; border-radius: 999px; padding-inline: 20px; transition: transform 200ms var(--ease), filter 200ms; }
+#agent-app .ns-inputbar .ns-send:not(.ns-send-steering) { background: linear-gradient(180deg, #bd5735, #a4452c); }
+#agent-app .ns-inputbar button:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.12); }
+#agent-app .ns-inputbar button:active:not(:disabled) { transform: scale(.95); }
+#agent-app #ns-newchat { color: var(--ns-muted) !important; }
+#agent-app .ns-inputbar[data-turn-active="true"] { box-shadow: 0 -1px 0 #8fbf7f, 0 -14px 34px -20px var(--pitch); }
+
+/* The runtime's other surfaces: forms, consent, settings, the inspector and the trace. */
+#agent-app :is(.ns-anode, .ns-widget, .ns-modal-card, .ns-tbox, .ns-row pre) { background: #211e1a; color: var(--ns-fg); border-color: var(--ns-border); }
+#agent-app :is(.ns-modal-card pre, .ns-mact, .ns-row) { background: #171411; color: var(--ns-fg); }
+#agent-app .ns-modal { background: rgb(8 6 5 / .72); }
+#agent-app .ns-modal-card { border: 1px solid var(--ns-border); animation: deal 600ms var(--ease); }
+#agent-app .ns-modal-close { color: var(--ns-muted); }
+#agent-app :is(.ns-anode, .ns-tbox).active { background: #2a2620; }
+#agent-app .ns-node.origin { background: #3a2f19; }
+#agent-app .ns-pill { background: #2d2822; color: var(--ns-fg); }
+#agent-app .ns-w-choice { color: var(--ns-fg); background: #1b1814; }
+#agent-app .ns-w-choice:is(:hover, :disabled:hover) { background: #2a2620; }
+#agent-app :is(.ns-w-cmeta, .ns-key-providers a) { color: #f0a084; }
+#agent-app :is(.ns-widget, .ns-settings, .ns-linker, .ns-toolbar) :is(input, select, textarea) { background: #110f0c; color: var(--ns-fg); }
+#agent-app .ns-consent { background: #2e2616; border-color: #d29a3a; }
+#agent-app :is(.ns-consent-sub, .ns-consent-req) { color: #d9c7a4; }
+#agent-app .ns-consent-actions button.ghost { color: #ecc27c; border-color: #d29a3a; }
+#agent-app .ns-consent-done { color: #b4dca6; }
+#agent-app .ns-linker { background: #17212b; border-color: #5b9bd5; }
+#agent-app .ns-hint.warn { color: #ecb05c; }
+#agent-app .ns-devtoggle.on { background: #efe8dc; color: #171310; border-color: #efe8dc; }
+#agent-app, body > dialog { color-scheme: dark; }
 
 /* Site-wide form rules often stretch the runtime's own controls. Undo them here. */
-#agent-app input[type="checkbox"],
-#agent-app input[type="radio"] { width: auto; }
-#agent-app .ns-header { flex-wrap: wrap; }
-/* Site label rules add margins and bold text, and the inputs inside the labels inherit
-   the weight. */
+#agent-app input[type="checkbox"], #agent-app input[type="radio"] { width: auto; }
 #agent-app .ns-settings-body label { margin: 4px 0; font-weight: 400; }
-/* Chat forms label radio groups with a legend, so site legend fonts would reach them. */
 #agent-app .ns-w-label { font-family: inherit; }
-/* Site label rules add margins to chat form fields and make their options bold. */
 #agent-app .ns-widget label { margin: 0; }
-#agent-app .ns-w-radio label,
-#agent-app .ns-w-multi label,
-#agent-app .ns-w-toggle { font-weight: 400; }
-/* The runtime sizes radio and multi-choice options but not the checkbox label. */
+#agent-app .ns-w-radio label, #agent-app .ns-w-multi label, #agent-app .ns-w-toggle { font-weight: 400; }
 #agent-app .ns-w-toggle { font-size: 13px; }
-/* The runtime spaces its buttons with gap. A site's button margin pushes Send below the input. */
 #agent-app button { margin: 0; }
-/* Chat choices are buttons with a light background. A site's button color can hide their
-   titles. */
-#agent-app .ns-w-choice { color: var(--ns-fg); }
-/* A site's button:hover background also reaches the runtime's plain buttons, behind
-   their dark text. Keep the runtime's own backgrounds. */
-#agent-app .ns-devtoggle:not(.on):hover,
-#agent-app .ns-modal-close:hover { background: transparent; }
-#agent-app .ns-w-choice:disabled:hover { background: #fafbfc; }
-/* The runtime's message rule hides the partner consent card's own background, and its
-   Decline label then has too little contrast. */
-#agent-app .ns-consent { background: #fbf3df; }
-/* While a consent card waits, the status line above it already says "Contacting", though
-   nothing has been sent. Hide it until the visitor answers. */
-#agent-app .ns-msgs:has(.ns-consent-actions) > .ns-turn-status { display: none; }
-/* Long links in a reply would run out of the bubble on a phone. "anywhere" would also
-   let the consent card's buttons shrink and split their labels. */
-#agent-app .ns-msg { overflow-wrap: break-word; }
+#agent-app .ns-devtoggle:not(.on):hover, #agent-app .ns-modal-close:hover { background: transparent; }
 /* On a phone the consent card is too narrow for its three buttons in one row, and
    "Always allow" breaks onto two lines. Keep each label whole and wrap the row. */
 #agent-app .ns-consent-actions { flex-wrap: wrap; }
 #agent-app .ns-consent-actions button { white-space: nowrap; }
 
 /* site.js and the runtime add their confirmation dialogs to <body>, outside #agent-app.
-   Site h2 rules reach the heading, and the two buttons touch. A right margin keeps
-   wrapped buttons lined up on the left. */
-body > dialog h2 { margin: 0 0 12px; font: 600 1.45em/1.2 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -0.01em; }
+   A right margin keeps wrapped buttons lined up on the left. */
+body > dialog { background: #1d1a17; color: var(--ink); border: 1px solid var(--rule-strong); }
+body > dialog h2 { margin: 0 0 12px; font: 500 1.7em/1.2 var(--font-serif); letter-spacing: -0.01em; }
 body > dialog button { margin-right: 8px; }
 /* site.js's dialog: the details in two columns, and a plain decline button, so the two
    choices do not look the same. */
-.assistant-review { max-width: 640px; width: 85%; max-height: 85vh; overflow: auto; border: 1px solid #bdb6a5; border-radius: 6px; padding: 24px; font: 15px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; color: #171713; background: #faf8f3; box-shadow: 0 24px 60px #17171333; }
-.assistant-review::backdrop { background: #17171366; }
-.assistant-review button { font: 600 14px Inter, ui-sans-serif, system-ui, sans-serif; min-height: 40px; padding: 8px 16px; border-radius: 3px; border: 1px solid #8d282b; background: #8d282b; color: #fff; cursor: pointer; }
-.assistant-review dl { display: grid; grid-template-columns: fit-content(40%) 1fr; gap: 4px 16px; margin: 12px 0; }
+.assistant-review { max-width: 640px; width: 88%; max-height: 85vh; overflow: auto; border-radius: 18px; padding: 26px; font: 15px/1.5 var(--font-sans); box-shadow: 0 60px 120px -30px #000, 0 0 0 1px #d06a4c33; }
+.assistant-review::backdrop { background: rgb(8 6 5 / .74); backdrop-filter: blur(6px); }
+.assistant-review button { font: 600 14px var(--font-sans); min-height: 42px; padding: 8px 18px; border-radius: 10px; border: 1px solid var(--oxblood); background: linear-gradient(180deg, var(--oxblood-2), var(--oxblood)); color: var(--on-accent); cursor: pointer; }
+.assistant-review dl { display: grid; grid-template-columns: fit-content(40%) 1fr; gap: 4px 16px; margin: 14px 0; }
 .assistant-review dt { font-weight: 600; }
-.assistant-review dd { margin: 0; overflow-wrap: anywhere; }
+.assistant-review dd { margin: 0; overflow-wrap: anywhere; color: var(--ink-2); }
 .assistant-review details { margin: 12px 0; }
 .assistant-review pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.assistant-review .assistant-decline { background: transparent; color: inherit; border: 1px solid #bdb6a5; }
+.assistant-review .assistant-decline { background: transparent; color: var(--ink); border: 1px solid var(--rule-strong); }
 
 @media (max-width: 760px) {
-  .assistant-panels { grid-template-columns: 1fr; }
+  .table { grid-template-columns: 1fr 1.4rem 1fr; gap: .5rem; padding: .7rem; }
+  .seat { flex-direction: column; text-align: center; gap: .55rem; min-width: 0; }
+  .seat-challenger { flex-direction: column-reverse; }
+  .orb { width: 46px; height: 46px; } .orb svg { width: 21px; }
+  .seat strong { font-size: 1.05rem; } .seat-line { font-size: 12px; min-height: 2.4em; }
+  #agent-app.ns-composed-app { padding: 8px; }
+  #agent-app.ns-composed-app [data-ns-slot="chat"] { height: 78vh; min-height: 440px; }
+  #agent-app[data-dev="true"] .assistant-panels { grid-template-columns: 1fr; }
+  #agent-app .ns-msgs { padding: 12px; }
+  #agent-app .ns-msg { max-width: 94%; }
+  #agent-app .ns-inputbar input { flex-basis: 100%; }
+  #agent-app .ns-inputbar button { flex: 1; }
   /* On a phone, each detail goes under its label, so an email is not split. */
   .assistant-review dl { grid-template-columns: 1fr; gap: 0; }
   .assistant-review dd { margin-bottom: 8px; }
 }
-
-/* XI-Lab: the chat sits in a card like the rest of the page. */
-#agent-app { margin-top: 16px; }
-#agent-app.ns-composed-app [data-ns-slot="chat"] { height: min(600px, 78vh); }
-#agent-app [data-ns-slot="chat"], #agent-app [data-ns-slot="agents"] { border-radius: 4px; }
-@media (max-width: 760px) {
-  #agent-app.ns-composed-app [data-ns-slot="chat"] { height: 72vh; min-height: 420px; }
-}
-
-/* XI-Lab dark page: the runtime draws its chat with many light colours of its own, so
-   the meeting sits on a light sheet of paper inside the dark page, where every one of
-   those colours keeps its contrast. */
-/* Only once the runtime has mounted, so a failed load leaves no empty sheet. */
-#agent-app.ns-composed-app {
-  color: #171713;
-  background: #f3f0e8;
-  border: 1px solid #efe8dc29;
-  border-radius: 12px;
-  padding: 16px;
-  box-shadow: 0 30px 60px -30px rgb(0 0 0 / .8), 0 0 0 6px rgb(239 232 220 / .03);
-}
-#agent-app a { color: #8d282b; }
-#agent-app code { color: inherit; background: #e2ddcf; }
-/* The page is dark; the runtime's own inputs and the dialogs keep the light scheme, or the
-   browser paints their fields dark on the light sheet. */
-#agent-app, body > dialog { color-scheme: light; }
-
-/* The runtime's amber warning hint (#b45309) is 4.4:1 on this panel, under the 4.5:1 that
-   small text needs. A darker amber keeps the meaning at 6.2:1. */
-#agent-app .ns-hint.warn { color: #92400e; }

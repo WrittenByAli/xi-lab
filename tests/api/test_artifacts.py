@@ -187,3 +187,26 @@ def test_cache_returns_same_object_until_file_changes(tmp_path, fresh_cache):
     os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))
     assert artifacts.cached_file(("t",), f, load, "x") == [1, 2]
     assert len(calls) == 2
+
+
+def test_results_say_when_forecasts_come_from_a_refit(client, monkeypatch, tmp_path, fresh_cache):
+    """The scores keep naming the version they belong to; a newer refit is named beside it."""
+    metrics = tmp_path / "metrics"
+    model = tmp_path / "models" / "match" / "t20_male"
+    metrics.mkdir()
+    model.mkdir(parents=True)
+    monkeypatch.setattr(results, "METRICS_DIR", metrics)
+    scored = {"format": "t20", "gender": "male", "test_matches": 5, "model_version": "v2"}
+    (metrics / "backtest_t20_male.json").write_text(json.dumps(scored))
+    served = {"version": "v2r", "refreshed": True, "training_window": ["2008-01-18", "2026-12-21"]}
+    (model / "metadata.json").write_text(json.dumps(served))
+    body = client.get("/results?format=t20").json()
+    assert body["model_version"] == "v2"
+    assert body["serving_version"] == "v2r"
+    assert body["serving_trained_through"] == "2026-12-21"
+
+    artifacts.clear_cache()
+    (model / "metadata.json").write_text(
+        json.dumps({**served, "version": "v2", "refreshed": False})
+    )
+    assert client.get("/results?format=t20").json()["serving_version"] is None

@@ -153,6 +153,8 @@ export interface BacktestMetrics {
   calibration: { bin_center: number; predicted_mean: number; actual_mean: number; count: number }[]
   test_period?: string | null
   model_version?: string | null
+  serving_version?: string | null
+  serving_trained_through?: string | null
   model_type?: string | null
   accuracy_ci95?: [number, number] | null
   brier_ci95?: [number, number] | null

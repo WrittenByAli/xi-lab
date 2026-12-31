@@ -76,6 +76,9 @@ export function agentState(state) {
   if (state.busy) out.busy = state.busy;
   if (state.xi?.length) {
     out.xi_in_batting_order = state.xi.map((p) => agentPlayer(p, p.overs));
+    // Lists to quote: asked for the top three, a small model once skipped the openers.
+    out.top_three = state.xi.slice(0, 3).map((p) => p.name);
+    out.keeper = state.xi.find((p) => p.keeper)?.name;
     out.bowling_plan = state.bowling_plan;
     out.bench = state.bench.map((p) => agentPlayer(p));
     out.forecast = agentForecast(state.forecast);
@@ -93,7 +96,23 @@ export function agentState(state) {
   return out;
 }
 
-export function registerActions(actions) {
+const PITCH_FIELD = { type: "string", enum: PITCHES };
+const TOSS_FIELD = { type: "string", enum: TOSSES };
+
+/** Tell the page what each action returned, so the chat can draw it. The agent's copy is unchanged. */
+function announced(definition) {
+  return {
+    ...definition,
+    execute: async (args, context) => {
+      const result = await definition.execute(args, context);
+      App.page.onAction(definition.name, result);
+      return result;
+    },
+  };
+}
+
+export function registerActions(registry) {
+  const actions = { register: (definition) => registry.register(announced(definition)) };
   actions.register({
     name: "get_selection_state",
     description:
@@ -105,7 +124,7 @@ export function registerActions(actions) {
   actions.register({
     name: "choose_match",
     description:
-      "Set both teams, the pitch and the toss on the page and load the squads. It clears the XI and stops a pick in progress. Call it only when the visitor asks for a different match or conditions, then call website_pick_xi.",
+      "Set the match on the page without picking an XI. It clears the XI. Call it only when the visitor asks to set a match but not for an XI yet: website_pick_xi sets the match itself.",
     effect: "write",
     inputSchema: {
       type: "object",
@@ -114,8 +133,8 @@ export function registerActions(actions) {
       properties: {
         team: text("The visitor's team, as website_list_teams spells it."),
         opponent: text("The opposing team, as website_list_teams spells it."),
-        pitch: { type: "string", enum: PITCHES, description: "Pitch condition. Use auto if the visitor did not say." },
-        toss: { type: "string", enum: TOSSES, description: "What the visitor's team does first. Use undecided if the visitor did not say." },
+        pitch: { ...PITCH_FIELD, description: "Use auto if the visitor did not say." },
+        toss: { ...TOSS_FIELD, description: "What the visitor's team does first. Use undecided if the visitor did not say." },
       },
     },
     execute: async (args) => agentState(await App.page.setContext(args)),
@@ -123,11 +142,20 @@ export function registerActions(actions) {
   actions.register({
     name: "pick_xi",
     description:
-      "Run the optimiser for the page's match and show the recommended XI, its bowling plan and the calibrated forecast on the page. Call it only when the visitor asks for an XI. Takes up to a minute.",
+      "Set the match the visitor names, run the optimiser and show the recommended XI, its bowling plan and the calibrated forecast on the page. Pass only what the visitor said; with nothing passed it picks for the page's current match. Call it only when the visitor asks for an XI.",
     effect: "write",
     timeoutMs: 150000,
-    inputSchema: none,
-    execute: async (args, context) => agentState(await App.page.pickXI({ signal: context?.signal })),
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        team: text("The visitor's team."),
+        opponent: text("The opposing team."),
+        pitch: PITCH_FIELD,
+        toss: { ...TOSS_FIELD, description: "What the visitor's team does first." },
+      },
+    },
+    execute: async (args, context) => agentState(await App.page.pickFor(args, { signal: context?.signal })),
   });
   actions.register({
     name: "test_swap",

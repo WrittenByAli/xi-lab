@@ -21,8 +21,8 @@
 FROM python:3.11-slim AS artifacts
 # Update both together when the artifacts are retrained (docs/DEPLOYMENT.md,
 # "Render").
-ARG ARTIFACTS_URL=https://github.com/WrittenByAli/xi-lab/releases/download/artifacts-v2/xi-lab-artifacts.tar.gz
-ARG ARTIFACTS_SHA256=7335b63cd80d8b8decc99e8975e1c24bf87779299e0cba0ba63b5f57e7c2febf
+ARG ARTIFACTS_URL=https://github.com/WrittenByAli/xi-lab/releases/download/artifacts-v3/xi-lab-artifacts.tar.gz
+ARG ARTIFACTS_SHA256=a994b9737f8496a27282c92d0abca38ab88cda722c9dbda7f43764b6a6dacf6e
 WORKDIR /out
 RUN python -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], '/tmp/a.tgz')" "$ARTIFACTS_URL" \
     && echo "$ARTIFACTS_SHA256  /tmp/a.tgz" | sha256sum -c - \
@@ -59,6 +59,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PUBLISH_MAX_ENTRIES=5000 \
     RECOMMEND_CANDIDATES=8 \
     RECOMMEND_SWAP_MATRIX=false \
+    RECOMMEND_WARM=true \
     MALLOC_ARENA_MAX=2
 
 # libgomp1: the OpenMP runtime LightGBM's wheel links against.
