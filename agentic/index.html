@@ -11,11 +11,53 @@
 <link rel="alternate" type="application/json" href="agent-manifest.json" title="Agent manifest">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="assistant.css">
+<script>
+/* Show the loading screen at once, and take it away when the ground is ready. Never for
+   longer than six seconds: after that the page opens and the 3D scene follows when it can.
+   Automated browsers (tests, checkers) skip it, unless ?motion=1 asks for everything. */
+(function () {
+  var root = document.documentElement, bar = .06, over = false
+  var say = { build: [.38, 'Seating the crowd'], light: [.62, 'Switching on the floodlights'], draw: [.9, 'The players walk out'] }
+  window.xiLoader = {
+    step: function (name) {
+      var box = document.getElementById('loader'), to = say[name]
+      if (over || !box || !to || to[0] < bar) return
+      bar = to[0]
+      box.querySelector('.loader-bar span').style.transform = 'scaleX(' + bar + ')'
+      box.querySelector('.loader-text').textContent = to[1]
+    },
+    done: function () {
+      if (over) return
+      over = true
+      var box = document.getElementById('loader')
+      root.classList.remove('loading')
+      // The page was drawn small until now, so a link to a section has to find its place again.
+      var to = document.getElementById(location.hash.slice(1))
+      if (to) to.scrollIntoView({ behavior: 'instant' })
+      dispatchEvent(new Event('xi:open'))
+      if (!box) return
+      box.querySelector('.loader-bar span').style.transform = 'none'
+      box.classList.add('is-done')
+      setTimeout(function () { box.remove() }, 800)
+    }
+  }
+  if (navigator.webdriver && !/[?&]motion=1/.test(location.search)) return
+  root.classList.add('loading')
+  setTimeout(window.xiLoader.done, 6000)
+})()
+</script>
 <script type="module" src="app.js"></script>
 <script type="module" src="site.js"></script>
 <script type="module" src="motion.js"></script>
 </head>
 <body>
+<div id="loader" class="loader" role="status">
+  <div class="loader-ball" aria-hidden="true"><div class="loader-skin"></div><div class="loader-shade"></div></div>
+  <div class="loader-shadow" aria-hidden="true"></div>
+  <div class="loader-name" aria-hidden="true">XI<i>·</i>Lab</div>
+  <div class="loader-bar" aria-hidden="true"><span></span></div>
+  <p class="loader-text">Rolling the pitch</p>
+</div>
 <div id="stage" class="stage" aria-hidden="true"></div>
 <a class="skip" href="#main">Skip to the selection room</a>
 <header class="masthead">

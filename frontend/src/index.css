@@ -385,7 +385,6 @@ select.field option {
   position: absolute;
   inset: 0;
   z-index: 1;
-  transition: opacity 500ms;
 }
 .stage::before {
   background: linear-gradient(90deg, rgb(12 10 8 / 0.93) 0%, rgb(12 10 8 / 0.82) 36%, rgb(12 10 8 / 0.22) 64%, transparent 82%);

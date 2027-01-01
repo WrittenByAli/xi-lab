@@ -71,7 +71,7 @@
 @keyframes msg-in { from { opacity: 0; transform: perspective(700px) translateY(18px) rotateX(-22deg) scale(.96); } }
 @keyframes msg-user { from { opacity: 0; transform: translate(26px, 16px) scale(.86); } }
 .w { animation: word 420ms var(--ease) both; animation-delay: calc(var(--i) * 14ms); }
-@keyframes word { from { opacity: 0; filter: blur(3px); } }
+@keyframes word { from { opacity: 0; } }
 #agent-app .ns-rich :is(th, pre) { background: #2d2822; }
 #agent-app :is(a, .ns-rich a, .ns-key-help > a) { color: #f0a084; }
 #agent-app code { color: inherit; background: #38322b; }
@@ -179,7 +179,7 @@ body > dialog button { margin-right: 8px; }
 /* site.js's dialog: the details in two columns, and a plain decline button, so the two
    choices do not look the same. */
 .assistant-review { max-width: 640px; width: 88%; max-height: 85vh; overflow: auto; border-radius: 18px; padding: 26px; font: 15px/1.5 var(--font-sans); box-shadow: 0 60px 120px -30px #000, 0 0 0 1px #d06a4c33; }
-.assistant-review::backdrop { background: rgb(8 6 5 / .74); backdrop-filter: blur(6px); }
+.assistant-review::backdrop { background: rgb(8 6 5 / .86); }
 .assistant-review button { font: 600 14px var(--font-sans); min-height: 42px; padding: 8px 18px; border-radius: 10px; border: 1px solid var(--oxblood); background: linear-gradient(180deg, var(--oxblood-2), var(--oxblood)); color: var(--on-accent); cursor: pointer; }
 .assistant-review dl { display: grid; grid-template-columns: fit-content(40%) 1fr; gap: 4px 16px; margin: 14px 0; }
 .assistant-review dt { font-weight: 600; }
