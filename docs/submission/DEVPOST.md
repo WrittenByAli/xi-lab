@@ -76,7 +76,7 @@ Scope: the Selection Room covers men's T20 only, because the ball-by-ball model 
 - `selection_room.hocon` defines the two-agent network, with grounding rules: every player, rating, forecast and result must come from a tool result.
 - `site.js` mounts the browser runtime, adds the page's own publish dialog, and starts the greeting. `meeting.js` and `cards.js` draw the live steps and result cards.
 - `motion.js` runs the 3D stadium, built with three.js from one TypeScript scene that the React app shares.
-- `agentic/tests/` has 34 Node tests for the network, the actions, the publish dialog, cancellation, the free-tier limits and the bridge.
+- `agentic/tests/` has 33 Node tests for the network, the actions, the publish dialog, cancellation, the free-tier limits and the bridge.
 
 **The `/publish` endpoint.** It is append-only, with no update or delete route. It has no login, by design: the site runs in the browser and has no accounts. Instead it is strict. Unknown fields are refused. The team, the opponent and all eleven players must exist in the line-up data, so made-up entries are rejected. It allows 5 posts per IP per minute, 120 new entries per hour in total, and 5,000 entries at most. Writes are atomic. A record stores no IP address or headers. The remaining risk, that anyone can publish a real XI up to those limits, is written down in `docs/SECURITY.md`.
 
@@ -101,7 +101,7 @@ Scope: the Selection Room covers men's T20 only, because the ball-by-ball model 
 - **Cancellation.** Long tools take the runtime's cancel signal. Stop on the page cancels a pick, and the page stays as it was.
 - **Linking and the action bridge.** The manifest exports `selection_room` for linking (`nsdeploy-link/v1`). `bridge/bridge-actions.js` shares the six public reads with any origin, since they return only data the public page already shows. A calling site's visitor sees a consent card first, and the network runs on that visitor's key. No write is shared. The Selection Room calls no other sites itself, so `links.json` binds no peers and the peer policy is `closed`.
 - **Well-known files.** `.well-known/nsdeploy.json` and `.well-known/nsdeploy-agent.json` are published, with `agent-mcp.json`. The public MCP facade is marked unavailable, because the site is a static bundle.
-- **Conformance.** Run against the live HTTPS site on 2026-12-28, the open agentic web project's `conformance/check_site.mjs` gives `Result: PASS`: 27 checks pass, with no warnings and no failures. The one note is that it skipped the real model request, because no key was given to the check.
+- **Conformance.** Run against the live HTTPS site on 2027-01-02, the open agentic web project's `conformance/check_site.mjs` gives `Result: PASS`: 28 checks pass, with no warnings and no failures. One of them sends a real request to the site's shared model.
 
 ## Challenges we ran into
 
@@ -167,6 +167,7 @@ Everything below was committed after the period opened (11 Nov 2026, 8 pm PT). A
 | 2026-12-31 | **Better simulator and XIs.** The simulator went from 56.0% to 61.8% on 2,105 matches from 2024 and 2025. The selector now values the XI as a team, and matches 7.7 of the 11 players men's international sides really picked, up from 6.3. |
 | 2027-01-01 | **Faster, livelier meeting.** Three shared models hand over to each other at a rate limit, picks are cached, and one step sets the match and picks. A 3D stadium on both sites, live agent steps and result cards in the chat. |
 | 2027-01-01 | **Models refitted for 2027.** The same frozen T20 recipe, fitted on every match to December 2026. |
+| 2027-01-02 | **Fewer refusals at a rate limit.** The server holds the first request of a message for up to 20 seconds instead of refusing it. Percentages round the same way everywhere, and the screenshots show the new design. |
 
 The Selection Room, which is the entry for this challenge, did not exist before the period.
 
@@ -191,7 +192,7 @@ Testing is free. The site has no sign-in and needs no AI key: the agents run on 
 3. Nothing to set up: **AI model settings** reads "paid for by this site, no key needed". The shared model is `openai/gpt-oss-120b` on Groq's free tier; when it reaches a limit, `qwen/qwen3.8-27b` or `openai/gpt-oss-20b` takes over. The site allows each visitor about 60 model requests a day, which is 10 or more messages. If it says the allowance is used up, add your own key there: a free Groq key works (https://console.groq.com/keys). Paste it and the panel picks the provider and its default model.
 4. Try these messages in order. The buttons in the chat send similar messages with one click.
    - `Pick Pakistan's XI against India on a spin friendly pitch`
-     Expect the board to switch the match, then show an XI and the forecast. The selector sums up the side in a few lines and invites you to ask who missed out. The first pick for a match runs the optimiser, about 10 to 20 seconds; a repeat is almost instant.
+     Expect the board to switch the match, then show an XI and the forecast. The selector sums up the side in a few lines and invites you to ask who missed out. The first pick for a match runs the optimiser, and the reply takes about 5 to 20 seconds; a repeat is quicker.
    - `Who is the unluckiest player to miss out? Test the swap.`
      This runs two agents and a 10,000-match simulation, so on a free tier it can take from ten seconds to a minute or so. Expect the challenger's case for the bench player it would bring in, and a swap test: the change in win chance in points, a 95% range, a verdict ("swap looks better", "swap looks worse" or "no clear difference") and the model's change. The XI does not change.
    - `How accurate are your forecasts?`

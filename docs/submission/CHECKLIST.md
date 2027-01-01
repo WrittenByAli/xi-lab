@@ -34,9 +34,9 @@ grep -rn "<space-url>\|<youtube-video-url>" docs/submission/
 | 1.7 | Site actions, with an irreversible action that asks the visitor first | `agentic/site-actions.js` (`publish_xi` is `irreversible`); dialog in `agentic/site.js`. The page's own Publish button opens a dialog too | Done |
 | 1.8 | Bring-your-own-key model settings | Runtime's "AI model settings" panel; manifest `direct_byok: true` | Done |
 | 1.9 | Conformance check passes locally | `Result: PASS` against the open agentic web project's `conformance/check_site.mjs` with `--local-site`. Expected WARN: S2 (http, not https, on a local run) | Done (local) |
-| 1.10 | Conformance check passes on the **live** URL | Run on 2026-12-28 against the live HTTPS URL: 27 PASS, 0 WARN, 0 FAIL, 1 INFO (P2, the real model request, skipped without a key). `Result: PASS` | Done. Re-run after any redeploy |
+| 1.10 | Conformance check passes on the **live** URL | Run on 2027-01-02 against the live HTTPS URL with the check's version of 2026-12-31: 28 PASS, 0 WARN, 0 FAIL, including one real request to the shared model. `Result: PASS`. A run while the shared model was at its per-minute limit failed, so the server now holds a first request for up to 20 seconds | Done. Re-run after any redeploy |
 | 1.11 | P4: read-only look-ups should not look like writes to the check | The site asks for match look-ups with GET when the API has the GET routes, and falls back to POST. The GET routes are merged and deployed | Done: P4 passes on the live URL (2026-12-29). Before, it said: check that the GET routes are merged and deployed before the live run, and that P4 is clean there |
-| 1.12 | Node tests for the site | `node --test agentic/tests/selection_room.test.mjs agentic/tests/free_tier.test.mjs` (29 tests) | Done: all 29 pass, and CI runs them ("Selection Room agent tests"). The old failing test was fixed; it was a test fix, not a site bug |
+| 1.12 | Node tests for the site | `node --test agentic/tests/selection_room.test.mjs agentic/tests/free_tier.test.mjs` (33 tests) | Done: all 33 pass, and CI runs them ("Selection Room agent tests"). The old failing test was fixed; it was a test fix, not a site bug |
 | 1.13 | Compare 1.1 to 1.8 with the official Stage 1 file list on the rules page | Rules page | **Check**. This list comes from the repository, not from the full rules text |
 
 Run the conformance check on the live site, from a clone of the open agentic web repository:
@@ -60,13 +60,13 @@ Type the key in your own terminal. Do not paste it into a chat, a commit or a sc
 | 2.2 | The trained model files are not in Git. The image downloads them from release `artifacts-v3` and checks their sha256 | Done |
 | 2.3 | `agentic/config.js` uses `/api` on the same origin when hosted, and `http://127.0.0.1:8000` only for a local site on port 8080 | Done. Nothing to change at deploy |
 | 2.4 | Production settings are set in the Space image: `ENABLE_DOCS=false`, `RATE_LIMIT_PER_MINUTE=60`, `CORS_ORIGINS` empty, `WEB_CONCURRENCY=1`, publish limits `5` per minute per IP, `120` per hour, `5000` entries | Done (Dockerfile). **Check** under the Railway service's Variables that nothing overrides them |
-| 2.5 | `/api/health` and `/api/ready` return 200 on the live URL, and `/ready` lists `t20/male` under `simulation_available_for`. `/agent-manifest.json` has `access-control-allow-origin: *` | **Owner must do**, after deploy |
-| 2.6 | Run the judge prompts from `DEVPOST.md` on the live site with a free key, end to end | Partly done: all five prompts passed with a free Groq key on a local copy of the live code (openai/gpt-oss-120b and gpt-oss-20b), and two prompts on the live site (gpt-oss-20b). **Check**: one full run on the live site with the default model, and one with a Google AI Studio key if you want to keep it listed |
+| 2.5 | `/api/health` and `/api/ready` return 200 on the live URL, and `/ready` lists `t20/male` under `simulation_available_for`. `/agent-manifest.json` has `access-control-allow-origin: *` | Done: checked after each deploy |
+| 2.6 | Run the judge prompts from `DEVPOST.md` on the live site with a free key, end to end | Done: a pick, a swap test, the record and a declined publish all worked on the live site with the shared model (2027-01-01 and 2027-01-02) |
 | 2.7 | Free, unrestricted testing for judges: no sign-in, no paywall, the site is public | Done: checked on 2026-12-28 without signing in. The site needs no sign-in; judges bring their own model key, and free-tier providers are listed |
 | 2.8 | Site stays live until 18 Jan 2027. Railway's trial is a one-time $5 credit that expires 30 days after sign-up (about 27 Jan 2027); the service stops if the credit runs out first | **Owner must do**. Watch the credit on Railway's dashboard every few days until 18 Jan. Do not change the deployed version after the deadline unless the rules allow it |
 | 2.9 | The public log is stored in the container. A restart, rebuild or wake from sleep clears it | **Owner decision**: accept this for judging (the judge text says so), or attach persistent storage (paid) |
 | 2.10 | `/publish` has no login, by design: the site runs in the browser and has no accounts. It accepts only real teams and players from the line-up data, refuses unknown fields, and is limited per IP, per hour and in size. It stores no IP. Remaining risk in `docs/SECURITY.md` (item 13, residual risk 1): anyone can publish real XIs up to the caps | **Owner decision**: accept this for judging, or set `PUBLISH_ENABLED=false` in the Railway service's Variables |
-| 2.11 | Judges can try the agents with no key: the shared demo model (`docs/DEPLOYMENT.md`, "Shared demo model"). The judge text in `DEVPOST.md` says no key is needed | **Owner must do**: in the Railway service's Variables, add `DEMO_LLM_API_KEY` (a Groq key) and deploy. Then open the site in a private window and check that AI model settings reads "paid for by this site, no key needed" and the first sample message gets an answer. Without the variable, the site asks for a key and the judge text is wrong |
+| 2.11 | Judges can try the agents with no key: the shared demo model (`docs/DEPLOYMENT.md`, "Shared demo model"). The judge text in `DEVPOST.md` says no key is needed | Done: the key is set on Railway, and the chat answers on the live site without one (2027-01-02). The free tier allows about 100 requests a day per model, shared by every visitor. **Owner decision**: a paid Groq plan for 11 to 18 Jan removes that risk |
 
 ## 3. Text description
 
@@ -91,8 +91,8 @@ Type the key in your own terminal. Do not paste it into a chat, a commit or a sc
 
 | # | Item | Status |
 |---|---|---|
-| 5.1 | Script under 2 minutes, showing the project running in a browser | Done: `VIDEO_SCRIPT.md` (target 1:45) |
-| 5.2 | Record it, with you explaining in your own voice | **Owner must do** |
+| 5.1 | Script under 2 minutes, showing the project running in a browser | Done: `VIDEO_SCRIPT.md` (film length 1:59) |
+| 5.2 | Record the narration in your own voice. The challenge page says the video "must include the Entrant explaining the Project (not AI generated)", so the version with the AI voice does not meet the rules | **Owner must do**: record the 14 lines in `VIDEO_SCRIPT.md` |
 | 5.3 | No third-party trademarks or copyrighted music without permission; no visible API key | **Owner must do** (tips in `VIDEO_SCRIPT.md`) |
 | 5.4 | Final cut is under 2:00 | **Owner must do** |
 | 5.5 | Upload to YouTube as **Public**; paste the link into Devpost and `DEVPOST.md` | **Owner must do** |
@@ -102,7 +102,7 @@ Type the key in your own terminal. Do not paste it into a chat, a commit or a sc
 | # | Item | Status |
 |---|---|---|
 | 6.1 | List of nine screenshots with filenames, states and captions | Done: `SCREENSHOTS.md` |
-| 6.2 | Capture them into `docs/submission/screenshots/` with those filenames | Done: captured from the live site on 2026-12-29 |
+| 6.2 | Capture them into `docs/submission/screenshots/` with those filenames | Done: captured on 2027-01-02, with the 3D design (shot 7 from a local run of the same code) |
 | 6.3 | Check each caption against its image, then upload them to Devpost in order | **Owner must do** |
 
 ## 7. Judging criteria (Stage 2), where the materials address each

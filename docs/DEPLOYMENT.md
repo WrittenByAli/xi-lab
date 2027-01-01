@@ -142,7 +142,7 @@ gh release create artifacts-v4 xi-lab-artifacts.tar.gz --title "Trained artifact
   `RECOMMEND_WARM=true` (set in this Dockerfile, off by default) the server works out the
   picks the page suggests in the background after it starts. It skips this in a container
   with less than 768 MB, such as Render's free plan, which has no memory or CPU to spare.
-- At 0.1 CPU, expect about 30 s to pick an XI and about 30 s to test a swap (CI measured 30 s and 31 s in a container limited to 512 MB and 0.1 CPU; peak memory was about 382 MiB).
+- At 0.1 CPU, expect about 10 s to pick an XI and about 5 s to test a swap (on 31 December 2026 CI measured 8 to 11 s and 3 to 5 s in a container limited to 512 MB and 0.1 CPU; peak memory was 330 to 380 MiB).
   The free service sleeps after 15 idle minutes and takes about a minute to
   wake; the `/publish` log is lost on each restart.
 
@@ -273,9 +273,10 @@ say) can try them without one (`backend/app/routers/demo_llm.py`):
 - The provider's limits still apply, to the whole site at once. On Groq's free tier
   that is 8,000 tokens a minute and about 100 requests a day per model. When a model
   reaches either limit it rests, and the next of `DEMO_LLM_MODELS` answers at once
-  (by default `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`). Only when
-  all three are resting does the page wait, with a countdown, and continue by itself:
-  several long turns in one minute still do that. A paid tier raises both limits.
+  (by default `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`). When
+  all three are resting, the server holds the first request of a turn for up to 20 seconds and
+  then sends it on. Otherwise the page shows a countdown and continues by itself: several long
+  turns in one minute still do that. A paid tier raises both limits.
 
 **Railway.** In the service's **Variables**, add `DEMO_LLM_API_KEY` with the key as
 its value, then deploy the change Railway offers. Remove the

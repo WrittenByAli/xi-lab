@@ -18,9 +18,11 @@ It is not a general-purpose model endpoint:
   go on with their own key.
 - Each provider model has its own allowance. When one is limited, for the minute or for
   the day, it rests until the provider says it is free again and the next model in
-  `DEMO_LLM_MODELS` answers at once, so the visitor does not wait. Only when every model
-  is limited for the minute does the page get a 429, with the shortest wait as its
-  Retry-After; it waits and tries again by itself (agentic/runtime/llm.js).
+  `DEMO_LLM_MODELS` answers at once, so the visitor does not wait. When every model is
+  limited for the minute, the first request of a turn waits here for up to `HOLD_SECONDS`
+  and is then sent on. For a longer wait, and for the later steps of a turn, the page gets
+  a 429 with the shortest wait as its Retry-After; it shows a countdown and tries again by
+  itself (agentic/runtime/llm.js).
 
 The limits are in memory and per process, like the rest of this API's limits
 (middleware.py): a restart resets them, and the provider's own limits still apply.
@@ -28,6 +30,7 @@ The limits are in memory and per process, like the rest of this API's limits
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import math
@@ -64,6 +67,13 @@ ADD_YOUR_KEY = (
 )
 
 
+# How long the first request of a turn may wait here for a model that is limited for the
+# minute. A caller that does not retry a 429, such as the open agentic web conformance
+# check, then still gets its answer. Later steps are not held: the page stops a message's
+# 90-second clock while it waits out a 429 itself, but not while the server holds.
+HOLD_SECONDS = 20.0
+
+
 class _Policy:
     api_key = ""
     base_url = "https://api.groq.com/openai/v1"
@@ -78,6 +88,7 @@ class _Policy:
     client: httpx.AsyncClient | None = None
     # Tests put an httpx.MockTransport here; None means the real network.
     transport: httpx.AsyncBaseTransport | None = None
+    hold_seconds = HOLD_SECONDS
 
 
 policy = _Policy()
@@ -202,46 +213,9 @@ def _client() -> httpx.AsyncClient:
     return policy.client
 
 
-@router.get("/v1/models", include_in_schema=False)
-def models() -> JSONResponse:
-    if not enabled():
-        return JSONResponse({"object": "list", "data": []})
-    data = [{"id": m, "object": "model", "owned_by": "xi-lab-demo"} for m in policy.models]
-    return JSONResponse({"object": "list", "data": data})
-
-
-@router.post("/v1/chat/completions", include_in_schema=False)
-async def chat_completions(request: Request) -> Response:
-    if not enabled():
-        return _refuse(503, f"This site has no shared demo model right now. {ADD_YOUR_KEY}")
-    if not _same_site(request):
-        return _refuse(403, "This model is shared for the Selection Room's own pages only.")
-    visitor = visitor_id(request)
-    retry = policy.visitor_minute.hit(visitor)
-    if retry is not None:
-        return _refuse(429, "The shared demo model is busy. Trying again shortly.", retry)
-
-    raw = await request.body()
-    if len(raw) > MAX_REQUEST_BYTES:
-        # The page sends a 413'd request once more without the chat's earlier turns.
-        return _refuse(413, "The request is too long for the shared demo model.")
-    try:
-        body = json.loads(raw)
-    except ValueError:
-        return _refuse(400, "The request must be JSON.")
-    cleaned = clean_request(body)
-    if isinstance(cleaned, str):
-        return _refuse(400, cleaned)
-
-    if policy.visitor_day.hit(visitor) is not None:
-        return _refuse(
-            429, f"You have used today's share of this site's free demo model. {ADD_YOUR_KEY}", 3600
-        )
-    if policy.site_day.hit("site") is not None:
-        return _refuse(
-            429, f"This site's free demo model has had all its use for today. {ADD_YOUR_KEY}", 3600
-        )
-
+async def _ask_models(cleaned: dict[str, Any]) -> Response | None:
+    """The first model's answer, an error to pass back, or None when every model is
+    limited."""
     client = _client()
     failure: Response | None = None
     for model in policy.models:
@@ -292,11 +266,67 @@ async def chat_completions(request: Request) -> Response:
         # a fault of its own. Any other refusal is about the request itself.
         if status != 413 and status < 500:
             return failure
+    return failure
 
-    if failure is not None:
-        return failure
+
+def _shortest_rest() -> float:
     now = time.monotonic()
-    wait = min((policy.resting.get(m, now) - now for m in policy.models), default=DAY_REST)
+    return min((policy.resting.get(m, now) - now for m in policy.models), default=DAY_REST)
+
+
+@router.get("/v1/models", include_in_schema=False)
+def models() -> JSONResponse:
+    if not enabled():
+        return JSONResponse({"object": "list", "data": []})
+    data = [{"id": m, "object": "model", "owned_by": "xi-lab-demo"} for m in policy.models]
+    return JSONResponse({"object": "list", "data": data})
+
+
+@router.post("/v1/chat/completions", include_in_schema=False)
+async def chat_completions(request: Request) -> Response:
+    if not enabled():
+        return _refuse(503, f"This site has no shared demo model right now. {ADD_YOUR_KEY}")
+    if not _same_site(request):
+        return _refuse(403, "This model is shared for the Selection Room's own pages only.")
+    visitor = visitor_id(request)
+    retry = policy.visitor_minute.hit(visitor)
+    if retry is not None:
+        return _refuse(429, "The shared demo model is busy. Trying again shortly.", retry)
+
+    raw = await request.body()
+    if len(raw) > MAX_REQUEST_BYTES:
+        # The page sends a 413'd request once more without the chat's earlier turns.
+        return _refuse(413, "The request is too long for the shared demo model.")
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        return _refuse(400, "The request must be JSON.")
+    cleaned = clean_request(body)
+    if isinstance(cleaned, str):
+        return _refuse(400, cleaned)
+
+    if policy.visitor_day.hit(visitor) is not None:
+        return _refuse(
+            429, f"You have used today's share of this site's free demo model. {ADD_YOUR_KEY}", 3600
+        )
+    if policy.site_day.hit("site") is not None:
+        return _refuse(
+            429, f"This site's free demo model has had all its use for today. {ADD_YOUR_KEY}", 3600
+        )
+
+    starts_turn = cleaned["messages"][-1]["role"] == "user"
+    hold_until = time.monotonic() + (policy.hold_seconds if starts_turn else 0.0)
+    while (answer := await _ask_models(cleaned)) is None:
+        wait = max(0.0, _shortest_rest()) + 0.1
+        if time.monotonic() + wait > hold_until:
+            break
+        await asyncio.sleep(wait)
+        if await request.is_disconnected():
+            return Response(status_code=499)  # the visitor pressed Stop or left
+    if answer is not None:
+        return answer
+
+    wait = _shortest_rest()
     if wait <= 60:
         return _refuse(
             429, "The shared demo model is busy. Trying again shortly.", max(1, math.ceil(wait))
