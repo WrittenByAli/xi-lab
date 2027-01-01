@@ -106,17 +106,19 @@ tenth of a CPU. Create it with **New > Blueprint** in the Render dashboard,
 pointed at this repository; pushes to `master` then redeploy it.
 
 **Artifacts.** They are not in Git, so the Dockerfile downloads them from the
-GitHub release `artifacts-v2` (`xi-lab-artifacts.tar.gz`, the same files
+GitHub release `artifacts-v3` (`xi-lab-artifacts.tar.gz`, the same files
 `deploy/hf-space/build_space.sh` copies) and checks the archive's SHA-256.
 After retraining, pack the files again, publish them as a new release, and
 update `ARTIFACTS_URL` and `ARTIFACTS_SHA256` in the Dockerfile together:
 
 ```bash
 { for d in models metrics snapshots predictions; do find -L data/processed/$d -type f ! -name '*.tmp'; done
-  find -L data/interim -type f \( -name lineups.parquet -o -name matches.parquet \); } | sort > files.txt
+  find -L data/interim -type f \( -name lineups.parquet -o -name matches.parquet \); } | grep -v '\.latest-' | sort > files.txt
 tar -czf xi-lab-artifacts.tar.gz -T files.txt && sha256sum xi-lab-artifacts.tar.gz
-gh release create artifacts-v3 xi-lab-artifacts.tar.gz --title "Trained artifacts v3"
+gh release create artifacts-v4 xi-lab-artifacts.tar.gz --title "Trained artifacts v4"
 ```
+
+(`*.latest-*` files are caches a running API writes; it makes them again.)
 
 **Fitting 512 MB and 0.1 CPU.** Measured locally (Windows working set):
 
@@ -135,7 +137,12 @@ gh release create artifacts-v3 xi-lab-artifacts.tar.gz --title "Trained artifact
   of the simulations), so `swap_matrix` comes back empty and the XI Builder
   shows no swap suggestions. Only the Render Dockerfile sets these; the defaults are the full
   search.
-- At 0.1 CPU, expect about 10 s to pick an XI and about 5 s to test a swap (on 31 December 2026 CI measured 8 to 11 s and 3 to 5 s in a container limited to 512 MB and 0.1 CPU; peak memory was about 380 MiB).
+- `GET /match/recommend` answers are kept in memory (`backend/app/services/pick_cache.py`)
+  until the model or data files change, so a repeated pick is instant. With
+  `RECOMMEND_WARM=true` (set in this Dockerfile, off by default) the server works out the
+  picks the page suggests in the background after it starts. It skips this in a container
+  with less than 768 MB, such as Render's free plan, which has no memory or CPU to spare.
+- At 0.1 CPU, expect about 10 s to pick an XI and about 5 s to test a swap (on 31 December 2026 CI measured 8 to 11 s and 3 to 5 s in a container limited to 512 MB and 0.1 CPU; peak memory was 330 to 380 MiB).
   The free service sleeps after 15 idle minutes and takes about a minute to
   wake; the `/publish` log is lost on each restart.
 
@@ -264,10 +271,11 @@ say) can try them without one (`backend/app/routers/demo_llm.py`):
   own key in ⚙ AI model settings. A visitor's own key always goes to their provider,
   never to this route.
 - The provider's limits still apply, to the whole site at once. On Groq's free tier
-  that is 8,000 tokens a minute per model, which one conversation uses up, so two
-  visitors at a time each wait longer; the page waits and continues by itself. Groq's
-  daily request allowance per model is small on the free tier: when it runs out, the
-  next model in `DEMO_LLM_MODELS` takes over. A paid tier raises both limits.
+  that is 8,000 tokens a minute and about 100 requests a day per model. When a model
+  reaches either limit it rests, and the next of `DEMO_LLM_MODELS` answers at once
+  (by default `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`). Only when
+  all three are resting does the page wait, with a countdown, and continue by itself:
+  several long turns in one minute still do that. A paid tier raises both limits.
 
 **Railway.** In the service's **Variables**, add `DEMO_LLM_API_KEY` with the key as
 its value, then deploy the change Railway offers. Remove the

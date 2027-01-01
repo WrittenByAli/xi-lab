@@ -45,7 +45,7 @@ ignored". Before the toss, only squads are public; the model does not cover that
 | `is_international` vs Cricsheet `team_type` | 10 international matches are flagged club (team names missing from `COUNTRY_TEAMS`). The new subsets use `team_type` |
 | Venue country (home advantage) | `data/reference/venue_map.csv` covers 14 venues, 10.2% of matches, so country-based home advantage cannot be derived. A proxy is used instead: the as-of share of a team's past matches played in this city or at this venue |
 | Distribution shift | matches per year: 855 (2023), 1,102 (2024), 1,064 (2025), 1,060 (2026). The mix of franchise and associate matches changes by year. Out-of-sample accuracy is reported per season and per subset in `MODEL_EVALUATION.md` |
-| Train/validation/test overlap | Splits are by date, never random. Features use strictly earlier dates. The holdout (2026) is scored with a model fitted on matches dated ≤ 2025-12-31 |
+| Train/validation/test overlap | Splits are by date, never random. Features use strictly earlier dates. The holdout (2026) is scored with a model fitted on matches dated ≤ 2025-12-31. Since 2027-01-01 the site serves a refit that includes 2026; it is never scored on 2026, and a test checks that the published scores name the earlier version |
 
 ## 3. Automated leakage tests
 

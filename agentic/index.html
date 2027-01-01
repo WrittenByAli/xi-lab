@@ -16,6 +16,7 @@
 <script type="module" src="motion.js"></script>
 </head>
 <body>
+<div id="stage" class="stage" aria-hidden="true"></div>
 <a class="skip" href="#main">Skip to the selection room</a>
 <header class="masthead">
   <div class="wrap masthead-row">
@@ -31,6 +32,7 @@
     </nav>
     <a class="btn btn-app" href="app/">Open the XI-Lab app <span class="arrow" aria-hidden="true">→</span></a>
   </div>
+  <div class="read" aria-hidden="true"><span class="read-line"></span><span class="read-ball"></span></div>
 </header>
 
 <main id="main">
@@ -84,11 +86,17 @@
       </svg>
       <figcaption>Eleven places to fill. The optimiser fills them; the agents argue about them.</figcaption>
     </figure>
+    <div class="nets" id="nets" hidden>
+      <button type="button" id="bowl" class="btn btn-lg btn-bowl"><i aria-hidden="true"></i><span>Bowl a ball</span></button>
+      <ol id="over" class="over" aria-label="This over"></ol>
+      <p class="small"><strong id="over-total" class="tnum">New over</strong> · just for fun: each ball is random, not a forecast.</p>
     </div>
+    </div>
+    <div class="call" id="call" role="status"></div>
     <ol class="steps" data-reveal aria-label="How to start">
-      <li><span class="step-num" aria-hidden="true">1</span><div><strong>Set the match</strong><span>Choose both teams, the pitch and the toss, or just tell the agents.</span></div></li>
-      <li><span class="step-num" aria-hidden="true">2</span><div><strong>Start the meeting</strong><span>No sign-in and no AI key needed. This site provides a free shared model, with a daily limit.</span></div></li>
-      <li><span class="step-num" aria-hidden="true">3</span><div><strong>Ask, challenge, publish</strong><span>Every swap is tested before you make it, and publishing asks you first.</span></div></li>
+      <li data-tilt><span class="step-num" aria-hidden="true">1</span><div><strong>Set the match</strong><span>Choose both teams, the pitch and the toss, or just tell the agents.</span></div></li>
+      <li data-tilt><span class="step-num" aria-hidden="true">2</span><div><strong>Start the meeting</strong><span>No sign-in and no AI key needed. This site provides a free shared model, with a daily limit.</span></div></li>
+      <li data-tilt><span class="step-num" aria-hidden="true">3</span><div><strong>Ask, challenge, publish</strong><span>Every swap is tested before you make it, and publishing asks you first.</span></div></li>
     </ol>
   </section>
 
@@ -127,6 +135,8 @@
           </div>
         </header>
         <p id="xi-empty" class="empty">No XI yet. Press <strong>Pick the XI</strong>, or ask the selection meeting below.</p>
+        <div id="field" hidden></div>
+        <p id="field-note" class="small field-note">Tap a player to test a swap. Places on the field are illustrative.</p>
         <ol id="xi" class="xi-list" aria-label="The XI in batting order"></ol>
         <p id="xi-legend" class="small legend" hidden>In batting order. Bat is a relative rating: higher is better. Bowl is the average of economy and balls per wicket: lower is better. Overs come from the optimiser's bowling plan.</p>
 
@@ -194,21 +204,23 @@
     <div class="assistant-intro" data-reveal>
       <div>
         <p>Say who you are playing and on what pitch. The <strong>selector</strong> sets up the match on this page, picks the XI and explains it. The <strong>challenger</strong> argues for the best player left out and tests the swap. Both read only what XI-Lab's tools return.</p>
-        <p class="assistant-note">The agents run in your browser. By default they use a free shared model that this site pays for, so your messages and the page data the agents read pass through this site's server to its AI provider. To use another model, add your own key under <strong>AI model settings</strong>; then they go straight to the provider you pick. You confirm anything that cannot be undone before it happens.</p>
       </div>
-      <div class="samples" id="samples" hidden>
-        <p class="eyebrow" id="samples-label">Try asking</p>
-        <ul aria-labelledby="samples-label">
-          <li><button type="button" class="chip" data-sample>Pick India's XI against Pakistan on a spin friendly pitch, batting first.</button></li>
-          <li><button type="button" class="chip" data-sample>Who is the unluckiest player to miss out? Test the swap.</button></li>
-          <li><button type="button" class="chip" data-sample>Who wins Australia v England, and is it a firm call?</button></li>
-          <li><button type="button" class="chip" data-sample>How accurate are your forecasts?</button></li>
-          <li><button type="button" class="chip" data-sample>Publish this XI.</button></li>
-        </ul>
-        <p class="small">A sample goes into the message box. Nothing is sent until you press Send.</p>
+      <div>
+        <p class="assistant-note">The agents run in your browser. By default they use a free shared model that this site pays for, so your messages and the page data the agents read pass through this site's server to its AI provider. To use another model, add your own key under <strong>AI model settings</strong>; then they go straight to the provider you pick. You confirm anything that cannot be undone before it happens.</p>
       </div>
     </div>
     <p id="assistant-status" class="status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+    <div id="table" class="table" data-speaker="">
+      <button type="button" class="seat seat-selector" data-seat="selector" data-idle="Picks and explains" aria-label="Selector: see its role and instructions">
+        <span class="orb" aria-hidden="true"><i></i><i></i><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.6-3 8.1-7 10-4-1.9-7-5.4-7-10V6z"/><path d="M8.8 12l2.2 2.2 4.4-4.6"/></svg></span>
+        <span class="seat-text"><strong>Selector</strong><span class="seat-line">Picks and explains</span></span>
+      </button>
+      <span class="beam" aria-hidden="true"><i></i><i></i><i></i></span>
+      <button type="button" class="seat seat-challenger" data-seat="challenger" data-idle="Argues for who missed out" aria-label="Challenger: see its role and instructions">
+        <span class="seat-text"><strong>Challenger</strong><span class="seat-line">Argues for who missed out</span></span>
+        <span class="orb" aria-hidden="true"><i></i><i></i><svg viewBox="0 0 24 24"><path d="M4 9h13l-3.5-3.5M20 15H7l3.5 3.5"/></svg></span>
+      </button>
+    </div>
     <div id="agent-app">
       <div data-ns-slot="header"></div>
       <div class="assistant-panels">
@@ -227,19 +239,19 @@
       </div>
     </div>
     <div class="limit-grid" data-reveal>
-      <div class="card">
+      <div class="card" data-tilt>
         <h3>Men's T20 only</h3>
         <p>Squads come from Cricsheet line-ups of the last 18 months. No women's cricket, ODIs or Tests here, and no live scores, injuries, weather or pitch reports: a player missing through injury still appears. Men's Afghanistan matches are missing: Cricsheet, the data source, has withheld them since November 2024.</p>
       </div>
-      <div class="card">
+      <div class="card" data-tilt>
         <h3>Win chances are estimates</h3>
         <p>The headline number comes from a calibrated match model tested on matches it never saw. A <em>firm call</em> is made only when one side reaches the model's cut-off; most matches are too close to call. Ask the agents how accurate it was.</p>
       </div>
-      <div class="card">
+      <div class="card" data-tilt>
         <h3>Not betting advice</h3>
         <p>The agents will not give tips, odds or stakes, and nothing here should be used to place a bet. Swap tests compare two XIs; they do not predict a result.</p>
       </div>
-      <div class="card">
+      <div class="card" data-tilt>
         <h3>No key needed</h3>
         <p>The shared model is free to use, with a daily limit for each visitor. If you add your own key instead, it is saved in this browser only and this site never sees it. Use one with a low spending limit, and delete the saved setup when you are done.</p>
       </div>

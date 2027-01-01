@@ -276,7 +276,12 @@ class BacktestMetrics(BaseModel):
     gender: str | None = None
     val_matches: int | None = None
     test_period: str | None = None
+    # The version these scores belong to.
     model_version: str | None = None
+    # Set when forecasts now come from a refit of that model on newer matches: the served
+    # version and the last match it was fitted on. It has no score of its own on test_period.
+    serving_version: str | None = None
+    serving_trained_through: str | None = None
     model_type: str | None = None
     prediction_moment: str | None = None
     accuracy_ci95: list[float] | None = None

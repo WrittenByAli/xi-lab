@@ -380,6 +380,9 @@ export function modelRecord() {
           coin_flip_brier: r.baseline_brier ?? 0.25,
           model: r.model_type || null,
           model_version: r.model_version || null,
+          serving: r.serving_trained_through
+            ? `These scores belong to the version that never saw the held-out matches. Today's forecasts use the same model refitted on matches up to ${r.serving_trained_through}, which has no held-out score yet.`
+            : null,
           note: "Win chances come from the calibrated match model. Swap tests also use the ball-by-ball simulator, whose own win chances are less accurate, so read them as comparisons only. Not betting advice.",
         };
       },

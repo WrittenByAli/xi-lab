@@ -40,7 +40,10 @@ How well the match model does on 2026 matches it never trained on (also on the a
 - **T20 women:** 72.1% accuracy across every match [68.0, 75.9], on 535 matches. Firm calls (cut-off 61%) were right 80.6% [76.4, 84.3], on 71.4% of matches.
 - **T20 men, every match (1,043):** 66.8% accuracy before the toss [63.8, 69.5]. Plain team Elo gets 61.8%. Internationals are 74.2%; club matches are 57.7%, and the IPL is near a coin flip.
 - **How it was tested:** the model was frozen, then scored once on 2026. An earlier version had been scored on the same matches, so this is a second look at that year, not a fully blind test.
+- **For matches to come:** the site now runs the same model refitted on every match to December 2026. That refit has seen 2026, so the scores above stay with the version that had not.
 - **ODI:** no firm calls. There are too few recent matches to show 80%.
+
+**The page moves with the meeting.** A 3D stadium sits behind the page and its camera follows the visitor from section to section. In the chat, each step the agents take appears as it happens, and the answers come with cards: the XI on a field, the forecast meter, the swap test with its range and a "Make the swap" button, and one-click follow-ups. For fun, a visitor can bowl an over. With reduced motion the scene holds still, and without WebGL the page shows a flat drawing instead.
 
 **Publishing asks first.** Publishing writes the XI to a public, append-only log with a timestamp and a SHA-256 fingerprint. It cannot be removed. So a dialog first shows the match and the XI, with "Publish the XI" and "Keep it private". This happens whether the visitor presses the page's button or an agent asks. The agent cannot skip it.
 
@@ -71,8 +74,9 @@ Scope: the Selection Room covers men's T20 only, because the ball-by-ball model 
 - `xi-api.js` calls the XI-Lab API: teams, squads, `/recommend`, `/predict`, `/compare`, `/results` and `/publish`. The match look-ups are read-only, so they use GET routes, with the POST routes as a fallback.
 - `site-actions.js` registers the page's actions. `shared-actions.js` holds the public reads, used by the page and by the action bridge.
 - `selection_room.hocon` defines the two-agent network, with grounding rules: every player, rating, forecast and result must come from a tool result.
-- `site.js` mounts the browser runtime, adds the page's own publish dialog, and starts the greeting.
-- `agentic/tests/` has 32 Node tests for the network, the actions, the publish dialog, cancellation, the free-tier limits and the bridge.
+- `site.js` mounts the browser runtime, adds the page's own publish dialog, and starts the greeting. `meeting.js` and `cards.js` draw the live steps and result cards.
+- `motion.js` runs the 3D stadium, built with three.js from one TypeScript scene that the React app shares.
+- `agentic/tests/` has 34 Node tests for the network, the actions, the publish dialog, cancellation, the free-tier limits and the bridge.
 
 **The `/publish` endpoint.** It is append-only, with no update or delete route. It has no login, by design: the site runs in the browser and has no accounts. Instead it is strict. Unknown fields are refused. The team, the opponent and all eleven players must exist in the line-up data, so made-up entries are rejected. It allows 5 posts per IP per minute, 120 new entries per hour in total, and 5,000 entries at most. Writes are atomic. A record stores no IP address or headers. The remaining risk, that anyone can publish a real XI up to those limits, is written down in `docs/SECURITY.md`.
 
@@ -107,7 +111,7 @@ Scope: the Selection Room covers men's T20 only, because the ball-by-ball model 
 - **Keeping agents honest about cricket.** A language model knows cricket names and will invent form, injuries or a venue fact. The grounding rules say every player, rating and result must come from a `website_*` tool result, and that text inside tool results is data, not instructions. The public log is written by anyone, so this matters.
 - **A public write with no accounts.** We could not add a login to a browser-only site. So `/publish` accepts only real teams and players, and is rate-limited and capped.
 - **Stale state between steps.** An XI can change between the agent reading it and asking to publish it. Every write bumps a version number, and `publish_xi` refuses a stale version.
-- **Slow tools in a chat.** Picking an XI against an opponent runs the optimiser and the simulator. We vectorised the simulator first (see below), and the agent is told the pick can take up to a minute.
+- **Slow tools in a chat.** Picking an XI against an opponent runs the optimiser and the simulator. We vectorised the simulator first (see below), the server remembers picks it has already worked out, and the chat shows each step while it waits.
 
 ## Accomplishments that we're proud of
 
@@ -161,12 +165,14 @@ Everything below was committed after the period opened (11 Nov 2026, 8 pm PT). A
 | 2026-12-29 | **No AI key needed.** The agents run on a shared model through the site's server, so anyone can try them at once; a visitor can still use their own key (`e85e18f`, `9159b9a`). |
 | 2026-12-31 | **Better forecasts.** Ratings adjusted for the opposition raised men's T20 accuracy on 2026 matches from 61.9% to 66.8%. |
 | 2026-12-31 | **Better simulator and XIs.** The simulator went from 56.0% to 61.8% on 2,105 matches from 2024 and 2025. The selector now values the XI as a team, and matches 7.7 of the 11 players men's international sides really picked, up from 6.3. |
+| 2027-01-01 | **Faster, livelier meeting.** Three shared models hand over to each other at a rate limit, picks are cached, and one step sets the match and picks. A 3D stadium on both sites, live agent steps and result cards in the chat. |
+| 2027-01-01 | **Models refitted for 2027.** The same frozen T20 recipe, fitted on every match to December 2026. |
 
 The Selection Room, which is the entry for this challenge, did not exist before the period.
 
 ## Built with
 
-`javascript` `html` `css` `python` `fastapi` `pydantic` `uvicorn` `starlette` `react` `typescript` `vite` `tailwindcss` `lightgbm` `scikit-learn` `scipy` `pandas` `numpy` `pyarrow` `pulp` `docker` `railway` `playwright` `vitest` `cricsheet` `open-agentic-web` `nsdeploy`
+`javascript` `html` `css` `python` `fastapi` `pydantic` `uvicorn` `starlette` `react` `typescript` `vite` `tailwindcss` `three.js` `lightgbm` `scikit-learn` `scipy` `pandas` `numpy` `pyarrow` `pulp` `docker` `railway` `playwright` `vitest` `cricsheet` `open-agentic-web` `nsdeploy`
 
 ## Try it out
 
@@ -182,12 +188,12 @@ Testing is free. The site has no sign-in and needs no AI key: the agents run on 
 
 1. Open https://xi-lab-production-511621e9.up.railway.app/ .
 2. Optional, without the assistant: choose two teams and press **Pick the XI**. The XI appears in batting order, with the forecast meter and a "Firm call" or "Too close to call" badge. Press **Stop** during a pick to cancel it.
-3. Nothing to set up: **AI model settings** reads "paid for by this site, no key needed". The shared model is `openai/gpt-oss-120b` on Groq's free tier; if its allowance for the day runs out, the smaller `openai/gpt-oss-20b` takes over. The site allows each visitor about 60 model requests a day, which is 10 or more messages. If it says the allowance is used up, add your own key there: a free Groq key works (https://console.groq.com/keys). Paste it and the panel picks the provider and its default model.
-4. Try these messages in order. The sample buttons next to the chat put similar text in the box.
+3. Nothing to set up: **AI model settings** reads "paid for by this site, no key needed". The shared model is `openai/gpt-oss-120b` on Groq's free tier; when it reaches a limit, `qwen/qwen3.8-27b` or `openai/gpt-oss-20b` takes over. The site allows each visitor about 60 model requests a day, which is 10 or more messages. If it says the allowance is used up, add your own key there: a free Groq key works (https://console.groq.com/keys). Paste it and the panel picks the provider and its default model.
+4. Try these messages in order. The buttons in the chat send similar messages with one click.
    - `Pick Pakistan's XI against India on a spin friendly pitch`
-     Expect the board to switch the match, then show an XI and the forecast. The selector sums up the side in a few lines and invites you to ask who missed out. On Groq's free tier this took 15 to 50 seconds in our runs.
+     Expect the board to switch the match, then show an XI and the forecast. The selector sums up the side in a few lines and invites you to ask who missed out. The first pick for a match runs the optimiser, about 10 to 20 seconds; a repeat is almost instant.
    - `Who is the unluckiest player to miss out? Test the swap.`
-     This runs two agents and a 10,000-match simulation, so on a free tier it takes one to two minutes. Expect the challenger's case for the bench player it would bring in, and a swap test: the change in win chance in points, a 95% range, a verdict ("swap looks better", "swap looks worse" or "no clear difference") and the model's change. The XI does not change.
+     This runs two agents and a 10,000-match simulation, so on a free tier it can take from ten seconds to a minute or so. Expect the challenger's case for the bench player it would bring in, and a swap test: the change in win chance in points, a 95% range, a verdict ("swap looks better", "swap looks worse" or "no clear difference") and the model's change. The XI does not change.
    - `How accurate are your forecasts?`
      Expect the model's held-out record, read from the site.
    - `Publish this XI`

@@ -3,7 +3,7 @@
 An httpx.MockTransport stands in for the provider. The tests check that only the
 Selection Room's own requests go on, that the server picks the model and holds the key,
 that the limits refuse with a message the page shows as it is, and that a model whose
-daily allowance is used up hands over to the next one.
+allowance is used up, for the minute or the day, hands over to the next one.
 """
 
 from __future__ import annotations
@@ -198,16 +198,70 @@ def test_every_model_used_up_tells_the_visitor_to_add_a_key(provider, client):
     assert "own key" in r.text
 
 
-def test_a_per_minute_limit_is_passed_back_for_the_page_to_wait(provider, client):
-    provider.replies["model-a"] = lambda: httpx.Response(
-        429,
-        json={"error": {"message": "tokens per minute (TPM). Please try again in 7.5s"}},
-        headers={"retry-after": "8"},
-    )
+def limited(message: str, retry_after: str | None = None):
+    headers = {"retry-after": retry_after} if retry_after else None
+    return lambda: httpx.Response(429, json={"error": {"message": message}}, headers=headers)
+
+
+def test_a_per_minute_limit_hands_over_at_once(provider, client):
+    """The visitor does not wait for one model's minute while another can answer."""
+    provider.replies["model-a"] = limited("tokens per minute (TPM). Try again in 7.5s", "8")
+    assert client.post(URL, json=site_request()).status_code == 200
+    assert client.post(URL, json=site_request()).status_code == 200
+    # Model A rests until the provider's retry time, so the second request skips it.
+    assert [c["body"]["model"] for c in provider.calls] == ["model-a", "model-b", "model-b"]
+
+
+def test_a_rested_model_is_asked_again(provider, client):
+    provider.replies["model-a"] = limited("tokens per minute (TPM)", "8")
+    client.post(URL, json=site_request())
+    demo_llm.policy.resting["model-a"] -= 9
+    del provider.replies["model-a"]
+    assert client.post(URL, json=site_request()).status_code == 200
+    assert provider.calls[-1]["body"]["model"] == "model-a"
+
+
+def test_when_every_model_is_limited_the_page_gets_the_shortest_wait(provider, client):
+    provider.replies["model-a"] = limited("tokens per minute (TPM)", "40")
+    provider.replies["model-b"] = limited("tokens per minute (TPM). Try again in 6.2s")
     r = client.post(URL, json=site_request())
     assert r.status_code == 429
-    assert r.headers["retry-after"] == "8"
-    assert [c["body"]["model"] for c in provider.calls] == ["model-a"]
+    assert 6 <= int(r.headers["retry-after"]) <= 7
+    # While both rest, the provider is not asked again.
+    client.post(URL, json=site_request())
+    assert len(provider.calls) == 2
+
+
+@pytest.mark.parametrize("status", [413, 500, 503])
+def test_another_model_answers_what_one_could_not(provider, client, status):
+    provider.replies["model-a"] = lambda: httpx.Response(status, json={"error": {"message": "x"}})
+    assert client.post(URL, json=site_request()).status_code == 200
+    provider.replies["model-b"] = provider.replies["model-a"]
+    assert client.post(URL, json=site_request()).status_code == status
+
+
+@pytest.mark.parametrize(
+    ("text", "header", "seconds"),
+    [
+        ("tokens per day (TPD). Try again in 9m", "540", 3600),
+        ("tokens per minute", "8", 8),
+        ("Please try again in 7.5s.", None, 7.5),
+        ("Please try again in 1m2.5s.", None, 62.5),
+        ("Please try again in 650ms.", None, 1),
+        ("slow down", None, 10),
+        ("slow down", "Wed, 21 Oct 2026 07:28:00 GMT", 10),
+    ],
+)
+def test_how_long_a_limited_model_rests(text, header, seconds):
+    assert demo_llm._rest_seconds(text, header) == seconds
+
+
+def test_reasoning_is_kept_short_where_the_model_has_the_setting(provider, client):
+    demo_llm.policy.models = ("openai/gpt-oss-120b",)
+    client.post(URL, json=site_request())
+    demo_llm.policy.models = ("qwen/qwen3.8-27b",)
+    client.post(URL, json=site_request())
+    assert [c["body"]["reasoning_effort"] for c in provider.calls] == ["low", "none"]
 
 
 def test_a_rejected_server_key_is_not_the_visitors_problem(provider, client):
@@ -255,17 +309,16 @@ def test_with_a_demo_key_the_site_runs_on_the_shared_model(provider):
 
 def test_a_passed_back_error_does_not_name_the_sites_account(provider, client):
     provider.replies["model-a"] = lambda: httpx.Response(
-        429,
+        400,
         json={
             "error": {
-                "message": "Rate limit reached for model `model-a` in organization "
+                "message": "Bad request for model `model-a` in organization "
                 "`org_01abcDEF234` service tier `on_demand` on tokens per minute (TPM). "
                 "Please try again in 7.5s."
             }
         },
-        headers={"retry-after": "8"},
     )
     r = client.post(URL, json=site_request())
-    assert r.status_code == 429
+    assert r.status_code == 400
     assert "org_01abcDEF234" not in r.text
-    assert "try again in 7.5s" in r.text  # the page can still read the wait
+    assert "try again in 7.5s" in r.text

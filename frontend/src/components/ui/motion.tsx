@@ -4,8 +4,8 @@ import { animate, motion, useReducedMotion, type Variants } from 'framer-motion'
 export const EASE = [0.22, 1, 0.36, 1] as const
 
 export const fadeUp: Variants = {
-  hidden: { opacity: 0, y: 14 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.55, ease: EASE } },
+  hidden: { opacity: 0, y: 26, rotateX: 16, transformPerspective: 900 },
+  show: { opacity: 1, y: 0, rotateX: 0, transition: { duration: 0.7, ease: EASE } },
 }
 
 export const stagger = (gap = 0.06, delay = 0): Variants => ({
@@ -33,8 +33,8 @@ export function Reveal({
       whileInView="show"
       viewport={{ once: true, margin: '-40px' }}
       variants={{
-        hidden: { opacity: 0, y: 14 },
-        show: { opacity: 1, y: 0, transition: { duration: 0.6, ease: EASE, delay } },
+        hidden: { opacity: 0, y: 30, rotateX: 9, transformPerspective: 1100 },
+        show: { opacity: 1, y: 0, rotateX: 0, transition: { duration: 0.75, ease: EASE, delay } },
       }}
     >
       {children}

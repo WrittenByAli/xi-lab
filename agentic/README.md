@@ -17,7 +17,7 @@ without the assistant too: its buttons call the same methods (`App.page` in `app
 | --- | --- | --- |
 | `get_selection_state` | read | Teams, conditions, XI in batting order with overs, bench, forecast, last swap test, version |
 | `choose_match` | write | Sets both teams, pitch and toss and loads the squads; clears the XI |
-| `pick_xi` | write | Runs `/recommend`, then `/predict` for the calibrated forecast |
+| `pick_xi` | write | Sets the match if the visitor named one, runs `/recommend`, then `/predict` for the calibrated forecast |
 | `test_swap` | read | `/compare`: simulator change with 95% range, and the model's change |
 | `apply_swap` | write | Swaps one player, keeps a wicketkeeper, updates the forecast |
 | `publish_xi` | irreversible | `POST /publish`. The browser shows a dialog with the match and XI first; a stale version or an empty XI is refused before any dialog |
@@ -88,6 +88,10 @@ The build writes `selection_room.network.json`, `agent-mcp.json`, `.well-known/`
 two files in `bridge/` other than `bridge-actions.js`. Do not edit those by hand, or
 `runtime/`.
 
+`scene/stadium.js` is built from `frontend/src/scene/stadium.ts`, which the React app uses too. After
+changing it, run `npm run build:scene` in `frontend/`. The scene is decoration: without WebGL the
+page shows its flat drawing of the ground, and with reduced motion the scene holds still.
+
 ## Hosting
 
 Serve the site at the origin root with the API under `/api` on the same origin. Send
@@ -108,7 +112,9 @@ on `runtime/sandbox-worker.js`. Do not block framing of `bridge/`. Use HTTPS.
 ## Files
 
 `index.html`, `styles.css`, `assistant.css`, `favicon.svg` the page; `app.js` the page
-object; `xi-api.js` the API client and stateless look-ups; `site-actions.js` the page's
+object; `motion.js` the 3D stage, the bowling game and page motion; `scene/` the built stadium scene;
+`meeting.js` the live chat: steps, result cards and follow-ups; `cards.js` the cards it draws;
+`xi-api.js` the API client and stateless look-ups; `site-actions.js` the page's
 actions; `shared-actions.js` the reads shared with the bridge; `site.js` boots the
 assistant and its publish dialog; `selection_room.hocon` the network source;
 `agent-manifest.json`, `links.json` public metadata; `bridge/` the action bridge;
@@ -118,4 +124,5 @@ assistant and its publish dialog; `selection_room.hocon` the network source;
 
 Match data from [Cricsheet](https://cricsheet.org), ODC-BY licence. The `runtime/`
 folder is the browser runtime from the agentify-website skill (Apache-2.0, see
-`runtime/LICENSE.txt`).
+`runtime/LICENSE.txt`). The 3D scene uses [three.js](https://threejs.org) (MIT, see
+`scene/LICENSE-three.txt`).

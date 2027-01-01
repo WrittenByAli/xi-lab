@@ -15,7 +15,7 @@ export class AssistantMount {
   /**
    * The first chat message once the visitor has a key: what the assistant can do here.
    */
-  static GREETING = "Tell me your team, the opponent and the pitch. I will pick a men's T20 XI, have the challenger argue for who missed out and test it, give you the calibrated win chance, and publish the XI only when you confirm.";
+  static GREETING = "Tell me your team, the opponent and the pitch. I pick a men's T20 XI and give you the calibrated win chance. Ask who missed out and the challenger argues their case and tests it. Nothing is published until you confirm.";
 
   /**
    * The confirmation dialog's words for each irreversible action. Name each button after
@@ -58,7 +58,11 @@ export class AssistantMount {
       if (!needsKey) {
         AssistantMount.greet();
       }
-      AssistantMount.offerSamples();
+      // The live view of the agents' work. The chat works without it.
+      import("./meeting.js").then(
+        ({ Meeting }) => Meeting.start(booted.engine, !needsKey),
+        (error) => console.error("The live view could not load", error),
+      );
       return booted.engine;
     } catch (error) {
       // The page must keep working without the assistant.
@@ -66,26 +70,6 @@ export class AssistantMount {
       console.error("Assistant startup failed", error);
       return null;
     }
-  }
-
-  /**
-   * Show the sample questions next to the chat. Pressing one puts it in the message box
-   * and focuses the box; nothing is sent until the visitor presses Send.
-   */
-  static offerSamples() {
-    const box = document.querySelector("#samples");
-    const input = document.querySelector("#ns-input");
-    if (!box || !input) {
-      return;
-    }
-    for (const button of box.querySelectorAll("[data-sample]")) {
-      button.addEventListener("click", () => {
-        input.value = button.textContent.trim();
-        input.dispatchEvent(new Event("input", {bubbles: true}));
-        input.focus();
-      });
-    }
-    box.hidden = false;
   }
 
   /**

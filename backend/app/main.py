@@ -26,6 +26,8 @@ middleware.configure_logging(settings.log_level)
 publish.configure(settings)
 demo_llm.configure(settings)
 recommend.configure(settings)
+if settings.recommend_warm:
+    match.warm_suggested()
 
 app = FastAPI(
     title="XI-Lab",

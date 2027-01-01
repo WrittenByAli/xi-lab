@@ -4,10 +4,16 @@ every labelled match before 2026-01-01 and write an artifact. Scores nothing.
 
     python ml/experiments/train_final_v2.py --choice ml/experiments/choice_t20_male_v2.json
     python ml/experiments/train_final_v2.py --choice ... --freeze   # also writes the frozen config
+    python ml/experiments/train_final_v2.py --choice ... --refresh  # the version to serve
 
 The default output is data/processed/_experimental/match/<fmt>_<gender>_v2;
 the served artifact is never touched. The saved player state covers all
 available matches; the model weights use matches before 2026 only.
+
+--refresh fits the same frozen choice on every labelled match, 2026 included. That is the
+version to serve for matches still to come (refresh_check.py measures what a fresher fit
+is worth, on 2023 to 2025). It cannot be scored on 2026, which it has seen: the published
+2026 figures belong to the version fitted without --refresh.
 """
 
 from __future__ import annotations
@@ -64,7 +70,10 @@ def main():
     ap.add_argument("--choice", required=True)
     ap.add_argument("--out")
     ap.add_argument("--freeze", action="store_true")
+    ap.add_argument("--refresh", action="store_true")
     a = ap.parse_args()
+    if a.refresh and a.freeze:
+        raise SystemExit("--refresh reuses a frozen choice; it cannot freeze one")
     choice = json.loads((ROOT / a.choice).read_text())
     fmt, gender = choice["format"], choice["gender"]
     fp = frozen_path_v2(fmt, gender)
@@ -74,7 +83,7 @@ def main():
     inp = load_inputs(fmt, gender)
     F, state, fitter = full_table(inp, load_balls(fmt, gender, ROOT), choice)
     last = F["date"].max()
-    lab = F[F["y"].notna() & (F["date"] < HOLDOUT_START)]
+    lab = F[F["y"].notna() & (a.refresh | (F["date"] < HOLDOUT_START))]
     anti = ANTISYMMETRIC | set(RATING_FEATURES)
     fitted = {m: fit_spec(s, lab, anti) for m, s in choice["models"].items()}
     frozen = {
@@ -89,7 +98,7 @@ def main():
         "dataset_hash": dataset_hash(fmt, gender),
     }
     meta = {
-        "version": f"match-{fmt}-{gender}-v2-{time.strftime('%Y%m%d')}",
+        "version": f"match-{fmt}-{gender}-v2{'r' if a.refresh else ''}-{time.strftime('%Y%m%d')}",
         "format": fmt,
         "gender": gender,
         "created_at": frozen["frozen_at"],
@@ -102,6 +111,7 @@ def main():
         "state_data_through": str(last.date()),
         "git_head": frozen["git_head"],
         "dataset_hash": frozen["dataset_hash"],
+        "refreshed": a.refresh,
         "notes": "Probabilities are for the two named XIs; antisymmetric by construction. Not betting advice.",
     }
     xi = (
@@ -109,7 +119,8 @@ def main():
         .merge(inp["matches"][["match_id", "date"]], on="match_id")
         .sort_values(["date", "xi_slot"])
     )
-    out = Path(a.out) if a.out else default_out(fmt, gender)
+    default = default_out(fmt, gender)
+    out = Path(a.out) if a.out else default.with_name(default.name + ("r" if a.refresh else ""))
     save_artifact(
         out,
         fitted,
