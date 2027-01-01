@@ -273,9 +273,10 @@ say) can try them without one (`backend/app/routers/demo_llm.py`):
 - The provider's limits still apply, to the whole site at once. On Groq's free tier
   that is 8,000 tokens a minute and about 100 requests a day per model. When a model
   reaches either limit it rests, and the next of `DEMO_LLM_MODELS` answers at once
-  (by default `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`). Only when
-  all three are resting does the page wait, with a countdown, and continue by itself:
-  several long turns in one minute still do that. A paid tier raises both limits.
+  (by default `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`). When
+  all three are resting, the server holds the first request of a turn for up to 20 seconds and
+  then sends it on. Otherwise the page shows a countdown and continues by itself: several long
+  turns in one minute still do that. A paid tier raises both limits.
 
 **Railway.** In the service's **Variables**, add `DEMO_LLM_API_KEY` with the key as
 its value, then deploy the change Railway offers. Remove the

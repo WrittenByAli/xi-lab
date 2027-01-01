@@ -9,6 +9,7 @@ allowance is used up, for the minute or the day, hands over to the next one.
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import replace
 
 import httpx
@@ -77,7 +78,9 @@ def provider():
     demo_llm.configure(settings)
     fake = Provider()
     demo_llm.policy.transport = httpx.MockTransport(fake)
+    demo_llm.policy.hold_seconds = 0.0  # no test waits unless it asks to
     yield fake
+    demo_llm.policy.hold_seconds = demo_llm.HOLD_SECONDS
     demo_llm.configure(config.load())
     demo_llm.policy.transport = None
 
@@ -230,6 +233,40 @@ def test_when_every_model_is_limited_the_page_gets_the_shortest_wait(provider, c
     # While both rest, the provider is not asked again.
     client.post(URL, json=site_request())
     assert len(provider.calls) == 2
+
+
+def test_a_short_limit_is_waited_out_instead_of_refused(provider, client):
+    """The conformance check sends one request and counts a 429 as a failed site."""
+    demo_llm.policy.hold_seconds = 5.0
+    busy = limited("tokens per minute (TPM)", "1")
+    answers = iter([busy, busy])
+    ok = lambda: httpx.Response(200, content=SSE)  # noqa: E731
+    provider.replies["model-a"] = provider.replies["model-b"] = lambda: next(answers, ok)()
+    started = time.monotonic()
+    r = client.post(URL, json=site_request())
+    assert r.status_code == 200
+    assert 1.0 <= time.monotonic() - started < 5.0
+    assert [c["body"]["model"] for c in provider.calls] == ["model-a", "model-b", "model-a"]
+
+
+def test_a_later_step_of_a_turn_is_not_held(provider, client):
+    """The page waits those out itself, with its message clock stopped."""
+    demo_llm.policy.hold_seconds = 5.0
+    provider.replies["model-a"] = provider.replies["model-b"] = limited("per minute", "1")
+    body = site_request()
+    body["messages"].append({"role": "tool", "tool_call_id": "1", "content": "{}"})
+    started = time.monotonic()
+    assert client.post(URL, json=body).status_code == 429
+    assert time.monotonic() - started < 0.9
+
+
+def test_a_longer_limit_is_refused_at_once(provider, client):
+    demo_llm.policy.hold_seconds = 5.0
+    provider.replies["model-a"] = provider.replies["model-b"] = limited("per minute", "30")
+    started = time.monotonic()
+    r = client.post(URL, json=site_request())
+    assert r.status_code == 429 and 29 <= int(r.headers["retry-after"]) <= 30
+    assert time.monotonic() - started < 2.0
 
 
 @pytest.mark.parametrize("status", [413, 500, 503])
