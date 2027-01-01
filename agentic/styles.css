@@ -70,8 +70,8 @@ body::after {
 /* The loading screen. Only transforms and opacity move, so it stays smooth while the page
    behind it is busy. The same block is in frontend/index.html. */
 .loader { display: none; }
-.loading .loader, .loader.is-done { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 1.5rem; background: radial-gradient(60rem 40rem at 50% 42%, #241913, #0d0b09 70%); color: #efe8dc; pointer-events: none; }
-.loader.is-done { opacity: 0; transform: scale(1.12); transition: opacity 520ms ease, transform 700ms cubic-bezier(.3, 0, .6, 1); }
+.loading .loader, .loader.is-done { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 1.5rem; background: radial-gradient(60rem 40rem at 50% 42%, #241913, #0d0b09 70%); color: #efe8dc; }
+.loader.is-done { opacity: 0; pointer-events: none; transform: scale(1.12); transition: opacity 520ms ease, transform 700ms cubic-bezier(.3, 0, .6, 1); }
 .loader-ball { position: relative; width: 104px; height: 104px; animation: loader-bounce 640ms cubic-bezier(.3, 0, .6, 1) infinite alternate; }
 .loader-skin { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background: #8d1713; animation: loader-spin 1.9s linear infinite; }
 .loader-skin::before, .loader-skin::after { content: ""; position: absolute; top: -14%; bottom: -14%; width: 74%; border-radius: 50%; border: 3px dashed #f1e2c4; }

@@ -15,7 +15,7 @@ For you, the entrant, and for the step that captures them. The rules need one or
 - Capture from the live site. A local run (`backend.app.space` on port 7860) shows the same pages.
 - The live site needs no key, so leave the key field empty. Never save a shot that shows a key.
 - Use one match for the board shots: India against Pakistan, spin friendly pitch, India batting first (the first sample prompt). Then shots 2 and 3 tell one story.
-- Captured from the live site on 2027-01-02 with Playwright in Chrome. Shot 7 is from a local run of the same app, after a rounding fix to its 95% interval. Shot 2 uses a taller window so the whole XI card fits; shot 4 is cropped to the settings panel.
+- Captured from the live site on 2027-01-02 with Playwright in Chrome. Shot 2 uses a taller window so the whole XI card fits; shot 4 is cropped to the settings panel.
 - No bookmarks bar, extensions or other tabs in view. No personal names or emails in view.
 
 ## The list
