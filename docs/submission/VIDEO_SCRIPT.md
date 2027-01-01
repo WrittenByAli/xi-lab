@@ -5,16 +5,16 @@ For you, the entrant. The challenge page says the video "must include the Entran
 ## Record
 
 1. Use any recorder, in a quiet room with a headset or a phone close to you. Save each line as its own WAV file, with the name in the table, in `D:\xi-video\myvoice\`.
-2. Read at a lively, normal pace. The 14 lines together must take 104 seconds or less, because the scenes add about 15 seconds and the limit is two minutes.
+2. Read at a lively, normal pace. The 14 lines together must take 103 seconds or less, because the scenes add about 16 seconds and the limit is two minutes.
 3. Say the words as written. The animation is timed to them. "XI-Lab" is said "X I Lab".
-4. In Git Bash, in `D:\xi-video`, run `bash build.sh`. It takes some minutes. Scenes and captions re-time to your voice. Check that the length it prints is under 120.
+4. In Git Bash, in `D:\xi-video`, run `bash build.sh`. It takes about ten minutes. Scenes and captions re-time to your voice. Check that the length it prints is under 120.
 5. Watch `out/xi-lab-demo.mp4` once from start to end before you upload it.
 
 | # | File | Say | On screen |
 |---|---|---|---|
-| 1 | `01_hook.wav` | Every cricket fan has picked a dream eleven. And every one of them has been told: you got it wrong. | Title: a cricket ball, eleven shirts, the arguments |
-| 2 | `02_title.wav` | This is XI-Lab. An open agentic website, where one AI agent picks the team, and another one argues with it. | XI-Lab logo, the selector and the challenger |
-| 3 | `03_how.wav` | Open it in your browser. No sign-in. No AI key. Just tell it the match. | The live site opens in a browser |
+| 1 | `01_hook.wav` | Every cricket fan has picked a dream eleven. And every one of them has been told: you got it wrong. | The 3D stadium: eleven fielders numbered, the arguments, the wickets shatter |
+| 2 | `02_title.wav` | This is XI-Lab. An open agentic website, where one AI agent picks the team, and another one argues with it. | The camera flies into the ground; the two agents as captains on the pitch |
+| 3 | `03_how.wav` | Open it in your browser. No sign-in. No AI key. Just tell it the match. | The live site opens, loading screen first |
 | 4 | `04_pick.wav` | Pakistan against India, on a pitch that suits spin. The selector sets up the page and runs the site's own optimiser. So the eleven comes from real match data, not a chatbot's memory. | Typing the request; the XI fills in on the live site |
 | 5 | `05_forecast.wav` | Then, an honest forecast. India are ahead, but not by enough. So it says: too close to call. | The calibrated forecast: Pakistan 41.8%, India 58.2% |
 | 6 | `06_challenge.wav` | Now ask who was unlucky to miss out. A second agent, the challenger, makes the case. Then it has to prove it. | Asking who missed out; the two players side by side |
