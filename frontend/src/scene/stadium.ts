@@ -5,6 +5,12 @@
  * leather ball that floats in front of the camera. The page sets the view (by scroll or by
  * route) and the camera flies there. `bowl()` plays one delivery.
  *
+ * It runs in a worker where the browser allows it (client.ts, serveStadium below), so
+ * neither building the ground nor drawing it holds up the page. createStadium compiles
+ * every material and uploads every texture before it resolves: nothing is left to prepare
+ * the first time the camera reaches a place. For the same reason the set of lights never
+ * changes while it runs, as three.js rebuilds every lit material when it does.
+ *
  * Everything is built here in code: no model files, no downloaded textures. The Selection
  * Room loads this module as a built file (agentic/scene/stadium.js, see
  * scripts/build-scene.mjs); the React app imports it directly.
@@ -34,7 +40,6 @@ import {
   LatheGeometry,
   LineBasicMaterial,
   LineSegments,
-  Material,
   MathUtils,
   Mesh,
   MeshBasicMaterial,
@@ -44,7 +49,6 @@ import {
   PMREMGenerator,
   PerspectiveCamera,
   PlaneGeometry,
-  PointLight,
   Points,
   RepeatWrapping,
   SRGBColorSpace,
@@ -70,11 +74,28 @@ export interface StadiumOptions {
   /** 'full' animates; 'step' draws one frame per change; 'fixed' draws one still view. */
   motion?: 'full' | 'step' | 'fixed'
   view?: ViewName
+  /** CSS pixels of the canvas, and the screen's pixel ratio. A worker cannot ask. */
+  width: number
+  height: number
+  dpr?: number
+  cores?: number
   /** Called if the scene cannot keep a usable frame rate, or the GPU is lost. */
   onFail?: () => void
+  /** Called as the work of building the ground moves on. */
+  onStep?: (step: Step) => void
+  /** Called when a delivery is over and another can be bowled. */
+  onIdle?: () => void
 }
 
+export type Step = 'build' | 'light' | 'draw'
+
 export interface Stadium {
+  /** Begin to move. Until then the first picture stands still. */
+  start: () => void
+  /** False while the page is hidden. */
+  show: (on: boolean) => void
+  /** How much the page covers the scene, 0 to 1. Covered, it draws half as often. */
+  veil: (amount: number) => void
   setView: (view: ViewName) => void
   /** Blend two views: 0 is `from`, 1 is `to`. */
   blend: (from: ViewName, to: ViewName, t: number) => void
@@ -84,7 +105,7 @@ export interface Stadium {
   busy: (on: boolean) => void
   speaker: (who: Speaker) => void
   cheer: () => void
-  resize: () => void
+  resize: (width: number, height: number, dpr?: number) => void
   dispose: () => void
 }
 
@@ -133,11 +154,12 @@ function seeded(seed: number) {
 }
 
 function paint(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, colour = true): CanvasTexture {
-  const c = document.createElement('canvas')
+  const inPage = typeof document !== 'undefined'
+  const c = inPage ? document.createElement('canvas') : new OffscreenCanvas(w, h)
   c.width = w
   c.height = h
   draw(c.getContext('2d') as CanvasRenderingContext2D)
-  const t = new CanvasTexture(c)
+  const t = new CanvasTexture(c as HTMLCanvasElement)
   if (colour) t.colorSpace = SRGBColorSpace
   t.anisotropy = 8
   return t
@@ -410,18 +432,26 @@ interface Play {
   called: boolean
 }
 
-export function createStadium(canvas: HTMLCanvasElement, options: StadiumOptions = {}): Stadium {
-  const motion = options.motion ?? 'full'
-  const small = Math.min(innerWidth, innerHeight) < 620
-  const quality = small || (navigator.hardwareConcurrency || 8) <= 4 ? 0 : 1
+/** The most pixels to draw. More than this is not worth its cost on a soft night scene. */
+const PIXELS = [1_000_000, 2_200_000]
+/** Let the thread answer before the next piece of work. */
+const breathe = () => new Promise((done) => setTimeout(done))
 
-  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+export async function createStadium(canvas: HTMLCanvasElement | OffscreenCanvas, options: StadiumOptions): Promise<Stadium> {
+  const motion = options.motion ?? 'full'
+  let { width, height, dpr = 1 } = options
+  const small = Math.min(width, height) < 620
+  const quality = small || (options.cores || 8) <= 4 ? 0 : 1
+  options.onStep?.('build')
+
+  const renderer = new WebGLRenderer({ canvas: canvas as HTMLCanvasElement, antialias: true, powerPreference: 'high-performance' })
   renderer.toneMapping = ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.08
   renderer.shadowMap.enabled = quality > 0
-  let ratio = Math.min(devicePixelRatio || 1, quality > 0 ? 1.6 : 1.25)
-  if (motion !== 'full') ratio = 1
-  renderer.setPixelRatio(ratio)
+  // Drawn by hand, every few frames: the shadows of people who barely move.
+  renderer.shadowMap.autoUpdate = false
+  /** Lowered step by step on a slow machine. */
+  let detail = 1
 
   const scene = new Scene()
   const camera = new PerspectiveCamera(44, 1, 0.1, 1600)
@@ -695,8 +725,18 @@ export function createStadium(canvas: HTMLCanvasElement, options: StadiumOptions
     m.rotation.y = turn
     m.scale.setScalar(1.7)
     m.castShadow = quality > 0
-    const light = new PointLight(shirt, 0, 16, 1.4)
-    light.position.set(x * 1.25, 4.6, 4.2)
+    // Lit from within, with a pool of light at their feet. A real light here would cost
+    // every lit pixel of the ground, and switching it would rebuild every material.
+    const own = cloth.clone()
+    own.emissive = new Color(shirt)
+    own.emissiveIntensity = 0
+    m.material = own
+    const pool = new Mesh(
+      new PlaneGeometry(13, 13),
+      new MeshBasicMaterial({ map: glow(shirt), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false }),
+    )
+    pool.rotation.x = -Math.PI / 2
+    pool.position.set(x, 0.05, 2.5)
     const ring = new Mesh(
       new TorusGeometry(1.15, 0.035, 6, 48),
       new MeshBasicMaterial({ color: new Color(shirt).multiplyScalar(1.6), transparent: true }),
@@ -704,9 +744,9 @@ export function createStadium(canvas: HTMLCanvasElement, options: StadiumOptions
     ring.rotation.x = Math.PI / 2
     ring.position.set(x, 0.07, 2.5)
     const g = new Group()
-    g.add(m, light, ring)
+    g.add(m, pool, ring)
     scene.add(g)
-    return { m, light, ring, level: 0, home: m.rotation.y }
+    return { group: g, m, own, pool, ring, level: 0 }
   }
   const selector = captain(GREEN, -2.6, Math.PI / 2 - 0.35)
   const challenger = captain(RUST, 2.6, -Math.PI / 2 + 0.35)
@@ -824,6 +864,7 @@ export function createStadium(canvas: HTMLCanvasElement, options: StadiumOptions
   paper.frustumCulled = false
   camera.add(paper)
   let confettiT = 99
+  const scrap = new Object3D()
 
   // ── State ───────────────────────────────────────────────────────────────────────────
   let from: ViewName = options.view ?? 'hero'
@@ -993,6 +1034,7 @@ export function createStadium(canvas: HTMLCanvasElement, options: StadiumOptions
     if (t > HIT + play.flight + 0.9) {
       play = null
       resetPlay()
+      options.onIdle?.()
     }
   }
 
@@ -1061,13 +1103,14 @@ export function createStadium(canvas: HTMLCanvasElement, options: StadiumOptions
     // The captains: the one speaking is lit and leans in.
     for (const [c, who] of [[selector, 'selector'], [challenger, 'challenger']] as const) {
       c.level = MathUtils.damp(c.level, talking === who ? 1 : talking ? 0.12 : 0.4, 4, dt)
-      c.light.intensity = 26 * c.level
+      c.own.emissiveIntensity = 0.42 * c.level
+      ;(c.pool.material as MeshBasicMaterial).opacity = 0.5 * c.level
       c.ring.scale.setScalar(1 + (talking === who ? (now * 0.8) % 1 : 0) * 0.5)
       ;(c.ring.material as MeshBasicMaterial).opacity = talking === who ? 1 - ((now * 0.8) % 1) * 0.8 : 0.5
       c.m.rotation.x = talking === who ? Math.sin(now * 3.1) * 0.05 : 0
       c.m.position.y = talking === who ? Math.abs(Math.sin(now * 3.1)) * 0.06 : 0
       // In the delivery's way otherwise.
-      c.m.parent!.visible = playMix < 0.25 && captains > 0.35
+      c.group.visible = playMix < 0.25 && captains > 0.35
     }
 
     // The field breathes when nothing is being bowled.
@@ -1082,7 +1125,7 @@ export function createStadium(canvas: HTMLCanvasElement, options: StadiumOptions
 
     if (confettiT < 5) {
       confettiT += dt
-      const o = new Object3D()
+      const o = scrap
       bits.forEach((b, i) => {
         b.v.y -= 2.3 * dt
         b.v.multiplyScalar(1 - dt * 0.75)
@@ -1101,45 +1144,55 @@ export function createStadium(canvas: HTMLCanvasElement, options: StadiumOptions
   // ── The loop, and staying smooth on a slow machine ──────────────────────────────────
   let frame = 0
   let last = 0
-  let slow = 0
-  let counted = 0
-  let spent = 0
+  let running = false
+  let shown = true
+  let covered = 0
+  let shadowIn = 0
+  let steps = 0
+  let counted = -12 // the first frames are not typical
+  let late = 0
+  let halfRate = false
+
+  /** Nothing to look at closely: the page covers the scene and the camera is at rest. */
+  const calm = () => covered > 0.5 && !play && confettiT > 5 && cam.pos.distanceToSquared(goal.pos) < 0.02 * Math.max(1, goal.pos.lengthSq() / 2500)
+
   function tick(at: number) {
-    if (disposed) return
     frame = requestAnimationFrame(tick)
-    const gap = last ? at - last : 16
+    const want = halfRate || calm() ? 1000 / 30 : 1000 / 60
+    const gap = last ? at - last : want
+    // Never faster than wanted, on any screen. 4 ms of slack for uneven timers.
+    if (gap < want - 4) return
     last = at
-    // A long gap is a hidden tab or a busy page, not a slow scene.
-    if (gap < 400) {
-      counted += 1
-      spent += gap
+    if (shadowIn-- <= 0 && quality > 0 && steps < 4) {
+      renderer.shadowMap.needsUpdate = true
+      shadowIn = play ? 0 : 5
     }
     draw(Math.min(gap / 1000, 0.05))
-    if (counted >= 45) {
-      const mean = spent / counted
-      counted = spent = 0
-      if (mean > 27) {
-        slow += 1
-        if (ratio > 0.62) {
-          ratio = Math.max(0.6, ratio * 0.75)
-          renderer.setPixelRatio(ratio)
-          resize()
-        } else if (renderer.shadowMap.enabled) {
-          renderer.shadowMap.enabled = false
-          key.castShadow = false
-          scene.traverse((o) => {
-            const m = (o as Mesh).material as Material | undefined
-            if (m) m.needsUpdate = true
-          })
-        } else if (mean > 70 && slow > 7) {
-          stop()
-          options.onFail?.()
-        }
-      }
+    // A long gap is a hidden tab or a busy computer, not a slow scene.
+    if (gap > 400) return
+    counted += 1
+    if (counted > 0) late += gap - want
+    if (counted < 24) return
+    const mean = late / counted
+    counted = late = 0
+    if (mean > 5) slower(mean)
+  }
+  /** One step down in cost. None of them rebuilds a material. */
+  function slower(mean: number) {
+    steps += 1
+    if (detail > 0.5) {
+      detail *= 0.78
+      fit()
+    } else if (!halfRate) {
+      steps = Math.max(steps, 4)
+      halfRate = true
+    } else if (mean > 60 && steps > 8) {
+      stop()
+      options.onFail?.()
     }
   }
   const start = () => {
-    if (motion !== 'full' || frame || disposed || document.hidden) return
+    if (motion !== 'full' || frame || disposed || !running || !shown) return
     last = 0
     frame = requestAnimationFrame(tick)
   }
@@ -1156,29 +1209,62 @@ export function createStadium(canvas: HTMLCanvasElement, options: StadiumOptions
       queued = false
       if (disposed) return
       settled = false
+      renderer.shadowMap.needsUpdate = true
       draw(0)
     })
   }
-  function resize() {
-    const w = canvas.clientWidth || innerWidth
-    const h = canvas.clientHeight || innerHeight
-    renderer.setSize(w, h, false)
-    camera.aspect = w / h
-    crowdMaterial.uniforms.scale.value = h * renderer.getPixelRatio() * 1.05
-    still()
+  function fit() {
+    const most = Math.sqrt(PIXELS[quality] / (width * height))
+    renderer.setPixelRatio(motion === 'full' ? Math.min(dpr, 1.6, most) * detail : Math.min(1, most))
+    renderer.setSize(width, height, false)
+    camera.aspect = width / height
+    crowdMaterial.uniforms.scale.value = height * renderer.getPixelRatio() * 1.05
   }
-  const visible = () => (document.hidden ? stop() : start())
   const lost = (e: Event) => {
     e.preventDefault()
     stop()
     options.onFail?.()
   }
-  document.addEventListener('visibilitychange', visible)
   canvas.addEventListener('webglcontextlost', lost)
-  resize()
-  start()
+
+  // ── Get everything ready: compile, upload, then draw the first picture ──────────────
+  options.onStep?.('light')
+  await breathe()
+  const hidden: Object3D[] = []
+  const culled: Object3D[] = []
+  scene.traverse((o) => {
+    if (!o.visible) hidden.push(o)
+    if (o.frustumCulled) culled.push(o)
+    o.visible = true
+    o.frustumCulled = false
+  })
+  await renderer.compileAsync(scene, camera)
+  options.onStep?.('draw')
+  await breathe()
+  // One tiny picture of everything at once sends every mesh and texture to the GPU.
+  fit()
+  renderer.setViewport(0, 0, 8, 8)
+  renderer.shadowMap.needsUpdate = true
+  renderer.render(scene, camera)
+  for (const o of hidden) o.visible = false
+  for (const o of culled) o.frustumCulled = true
+  fit()
+  renderer.shadowMap.needsUpdate = true
+  draw(0)
 
   return {
+    start() {
+      running = true
+      start()
+    },
+    show(on) {
+      shown = on
+      if (on) start()
+      else stop()
+    },
+    veil(amount) {
+      covered = amount
+    },
     setView(view) {
       if (motion === 'fixed') return
       // Fly from wherever the camera is now: only the goal changes.
@@ -1226,12 +1312,19 @@ export function createStadium(canvas: HTMLCanvasElement, options: StadiumOptions
         b.v.set(-side * (0.4 + Math.random() * 2.4), 2.4 + Math.random() * 2.6, -Math.random() * 1.2)
       })
     },
-    resize,
+    resize(w, h, ratio) {
+      if (!w || !h) return
+      width = w
+      height = h
+      dpr = ratio ?? dpr
+      fit()
+      if (motion === 'full') draw(0) // a resized canvas is blank until it is drawn
+      else still()
+    },
     dispose() {
       disposed = true
       stop()
       play?.done(null)
-      document.removeEventListener('visibilitychange', visible)
       canvas.removeEventListener('webglcontextlost', lost)
       scene.traverse((o) => {
         const m = o as Mesh
@@ -1244,5 +1337,51 @@ export function createStadium(canvas: HTMLCanvasElement, options: StadiumOptions
       environment.dispose()
       renderer.dispose()
     },
+  }
+}
+
+// ── In a worker ─────────────────────────────────────────────────────────────────────────
+
+/** What the page sends: first `open`, then calls by name. */
+export type Order =
+  | { open: OffscreenCanvas; options: Omit<StadiumOptions, 'onFail' | 'onStep' | 'onIdle'> }
+  | { call: Exclude<keyof Stadium, 'bowl' | 'playing'>; args: unknown[] }
+  | { bowl: number; outcome?: Outcome }
+/** What the worker answers. */
+export type News = { step: Step } | { ready: true } | { fail: string } | { idle: true } | { bowl: number; outcome: Outcome | null }
+
+/** Run the scene in this worker, for client.ts. */
+export function serveStadium() {
+  const page = self as unknown as { postMessage: (n: News) => void; onmessage: ((e: MessageEvent<Order>) => void) | null }
+  let stadium: Stadium | null = null
+  const waiting: Order[] = []
+  const obey = (order: Order) => {
+    if (!stadium || 'open' in order) return
+    if ('bowl' in order) {
+      void stadium.bowl(order.outcome).then((outcome) => {
+        page.postMessage({ bowl: order.bowl, outcome })
+        if (!outcome) page.postMessage({ idle: true })
+      })
+    } else (stadium[order.call] as (...a: unknown[]) => void)(...order.args)
+  }
+  page.onmessage = async ({ data }) => {
+    if (!('open' in data)) {
+      if (stadium) obey(data)
+      else waiting.push(data)
+      return
+    }
+    try {
+      if (typeof requestAnimationFrame !== 'function') throw new Error('no animation frames in workers here')
+      stadium = await createStadium(data.open, {
+        ...data.options,
+        onStep: (step) => page.postMessage({ step }),
+        onFail: () => page.postMessage({ fail: 'too slow, or the graphics were lost' }),
+        onIdle: () => page.postMessage({ idle: true }),
+      })
+      waiting.splice(0).forEach(obey)
+      page.postMessage({ ready: true })
+    } catch (error) {
+      page.postMessage({ fail: error instanceof Error ? error.message : String(error) })
+    }
   }
 }

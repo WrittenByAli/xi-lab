@@ -67,6 +67,33 @@ body::after {
 }
 @keyframes drift { to { transform: translate3d(-6rem, 5rem, 0) scale(1.12); } }
 
+/* The loading screen. Only transforms and opacity move, so it stays smooth while the page
+   behind it is busy. The same block is in frontend/index.html. */
+.loader { display: none; }
+.loading .loader, .loader.is-done { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 1.5rem; background: radial-gradient(60rem 40rem at 50% 42%, #241913, #0d0b09 70%); color: #efe8dc; pointer-events: none; }
+.loader.is-done { opacity: 0; transform: scale(1.12); transition: opacity 520ms ease, transform 700ms cubic-bezier(.3, 0, .6, 1); }
+.loader-ball { position: relative; width: 104px; height: 104px; animation: loader-bounce 640ms cubic-bezier(.3, 0, .6, 1) infinite alternate; }
+.loader-skin { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background: #8d1713; animation: loader-spin 1.9s linear infinite; }
+.loader-skin::before, .loader-skin::after { content: ""; position: absolute; top: -14%; bottom: -14%; width: 74%; border-radius: 50%; border: 3px dashed #f1e2c4; }
+.loader-skin::before { right: 54%; } .loader-skin::after { left: 54%; }
+.loader-shade { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 34% 27%, rgb(255 190 165 / .6), transparent 34%), radial-gradient(circle at 38% 32%, transparent 46%, rgb(20 2 2 / .78)); }
+.loader-shadow { width: 92px; height: 12px; margin-top: -.6rem; border-radius: 50%; background: radial-gradient(closest-side, rgb(0 0 0 / .8), transparent); animation: loader-shadow 640ms cubic-bezier(.3, 0, .6, 1) infinite alternate; }
+.loader-name { font: 500 2.5rem/1 Newsreader, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -.03em; }
+.loader-name i { color: #e07d5f; font-style: normal; }
+.loader-bar { width: min(17rem, 64vw); height: 3px; border-radius: 3px; overflow: hidden; background: rgb(239 232 220 / .14); }
+.loader-bar span { display: block; height: 100%; background: linear-gradient(90deg, #d06a4c, #f2b49a); transform: scaleX(.06); transform-origin: left; transition: transform 700ms cubic-bezier(.22, 1, .36, 1); }
+.loader-text { margin: 0; font: 500 13px/1.4 Inter, system-ui, "Segoe UI", sans-serif; letter-spacing: .02em; color: #cbc3b5; }
+/* Behind the loading screen the whole page is drawn once, small. The browser prepares each
+   kind of shadow, gradient and corner the first time it draws one; done here, a first visit
+   does not stall in the middle of a scroll. */
+.loading main { transform: scale(.2); transform-origin: 50% 0; }
+.loading .masthead { border-bottom-color: var(--rule); box-shadow: 0 10px 30px -18px rgb(0 0 0 / .8); transition: none; }
+.loading .read-ball { opacity: 1; }
+@keyframes loader-bounce { from { transform: translateY(0) scale(1.04, .96); } to { transform: translateY(-46px); } }
+@keyframes loader-shadow { to { transform: scale(.55); opacity: .4; } }
+@keyframes loader-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .loader * { animation: none !important; } .loader.is-done { transform: none; } }
+
 a { color: var(--oxblood-2); text-underline-offset: 3px; text-decoration-thickness: 1px; transition: color 150ms; }
 a:hover { color: #f0a084; }
 code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
@@ -85,18 +112,19 @@ code { color: var(--ink); background: var(--paper-3); padding: .08em .35em; bord
 .small { font-size: 13px; color: var(--ink-3); margin: .45rem 0 0; }
 .lead { font-size: 1.08rem; color: var(--ink-2); max-width: 40rem; }
 
-.live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--oxblood-2); box-shadow: 0 0 0 0 #e07d5f99; animation: ping 2.2s var(--ease) infinite; }
-@keyframes ping { 0% { box-shadow: 0 0 0 0 #e07d5f88; } 70%, 100% { box-shadow: 0 0 0 9px #e07d5f00; } }
+.live-dot { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--oxblood-2); }
+.live-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #e07d5f88; animation: ping 2.2s var(--ease) infinite; }
+@keyframes ping { 70%, 100% { transform: scale(3.5); opacity: 0; } }
 
 /* Masthead */
 .masthead {
   position: sticky; top: 0; z-index: 10;
-  background: rgb(20 18 16 / 0.72);
-  backdrop-filter: saturate(140%) blur(14px); -webkit-backdrop-filter: saturate(140%) blur(14px);
+  /* No backdrop-filter: blurring a moving 3D scene again for every frame is costly. */
+  background: rgb(20 18 16 / 0.9);
   border-bottom: 1px solid transparent;
   transition: border-color 250ms, box-shadow 250ms, background-color 250ms;
 }
-.masthead.is-scrolled { border-bottom-color: var(--rule); box-shadow: 0 10px 30px -18px rgb(0 0 0 / .8); background: rgb(20 18 16 / 0.86); }
+.masthead.is-scrolled { border-bottom-color: var(--rule); box-shadow: 0 10px 30px -18px rgb(0 0 0 / .8); background: rgb(20 18 16 / 0.96); }
 .masthead-row { display: flex; align-items: center; gap: 1.6rem; min-height: 64px; flex-wrap: wrap; }
 .brand { display: inline-flex; align-items: baseline; gap: .7rem; color: var(--ink); text-decoration: none; margin-right: auto; }
 .brand:hover { color: var(--ink); }
@@ -149,17 +177,14 @@ code { color: var(--ink); background: var(--paper-3); padding: .08em .35em; bord
 .hero h1 em {
   font-style: italic; font-weight: 400;
   background: linear-gradient(100deg, var(--oxblood-2), #f2b49a 45%, var(--oxblood) 90%);
-  background-size: 200% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: glint 7s ease-in-out infinite;
 }
-@keyframes glint { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
 .hero-copy > * { animation: rise 900ms var(--ease) both; }
 .hero-copy > :nth-child(2) { animation-delay: 90ms; }
 .hero-copy > :nth-child(3) { animation-delay: 180ms; }
 .hero-copy > :nth-child(4) { animation-delay: 270ms; }
 .hero-copy > :nth-child(5) { animation-delay: 340ms; }
-@keyframes rise { from { opacity: 0; transform: translateY(22px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
 .hero-cta { display: flex; gap: .75rem; flex-wrap: wrap; margin-top: 1.6rem; }
 .hero-note { max-width: 34rem; }
 
@@ -289,7 +314,7 @@ section.wrap { padding: 3.6rem 0; border-top: 1px solid var(--rule); }
 .role-allround { color: var(--role-allround); }
 .role-keeper { color: var(--role-keeper); }
 .badge.caution { color: var(--caution); background: var(--caution-soft); }
-.badge.firm { color: #0f1a0c; background: var(--pitch); border-color: var(--pitch); animation: glow 2.6s ease-in-out infinite; }
+.badge.firm { color: #0f1a0c; background: var(--pitch); border-color: var(--pitch); animation: glow 2.6s ease-in-out 3; }
 @keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 #8fbf7f00; } 50% { box-shadow: 0 0 0 5px #8fbf7f2e; } }
 .badge.against { color: var(--on-accent); background: var(--oxblood-2); border-color: var(--oxblood-2); }
 .badge.neutral { color: var(--ink-2); background: var(--paper-3); border-color: var(--rule-strong); }
@@ -369,7 +394,7 @@ section.wrap { padding: 3.6rem 0; border-top: 1px solid var(--rule); }
 .stage { position: fixed; inset: 0; z-index: -2; background: var(--paper); opacity: 0; transition: opacity 1.4s ease; pointer-events: none; }
 .stage.is-up { opacity: 1; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.stage::before, .stage::after { content: ""; position: absolute; inset: 0; z-index: 1; transition: opacity 500ms; }
+.stage::before, .stage::after { content: ""; position: absolute; inset: 0; z-index: 1; }
 .stage::before {
   background:
     linear-gradient(90deg, rgb(12 10 8 / .93) 0%, rgb(12 10 8 / .84) 34%, rgb(12 10 8 / .3) 60%, transparent 80%),
@@ -380,6 +405,10 @@ section.wrap { padding: 3.6rem 0; border-top: 1px solid var(--rule); }
 .has-stage body { background: transparent; }
 .has-stage body::before, .has-stage body::after { display: none; }
 .has-stage .hero-art { visibility: hidden; }
+.has-stage .hero-art, .has-stage .hero-art * { animation: none !important; }
+/* The hero comes in when the loading screen has gone. */
+.loading .hero-copy > *, .loading .nets { animation-play-state: paused; }
+.stage::before { transition: opacity 300ms; }
 .is-playing .stage::before { opacity: .12; }
 .hero-copy, .steps, .nets { transition: opacity 500ms, transform 700ms var(--ease); }
 .is-playing .hero-copy, .is-playing .steps { opacity: .06; transform: scale(.985); pointer-events: none; }
@@ -417,9 +446,9 @@ section.wrap { padding: 3.6rem 0; border-top: 1px solid var(--rule); }
 
 /* The ball that rolls along the masthead as you read. */
 .read { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; }
-.read-line { position: absolute; inset: 0; background: linear-gradient(90deg, var(--oxblood), var(--oxblood-2)); transform-origin: left; transform: scaleX(var(--read, 0)); }
+.read-line { position: absolute; inset: 0; background: linear-gradient(90deg, var(--oxblood), var(--oxblood-2)); transform-origin: left; transform: scaleX(0); }
 .read-ball {
-  position: absolute; top: -5px; left: 0; width: 12px; height: 12px; border-radius: 50%; transform: translateX(calc(var(--read, 0) * (100vw - 12px))) rotate(calc(var(--read, 0) * 2400deg));
+  position: absolute; top: -5px; left: 0; width: 12px; height: 12px; border-radius: 50%; will-change: transform;
   background: linear-gradient(90deg, transparent 40%, #f1e2c4 40% 46%, transparent 46% 54%, #f1e2c4 54% 60%, transparent 60%), radial-gradient(circle at 35% 30%, #f06a58, #8d1713 65%);
   box-shadow: 0 0 12px #e07d5f99; opacity: 0; transition: opacity 300ms;
 }

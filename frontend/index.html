@@ -11,16 +11,85 @@
         if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t
       } catch (e) {}
     </script>
+    <style>
+      /* The loading screen. Only transforms and opacity move, so it stays smooth while the page
+         behind it is busy. The same block is in agentic/styles.css. */
+      .loader { display: none; }
+      .loading .loader, .loader.is-done { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 1.5rem; background: radial-gradient(60rem 40rem at 50% 42%, #241913, #0d0b09 70%); color: #efe8dc; pointer-events: none; }
+      .loader.is-done { opacity: 0; transform: scale(1.12); transition: opacity 520ms ease, transform 700ms cubic-bezier(.3, 0, .6, 1); }
+      .loader-ball { position: relative; width: 104px; height: 104px; animation: loader-bounce 640ms cubic-bezier(.3, 0, .6, 1) infinite alternate; }
+      .loader-skin { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background: #8d1713; animation: loader-spin 1.9s linear infinite; }
+      .loader-skin::before, .loader-skin::after { content: ""; position: absolute; top: -14%; bottom: -14%; width: 74%; border-radius: 50%; border: 3px dashed #f1e2c4; }
+      .loader-skin::before { right: 54%; } .loader-skin::after { left: 54%; }
+      .loader-shade { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 34% 27%, rgb(255 190 165 / .6), transparent 34%), radial-gradient(circle at 38% 32%, transparent 46%, rgb(20 2 2 / .78)); }
+      .loader-shadow { width: 92px; height: 12px; margin-top: -.6rem; border-radius: 50%; background: radial-gradient(closest-side, rgb(0 0 0 / .8), transparent); animation: loader-shadow 640ms cubic-bezier(.3, 0, .6, 1) infinite alternate; }
+      .loader-name { font: 500 2.5rem/1 Newsreader, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -.03em; }
+      .loader-name i { color: #e07d5f; font-style: normal; }
+      .loader-bar { width: min(17rem, 64vw); height: 3px; border-radius: 3px; overflow: hidden; background: rgb(239 232 220 / .14); }
+      .loader-bar span { display: block; height: 100%; background: linear-gradient(90deg, #d06a4c, #f2b49a); transform: scaleX(.06); transform-origin: left; transition: transform 700ms cubic-bezier(.22, 1, .36, 1); }
+      .loader-text { margin: 0; font: 500 13px/1.4 Inter, system-ui, "Segoe UI", sans-serif; letter-spacing: .02em; color: #cbc3b5; }
+      /* Behind the loading screen the whole page is drawn once, small. The browser prepares each
+         kind of shadow, gradient and corner the first time it draws one; done here, a first visit
+         does not stall in the middle of a scroll. */
+      .loading #main { transform: scale(.2); transform-origin: 50% 0; }
+      .loading .shell > header { box-shadow: 0 10px 30px -18px rgba(0, 0, 0, .55) !important; transition: none; }
+      @keyframes loader-bounce { from { transform: translateY(0) scale(1.04, .96); } to { transform: translateY(-46px); } }
+      @keyframes loader-shadow { to { transform: scale(.55); opacity: .4; } }
+      @keyframes loader-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .loader * { animation: none !important; } .loader.is-done { transform: none; } }
+    </style>
+    <script>
+      /* Show the loading screen at once, and take it away when the ground is ready. Never for
+         longer than six seconds: after that the page opens and the 3D scene follows when it can.
+         Automated browsers (tests, checkers) skip it, unless ?motion=1 asks for everything. */
+      (function () {
+        var root = document.documentElement, bar = .06, over = false
+        var say = { build: [.38, 'Seating the crowd'], light: [.62, 'Switching on the floodlights'], draw: [.9, 'The players walk out'] }
+        window.xiLoader = {
+          step: function (name) {
+            var box = document.getElementById('loader'), to = say[name]
+            if (over || !box || !to || to[0] < bar) return
+            bar = to[0]
+            box.querySelector('.loader-bar span').style.transform = 'scaleX(' + bar + ')'
+            box.querySelector('.loader-text').textContent = to[1]
+          },
+          done: function () {
+            if (over) return
+            over = true
+            var box = document.getElementById('loader')
+            root.classList.remove('loading')
+            dispatchEvent(new Event('xi:open'))
+            if (!box) return
+            box.querySelector('.loader-bar span').style.transform = 'none'
+            box.classList.add('is-done')
+            setTimeout(function () { box.remove() }, 800)
+          }
+        }
+        if (navigator.webdriver && !/[?&]motion=1/.test(location.search)) return
+        root.classList.add('loading')
+        setTimeout(window.xiLoader.done, 6000)
+      })()
+    </script>
     <meta name="description" content="XI-Lab: cricket XI selection, match simulation and model results built on ball-by-ball Cricsheet data." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Loaded beside the page, not before it: a slow font server must not hold up the first paint. -->
     <link
       rel="stylesheet"
+      media="print"
+      onload="this.media = 'all'"
       href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,300..700;1,6..72,300..600&family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap"
     />
     <title>XI-Lab · Cricket selection engine</title>
   </head>
   <body>
+    <div id="loader" class="loader" role="status">
+      <div class="loader-ball" aria-hidden="true"><div class="loader-skin"></div><div class="loader-shade"></div></div>
+      <div class="loader-shadow" aria-hidden="true"></div>
+      <div class="loader-name" aria-hidden="true">XI<i>·</i>Lab</div>
+      <div class="loader-bar" aria-hidden="true"><span></span></div>
+      <p class="loader-text">Rolling the pitch</p>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

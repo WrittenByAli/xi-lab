@@ -2,7 +2,8 @@
 // works the same without it.
 //
 // - A 3D stadium (scene/stadium.js, built from frontend/src/scene/stadium.ts) sits behind
-//   the page. Scrolling flies the camera from section to section, "Bowl a ball" plays a
+//   the page. It runs in a worker (scene/worker.js), so drawing it does not hold up the
+//   page, and the loading screen (index.html) stays until it is ready. Scrolling flies the camera from section to section, "Bowl a ball" plays a
 //   delivery, and the scene answers to what the page does: a pick, an agent talking, a
 //   published XI.
 // - Blocks marked data-reveal come up the first time they scroll into view, headings turn
@@ -13,6 +14,8 @@
 // animation and reveals are skipped, so checkers and full-page screenshots never meet a
 // hidden block. Add ?motion=1 to see the full version in an automated browser. Without
 // WebGL, or on a machine too slow for it, the drawn ground stays instead.
+
+import { openStadium, perFrame } from "./scene/client.js";
 
 const root = document.documentElement;
 export const reduced = Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
@@ -30,6 +33,31 @@ const SECTIONS = [
 ];
 const CALLS = { 0: "Dot ball", 1: "One run", 2: "Two runs", 4: "Four", 6: "Six", W: "Bowled" };
 
+/** Settles when the loading screen goes, or at once when there is none. */
+const opened = new Promise((done) => (root.classList.contains("loading") ? addEventListener("xi:open", done, { once: true }) : done()));
+
+/** Where things are on the page. Read once when the page changes size, not on every scroll:
+    reading it makes the browser lay the page out again. */
+class Layout {
+  static tops = [];
+  static room = 0;
+  static listeners = [];
+
+  static watch() {
+    const read = perFrame(() => {
+      Layout.tops = SECTIONS.map(([id]) => {
+        const el = document.getElementById(id);
+        return el ? el.getBoundingClientRect().top + scrollY : null;
+      });
+      Layout.room = root.scrollHeight - innerHeight;
+      for (const tell of Layout.listeners) tell();
+    });
+    addEventListener("resize", read);
+    if ("ResizeObserver" in globalThis) new ResizeObserver(read).observe(document.body);
+    read();
+  }
+}
+
 /** The 3D stadium. Every method is safe to call before it loads, and if it never does. */
 export class Stage {
   static scene = null;
@@ -38,10 +66,10 @@ export class Stage {
     const host = document.querySelector("#stage");
     if (!host) return;
     try {
-      const { createStadium } = await import("./scene/stadium.js");
-      const canvas = document.createElement("canvas");
-      host.prepend(canvas);
-      Stage.scene = createStadium(canvas, {
+      Stage.scene = await openStadium(host, {
+        worker: () => new Worker(new URL("./scene/worker.js", import.meta.url), { type: "module" }),
+        scene: () => import("./scene/stadium.js"),
+        onStep: (step) => globalThis.xiLoader?.step(step),
         motion: reduced ? "fixed" : automated ? "step" : "full",
         // The first view is from high above; the camera then comes down into the ground.
         view: animated && scrollY < 80 ? "network" : "hero",
@@ -50,20 +78,22 @@ export class Stage {
     } catch (error) {
       console.info("The 3D stadium is not shown here:", error?.message || error);
       Stage.lower();
+      globalThis.xiLoader?.done();
       return;
     }
     root.classList.add("has-stage");
+    for (const svg of host.ownerDocument.querySelectorAll(".hero-art svg")) svg.pauseAnimations?.();
     requestAnimationFrame(() => {
       host.classList.add("is-up");
+      globalThis.xiLoader?.done();
+      Stage.scene?.start();
       Stage.follow();
     });
-    addEventListener("resize", () => {
-      Stage.scene?.resize();
-      Stage.follow();
-    });
-    addEventListener("scroll", Stage.follow, { passive: true });
+    addEventListener("resize", perFrame(() => Stage.scene?.resize()));
+    Layout.listeners.push(Stage.follow);
+    addEventListener("scroll", perFrame(Stage.follow), { passive: true });
     if (animated) {
-      addEventListener("pointermove", (e) => Stage.scene?.pointer((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1), { passive: true });
+      addEventListener("pointermove", perFrame((e) => Stage.scene?.pointer((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1)), { passive: true });
       Nets.open();
     }
     new MutationObserver(() => Stage.scene?.busy(document.body.classList.contains("is-busy"))).observe(document.body, { attributeFilter: ["class"] });
@@ -72,6 +102,7 @@ export class Stage {
 
   /** Take the 3D scene away and leave the drawn ground. */
   static lower() {
+    Stage.scene?.dispose();
     Stage.scene = null;
     root.classList.remove("has-stage");
     document.querySelector("#stage")?.classList.remove("is-up");
@@ -85,10 +116,9 @@ export class Stage {
     if (!Stage.scene) return;
     let at = 0;
     let part = 0;
-    SECTIONS.forEach(([id], i) => {
-      const el = document.getElementById(id);
-      if (!el || i === 0) return;
-      const t = (innerHeight * 0.92 - el.getBoundingClientRect().top) / (innerHeight * 0.8);
+    Layout.tops.forEach((top, i) => {
+      if (top === null || i === 0) return;
+      const t = (innerHeight * 0.92 - (top - scrollY)) / (innerHeight * 0.8);
       if (t > 0) {
         at = i;
         part = Math.min(1, t);
@@ -96,7 +126,12 @@ export class Stage {
     });
     const from = SECTIONS[Math.max(0, at - 1)][1];
     Stage.scene.blend(at ? from : "hero", SECTIONS[at][1], at ? part : 0);
-    root.style.setProperty("--away", String(at > 1 ? 1 : at ? part : 0));
+    const away = at > 1 ? 1 : at ? Math.round(part * 100) / 100 : 0;
+    if (away === Stage.away) return;
+    Stage.away = away;
+    // On the stage itself: set on <html>, it would restyle the whole page on every scroll.
+    document.querySelector("#stage").style.setProperty("--away", String(away));
+    Stage.scene.veil(away);
   }
 
   static speaker(who) {
@@ -175,7 +210,11 @@ class Nets {
 
 class Motion {
   static start() {
-    Motion.reveal();
+    // Not before the page is open: behind the loading screen all of it is drawn, and small.
+    opened.then(() => {
+      Motion.reveal();
+      Layout.watch();
+    });
     Motion.scrolling();
     if (reduced) {
       for (const svg of document.querySelectorAll(".hero-art svg")) svg.pauseAnimations?.();
@@ -184,10 +223,7 @@ class Motion {
       Motion.tilt();
       Motion.headings();
     }
-    // The scene is a large file, so it waits until the page itself is ready to use.
-    const raise = () => (globalThis.requestIdleCallback || setTimeout)(() => Stage.raise(), { timeout: 1200 });
-    if (document.readyState === "complete") raise();
-    else addEventListener("load", raise, { once: true });
+    Stage.raise();
   }
 
   static reveal() {
@@ -229,14 +265,16 @@ class Motion {
   static scrolling() {
     const head = document.querySelector(".masthead");
     if (!head) return;
+    const line = head.querySelector(".read-line");
+    const ball = head.querySelector(".read-ball");
     const update = () => {
       head.classList.toggle("is-scrolled", scrollY > 8);
-      const room = document.documentElement.scrollHeight - innerHeight;
-      head.style.setProperty("--read", String(room > 0 ? Math.min(1, scrollY / room) : 0));
+      const read = Layout.room > 0 ? Math.min(1, scrollY / Layout.room) : 0;
+      line.style.transform = `scaleX(${read})`;
+      ball.style.transform = `translateX(${read * (innerWidth - 12)}px) rotate(${read * 2400}deg)`;
     };
-    addEventListener("scroll", update, { passive: true });
-    addEventListener("resize", update);
-    update();
+    addEventListener("scroll", perFrame(update), { passive: true });
+    Layout.listeners.push(update);
   }
 
   /** Cards lean towards the pointer, with a light that follows it. */
@@ -244,7 +282,7 @@ class Motion {
     if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
     document.addEventListener(
       "pointermove",
-      (e) => {
+      perFrame((e) => {
         const card = e.target.closest?.("[data-tilt]");
         if (Motion.leaning && Motion.leaning !== card) Motion.leaning.classList.remove("is-leaning");
         Motion.leaning = card;
@@ -257,7 +295,7 @@ class Motion {
         card.style.setProperty("--rx", `${(0.5 - y) * 9}deg`);
         card.style.setProperty("--mx", `${x * 100}%`);
         card.style.setProperty("--my", `${y * 100}%`);
-      },
+      }),
       { passive: true },
     );
   }

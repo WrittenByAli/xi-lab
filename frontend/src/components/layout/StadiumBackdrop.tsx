@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import type { Stadium, ViewName } from '../../scene/stadium'
+import { openStadium, perFrame, type Backdrop } from '../../scene/client'
+import type { ViewName } from '../../scene/stadium'
 
 /** Where the camera stands for each page. */
 const VIEW_BY_PATH: Record<string, ViewName> = {
@@ -19,74 +20,103 @@ const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matc
 /** Automated browsers (tests, screenshots) get still frames, unless ?motion=1 asks for more. */
 const automated = () => navigator.webdriver && new URLSearchParams(window.location.search).get('motion') !== '1'
 
+/** The loading screen in index.html. */
+const loader = () => (window as { xiLoader?: { step: (name: string) => void; done: () => void } }).xiLoader
+
 /**
  * The 3D stadium behind the app (src/scene/stadium.ts), in the dark theme. It is
  * decoration: hidden from assistive technology, still under reduced motion, and simply
- * absent without WebGL. The scene's code loads after the page, in its own chunk.
+ * absent without WebGL. It runs in a worker, so drawing it does not hold up the page, and the
+ * loading screen stays until it is ready.
  */
 export default function StadiumBackdrop({ path, dark }: { path: string; dark: boolean }) {
   const host = useRef<HTMLDivElement>(null)
-  const scene = useRef<Stadium | null>(null)
+  const scene = useRef<Backdrop | null>(null)
   const at = useRef(path)
+  const veilRef = useRef<(away: number) => void>(() => {})
 
   useEffect(() => {
-    if (!dark || !host.current) return
+    if (!dark || !host.current) {
+      loader()?.done()
+      return
+    }
     const box = host.current
-    const canvas = document.createElement('canvas')
     let gone = false
+    let room = 0
+    let veil = -1
+    const cover = (away: number) => {
+      if (away === veil) return
+      veil = away
+      box.style.setProperty('--away', String(away))
+      scene.current?.veil(away)
+    }
+    veilRef.current = cover
+    cover(at.current === '/' && window.scrollY < 40 ? 0 : 1)
 
     const tour = () => {
       if (!scene.current || at.current !== '/') return
-      const room = document.documentElement.scrollHeight - window.innerHeight
       const t = room > 0 ? Math.min(0.999, window.scrollY / room) * (TOUR.length - 1) : 0
       const i = Math.floor(t)
       scene.current.blend(TOUR[i], TOUR[i + 1], t - i)
-      box.style.setProperty('--away', String(Math.min(1, window.scrollY / (window.innerHeight * 0.7))))
+      cover(Math.round(Math.min(1, window.scrollY / (window.innerHeight * 0.7)) * 100) / 100)
     }
-    const move = (e: PointerEvent) => scene.current?.pointer((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1)
-    const resize = () => {
-      scene.current?.resize()
+    const scrolled = perFrame(tour)
+    const move = perFrame((e: PointerEvent) => scene.current?.pointer((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1))
+    const resize = perFrame(() => scene.current?.resize())
+    // The page's height, read when it changes rather than on every scroll.
+    const sizes = new ResizeObserver(() => {
+      room = document.documentElement.scrollHeight - window.innerHeight
       tour()
-    }
+    })
+    sizes.observe(document.body)
     const lower = () => {
+      scene.current?.dispose()
       scene.current = null
       document.documentElement.classList.remove('has-stage')
-      canvas.remove()
     }
 
     const timer = window.setTimeout(async () => {
       try {
-        const { createStadium } = await import('../../scene/stadium')
-        if (gone) return
-        box.prepend(canvas)
-        scene.current = createStadium(canvas, {
+        const stadium = await openStadium(box, {
+          worker: () => new Worker(new URL('../../scene/stadium.worker.ts', import.meta.url), { type: 'module' }),
+          scene: () => import('../../scene/stadium'),
+          onStep: (step) => loader()?.step(step),
           motion: reduced() ? 'fixed' : automated() ? 'step' : 'full',
           view: VIEW_BY_PATH[at.current] ?? 'side',
           onFail: lower,
         })
+        if (gone) {
+          stadium.dispose()
+          return
+        }
+        scene.current = stadium
         document.documentElement.classList.add('has-stage')
+        stadium.setView(VIEW_BY_PATH[at.current] ?? 'side')
+        stadium.veil(Math.max(0, veil))
+        stadium.start()
         tour()
       } catch {
-        lower()
+        if (!gone) lower()
       }
-    }, 250)
-    window.addEventListener('scroll', tour, { passive: true })
+      loader()?.done()
+    })
+    window.addEventListener('scroll', scrolled, { passive: true })
     window.addEventListener('pointermove', move, { passive: true })
     window.addEventListener('resize', resize)
     return () => {
       gone = true
       window.clearTimeout(timer)
-      window.removeEventListener('scroll', tour)
+      sizes.disconnect()
+      window.removeEventListener('scroll', scrolled)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('resize', resize)
-      scene.current?.dispose()
       lower()
     }
   }, [dark])
 
   useEffect(() => {
     at.current = path
-    host.current?.style.setProperty('--away', path === '/' && window.scrollY < 40 ? '0' : '1')
+    veilRef.current(path === '/' && window.scrollY < 40 ? 0 : 1)
     scene.current?.setView(VIEW_BY_PATH[path] ?? 'side')
   }, [path])
 

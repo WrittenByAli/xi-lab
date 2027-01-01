@@ -88,9 +88,14 @@ The build writes `selection_room.network.json`, `agent-mcp.json`, `.well-known/`
 two files in `bridge/` other than `bridge-actions.js`. Do not edit those by hand, or
 `runtime/`.
 
-`scene/stadium.js` is built from `frontend/src/scene/stadium.ts`, which the React app uses too. After
-changing it, run `npm run build:scene` in `frontend/`. The scene is decoration: without WebGL the
-page shows its flat drawing of the ground, and with reduced motion the scene holds still.
+`scene/stadium.js` and `scene/client.js` are built from `frontend/src/scene/`, which the React app
+uses too. After changing it, run `npm run build:scene` in `frontend/`. `scene/worker.js` is written by
+hand: it draws the scene in a worker, so the page stays smooth, and `client.js` draws it on the page
+itself in browsers that cannot do that. The scene is decoration: without WebGL the page shows its flat
+drawing of the ground, and with reduced motion the scene holds still.
+
+The loading screen in `index.html` goes when the scene is ready, or after six seconds at most. Automated
+browsers skip it unless the address has `?motion=1`.
 
 ## Hosting
 
