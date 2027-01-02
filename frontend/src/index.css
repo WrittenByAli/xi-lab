@@ -237,16 +237,18 @@ body {
   transform: scaleX(1);
 }
 
-/* Skeleton shimmer */
+/* Skeleton shimmer. Plain colours with a plain colour under them: a browser takes 150 ms or
+   more to prepare color-mix() in a gradient, or a gradient alone on a rounded box. */
 .shimmer {
-  background: linear-gradient(
-    100deg,
-    color-mix(in srgb, var(--color-paper-3) 70%, transparent) 30%,
-    color-mix(in srgb, var(--color-ink) 7%, var(--color-paper-3)) 50%,
-    color-mix(in srgb, var(--color-paper-3) 70%, transparent) 70%
-  );
+  --edge: #e2ddcfb3;
+  --sheen: #d4cfc2;
+  background: linear-gradient(100deg, var(--edge) 30%, var(--sheen) 50%, var(--edge) 70%), var(--edge);
   background-size: 220% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
+}
+:root[data-theme='dark'] .shimmer {
+  --edge: #2a2723b3;
+  --sheen: #383530;
 }
 @keyframes shimmer {
   from { background-position: 120% 0; }
@@ -385,6 +387,7 @@ select.field option {
   position: absolute;
   inset: 0;
   z-index: 1;
+  will-change: opacity; /* fades as the page scrolls: on its own layer it is not drawn again */
 }
 .stage::before {
   background: linear-gradient(90deg, rgb(12 10 8 / 0.93) 0%, rgb(12 10 8 / 0.82) 36%, rgb(12 10 8 / 0.22) 64%, transparent 82%);
@@ -436,7 +439,13 @@ select.field option {
   pointer-events: none;
   opacity: 0;
   transition: opacity 300ms;
-  background: radial-gradient(16rem circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--color-oxblood) 24%, transparent), transparent 65%);
+  /* A picture, 20.8rem across: a browser takes 150 ms to prepare its first round gradient. */
+  background: url('./assets/glow-light.png') no-repeat;
+  background-size: 20.8rem 20.8rem;
+  background-position: calc(var(--mx, 0.5) * 100% + (var(--mx, 0.5) - 0.5) * 20.8rem) calc(var(--my, 0.5) * 100% + (var(--my, 0.5) - 0.5) * 20.8rem);
+}
+:root[data-theme='dark'] [data-tilt]::after {
+  background-image: url('./assets/glow-dark.png');
 }
 [data-tilt].is-leaning {
   transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.03);

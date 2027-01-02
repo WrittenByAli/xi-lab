@@ -20,8 +20,16 @@ const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matc
 /** Automated browsers (tests, screenshots) get still frames, unless ?motion=1 asks for more. */
 const automated = () => navigator.webdriver && new URLSearchParams(window.location.search).get('motion') !== '1'
 
-/** The loading screen in index.html. */
-const loader = () => (window as { xiLoader?: { step: (name: string) => void; done: () => void } }).xiLoader
+/** What index.html has started: the loading screen, and the scene's thread (vite.config.ts). */
+const page = window as { xiLoader?: { step: (name: string) => void; done: () => void }; xiScene?: Worker | null }
+const loader = () => page.xiLoader
+
+/** The scene's thread: the one index.html started, or a new one when there is none. */
+function thread(): Worker {
+  const early = page.xiScene
+  page.xiScene = null
+  return early ?? new Worker(new URL('../../scene/stadium.worker.ts', import.meta.url), { type: 'module' })
+}
 
 /**
  * The 3D stadium behind the app (src/scene/stadium.ts), in the dark theme. It is
@@ -78,7 +86,7 @@ export default function StadiumBackdrop({ path, dark }: { path: string; dark: bo
     const timer = window.setTimeout(async () => {
       try {
         const stadium = await openStadium(box, {
-          worker: () => new Worker(new URL('../../scene/stadium.worker.ts', import.meta.url), { type: 'module' }),
+          worker: thread,
           scene: () => import('../../scene/stadium'),
           onStep: (step) => loader()?.step(step),
           motion: reduced() ? 'fixed' : automated() ? 'step' : 'full',

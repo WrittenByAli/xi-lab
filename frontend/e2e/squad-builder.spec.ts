@@ -38,7 +38,7 @@ test.describe('XI Builder', () => {
 
     // Current squad.
     const res = await loadTeam(page, 'India', { trigger: 'Load a team squad' })
-    expect(res.url()).toContain('months=12')
+    expect(res.url()).toContain('months=18')
     const data = (await res.json()) as { players: SquadPlayer[]; all_time: boolean }
     expect(data.all_time).toBe(false)
     const expected = Math.min(18, data.players.length)
@@ -172,6 +172,7 @@ test.describe('XI Builder', () => {
     await expect(page.getByRole('listbox', { name: 'Ground' }).getByText('No matches')).toBeVisible()
     await page.getByRole('button', { name: 'Clear filter' }).click()
     await page.getByRole('textbox', { name: 'Filter options' }).fill('Wankhede')
+    await expect(page.getByRole('listbox', { name: 'Ground' }).getByRole('option', { name: /Wankhede/ }).first()).toBeVisible()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('button', { name: 'Ground' })).toContainText('Wankhede')
 
@@ -226,6 +227,7 @@ test.describe('XI Builder', () => {
     await page.getByRole('button', { name: 'Pick the optimal XI' }).click()
     const body = (await req).postDataJSON()
     expect(body.opponent_team).toBe('Australia')
+    expect(body.opponent_months).toBe(18)
     expect(body.pitch_condition).toBe('batting_friendly')
     expect(body.toss_decision).toBe('bowl')
     expect(body.format).toBe('t20')
