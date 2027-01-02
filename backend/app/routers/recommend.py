@@ -16,6 +16,8 @@ from fastapi import APIRouter, HTTPException
 from backend.app import config
 from backend.app.routers.teams import get_squad
 from backend.app.schemas.models import (
+    NearMiss,
+    PlayerIn,
     PlayerSummary,
     RecommendRequest,
     RecommendResponse,
@@ -35,7 +37,13 @@ from backend.app.services.sim_setup import (
     require_simulation,
     unrated_warning,
 )
-from ml.optimize.selector import PARAMS, InfeasibleSelectionError, PlayerOption, select_xi
+from ml.optimize.selector import (
+    PARAMS,
+    InfeasibleSelectionError,
+    PlayerOption,
+    select_xi,
+    suggest_batting_order,
+)
 from ml.simulate.cards import build_cards
 
 router = APIRouter()
@@ -61,19 +69,24 @@ def configure(settings: config.Settings) -> None:
     search.swap_matrix = settings.recommend_swap_matrix
 
 
-def _to_player_option(p, fields: dict) -> PlayerOption:
-    return PlayerOption(
-        player_id=p.player_id,
-        name=p.name,
-        role=p.role,
-        bat_rating=p.bat_rating,
-        bowl_rating=p.bowl_rating,
-        is_keeper=p.is_keeper,
-        is_overseas=p.is_overseas,
-        bat_hand=p.bat_hand,
-        bowl_type=p.bowl_type,
-        **fields,
-    )
+def squad_options(players: list[PlayerIn], fields: dict[str, dict]) -> list[PlayerOption]:
+    """The players as the optimiser sees them: what the request says, and this server's
+    own record of them (selection_fields)."""
+    return [
+        PlayerOption(
+            player_id=p.player_id,
+            name=p.name,
+            role=p.role,
+            bat_rating=p.bat_rating,
+            bowl_rating=p.bowl_rating,
+            is_keeper=p.is_keeper,
+            is_overseas=p.is_overseas,
+            bat_hand=p.bat_hand,
+            bowl_type=p.bowl_type,
+            **fields.get(p.player_id, {}),
+        )
+        for p in players
+    ]
 
 
 def simulated_attack(
@@ -101,7 +114,12 @@ def _build_opponent_evaluate_fn(req: RecommendRequest, opponent_team: str, squad
     except ArtifactUnavailableError as exc:
         return None, f"Opponent ignored: {exc.public_message}"
     try:
-        opp_squad = get_squad(team=opponent_team, format=req.format, gender=req.gender, months=12)
+        opp_squad = get_squad(
+            team=opponent_team,
+            format=req.format,
+            gender=req.gender,
+            months=req.opponent_months,
+        )
     except HTTPException:
         return None, (
             f"Opponent '{opponent_team}' has no recent {req.gender} {req.format.upper()} "
@@ -140,7 +158,7 @@ def _build_opponent_evaluate_fn(req: RecommendRequest, opponent_team: str, squad
 @router.post("", response_model=RecommendResponse)
 def recommend(req: RecommendRequest):
     fields = selection_fields([p.player_id for p in req.squad], req.format, req.gender)
-    squad = [_to_player_option(p, fields.get(p.player_id, {})) for p in req.squad]
+    squad = squad_options(req.squad, fields)
     warnings: list[str] = []
 
     evaluate_fn = None
@@ -160,6 +178,7 @@ def recommend(req: RecommendRequest):
             max_overs_per_bowler=cfg["max_bowler_overs"],
             n_candidates=search.candidates,
             swap_matrix=search.swap_matrix,
+            pitch_condition=req.pitch_condition,
         )
     except InfeasibleSelectionError as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -219,5 +238,7 @@ def recommend(req: RecommendRequest):
         bowling_plan=result.bowling_plan,
         tie_set=result.tie_set,
         swap_matrix=result.swap_matrix,
+        usual_order=suggest_batting_order(squad),
+        near_misses=[NearMiss(player_in=i, player_out=o) for i, o in result.near_misses],
         warnings=warnings,
     )

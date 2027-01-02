@@ -37,6 +37,12 @@ PITCH_CONDITIONS = [
 ]
 
 
+# Typical share of balls per outcome in T20s (the same as ml/models/ball/ratings.py), and
+# the runs each outcome costs the bowler.
+_TYPICAL_BALL = np.array([0.32, 0.37, 0.07, 0.004, 0.10, 0.05, 0.052, 0.034, 0.004])
+_RUNS = np.array([0, 1, 2, 3, 4, 6, 0, 1, 1])
+
+
 def _renormalize(probs: np.ndarray) -> np.ndarray:
     probs = np.maximum(probs, 1e-6)
     return probs / probs.sum()
@@ -94,3 +100,16 @@ def apply_pitch_adjustment(
         return probs  # unknown preset name — no-op rather than raising
 
     return _renormalize(p)
+
+
+def runs_saved(pitch_condition: str | None, bowl_type: str | None, wicket_runs: float) -> float:
+    """Net runs per ball the preset is worth to a bowler of this type, on a typical ball:
+    about 0.2 (5 runs over four overs) for the type a spin- or seam-friendly pitch suits.
+
+    `wicket_runs` is what a wicket is worth in runs (ml/optimize/player_value.py)."""
+
+    def value(probs: np.ndarray) -> float:
+        return float(wicket_runs * probs[_IDX["wicket"]] - probs @ _RUNS)
+
+    typical = _renormalize(_TYPICAL_BALL)
+    return value(apply_pitch_adjustment(typical, pitch_condition, bowl_type)) - value(typical)

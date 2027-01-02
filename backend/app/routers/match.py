@@ -8,7 +8,8 @@ agentic-web conformance check) treats as a read: these routes change nothing.
 Each route builds the POST route's request model from the same squad
 `GET /teams/{team}/squad` returns (same format, gender and months) and calls
 the POST route's function, so for the inputs agentic/xi-api.js sends, the
-response is the same JSON as the POST it falls back to.
+response is the same JSON as the POST it falls back to. /match/compare adds
+swap_value, which needs the squad.
 
 Errors always carry a specific `detail`: the page treats a bare 404
 "Not Found" as "this route does not exist" and falls back to the POST route.
@@ -24,7 +25,7 @@ from pydantic import ValidationError
 from backend.app.routers import compare as compare_router
 from backend.app.routers import predict as predict_router
 from backend.app.routers import recommend as recommend_router
-from backend.app.routers.recommend import search
+from backend.app.routers.recommend import search, squad_options
 from backend.app.routers.teams import get_squad, withheld_note
 from backend.app.schemas.models import (
     MAX_SIMS_COMPARE,
@@ -40,6 +41,7 @@ from backend.app.schemas.models import (
     PredictRequest,
     RecommendRequest,
     RecommendResponse,
+    SwapValue,
     TossDecision,
 )
 from backend.app.services.pick_cache import (
@@ -49,6 +51,8 @@ from backend.app.services.pick_cache import (
     memory_limit,
     warm,
 )
+from backend.app.services.selection import format_config, selection_fields
+from ml.optimize.selector import swap_in, swap_value
 
 router = APIRouter()
 picks = PickCache()
@@ -172,7 +176,8 @@ def recommend(
     toss_decision: TossDecision | None = _TOSS,
     max_overseas: int = Query(4, ge=0, le=11),
 ):
-    """POST /recommend with squad = the team's squad cut to 30, opponent_team = opponent."""
+    """POST /recommend with squad = the team's squad cut to 30, opponent_team = opponent
+    and opponent_months = months, so the opponent is the one /match/predict forecasts."""
     _check_pair(team, opponent)
     squad = _squad(team, "team", format, gender, months)
     _squad(opponent, "opponent", format, gender, months)
@@ -183,6 +188,7 @@ def recommend(
         format=format,
         gender=gender,
         opponent_team=opponent,
+        opponent_months=months,
         pitch_condition=pitch_condition,
         toss_decision=toss_decision,
         max_overseas=max_overseas,
@@ -258,8 +264,9 @@ def compare(
     toss_decision: TossDecision | None = _TOSS,
     n_sims: int = Query(10000, ge=MIN_SIMS, le=MAX_SIMS_COMPARE),
 ):
-    """POST /compare with team1_b = xi, team1_a = xi with `out` replaced by `in` in the
-    same slot, opponent = the opponent's 11 most-capped, both names set."""
+    """POST /compare with team1_b = xi, team1_a = xi with `in` for `out`, batting where
+    `in` usually does, opponent = the opponent's 11 most-capped, both names set. Adds
+    swap_value: what the optimiser weighs beside the simulation."""
     _check_pair(team, opponent)
     if len(xi) != 11:
         raise HTTPException(422, f"xi must list 11 player_ids, not {len(xi)}")
@@ -269,13 +276,15 @@ def compare(
         raise HTTPException(422, f"in '{in_}' is already in xi")
     squad = _squad(team, "team", format, gender, months)
     opp = _top11(_squad(opponent, "opponent", format, gender, months), opponent, months)
-    team1_b = _pick(squad, xi, team, months)
-    swapped = [in_ if i == out else i for i in xi]
-    team1_a = _pick(squad, swapped, team, months)
+    _pick(squad, [*xi, in_], team, months)
+    players = {p.player_id: p for p in _players(squad)}
+    fields = selection_fields(list(players), format, gender)
+    options = {p.player_id: p for p in squad_options(list(players.values()), fields)}
+    swapped = swap_in([options[i] for i in xi], out, options[in_])
     req = _build(
         CompareRequest,
-        team1_a=_players(team1_a),
-        team1_b=_players(team1_b),
+        team1_a=[players[p.player_id] for p in swapped],
+        team1_b=[players[i] for i in xi],
         opponent=_players(opp),
         format=format,
         gender=gender,
@@ -285,4 +294,12 @@ def compare(
         team1_name=team,
         opponent_name=opponent,
     )
-    return compare_router.compare(req)
+    answer = compare_router.compare(req)
+    cfg = format_config(format)
+    value = swap_value(list(options.values()), xi, out, in_, cfg["overs"], cfg["max_bowler_overs"])
+    answer.swap_value = SwapValue(
+        record=round(value.record, 4),
+        selection=round(value.selection, 4),
+        short_of=value.short_of,
+    )
+    return answer

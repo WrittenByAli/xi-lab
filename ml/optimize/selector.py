@@ -17,13 +17,17 @@ overseas. A squad that cannot meet a rule gets as close to it as it can.
 
 With an opponent, single bench swaps are then tried in the simulator against that
 opponent, and kept only when a second, independent set of simulations agrees.
+
+A spin- or seam-friendly pitch adds what it is worth, in runs, to each bowler it suits.
+That decides the starting XI and which swaps are tried. The simulator plays on the same
+pitch, so the swaps themselves are judged without it.
 """
 
 from __future__ import annotations
 
 import heapq
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from itertools import combinations
 from pathlib import Path
 
@@ -31,6 +35,7 @@ import numpy as np
 import yaml
 
 from ml.optimize.player_value import value_params
+from ml.simulate.pitch import runs_saved
 
 ROOT = Path(__file__).resolve().parents[2]
 PARAMS = yaml.safe_load((ROOT / "params.yaml").read_text())
@@ -80,6 +85,17 @@ class SelectionResult:
     bowling_plan: dict[str, int]  # player_id -> overs
     tie_set: list[list[str]]  # near-equal alternative XIs
     swap_matrix: dict[str, dict[str, float]]  # in -> {out -> delta_wp}
+    # (bench player, the XI player who would make way), closest to selection first
+    near_misses: list[tuple[str, str]] = field(default_factory=list)
+
+
+@dataclass
+class SwapValue:
+    """What the optimiser counts for a swap beside the simulation, as win chance."""
+
+    record: float  # the players' batting and bowling records
+    selection: float  # how often the team has been picking them
+    short_of: str | None = None  # a composition rule it breaks, as in "4 batters, not 6"
 
 
 class InfeasibleSelectionError(ValueError):
@@ -142,6 +158,18 @@ def _bowl_value(p: PlayerOption) -> float:
     return p.bowl_value if p.bowl_value is not None else -1.15 + 0.3 * _norm_bowl(p.bowl_rating)
 
 
+def _on_pitch(squad: list[PlayerOption], pitch_condition: str | None) -> list[PlayerOption]:
+    """The squad with each bowler's value on this pitch. Presets that suit every bowler
+    alike change no one's place, so only the two that favour a bowling type count."""
+    if pitch_condition not in ("spin_friendly", "seam_friendly"):
+        return squad
+    wicket = value_params("male")["wicket_runs"]
+    return [
+        replace(p, bowl_value=_bowl_value(p) + runs_saved(pitch_condition, p.bowl_type, wicket))
+        for p in squad
+    ]
+
+
 def _bowler_cap(total_overs: int, max_per_bowler: int | None) -> int:
     """Overs one bowler may bowl: the format's limit, and never more than a quarter of
     the innings (Tests have no limit, but no one bowls all day)."""
@@ -194,24 +222,29 @@ class _Objective:
         # (flag per player, how many the XI needs): relaxed to what the squad has.
         overs = np.array([_overs(p, total_overs) for p in ps])
         rules = (
-            (np.array([p.is_keeper for p in ps]), 1),
-            (overs >= _OPTION_OVERS, _MIN_BOWLERS),  # when the squad is short of the next
-            (overs >= _FRONTLINE_OVERS, _MIN_FRONTLINE),
-            (np.array([_bat_pos(p) for p in ps]) <= _LAST_BATTER_POS, _MIN_BATTERS),
+            ("wicketkeepers", np.array([p.is_keeper for p in ps]), 1),
+            # When the squad is short of the next.
+            ("bowlers", overs >= _OPTION_OVERS, _MIN_BOWLERS),
+            ("front-line bowlers", overs >= _FRONTLINE_OVERS, _MIN_FRONTLINE),
+            ("batters", np.array([_bat_pos(p) for p in ps]) <= _LAST_BATTER_POS, _MIN_BATTERS),
         )
-        self.rules = [(flag, min(need, int(flag.sum()))) for flag, need in rules]
+        self.rules = [(name, flag, min(need, int(flag.sum()))) for name, flag, need in rules]
         self.overseas = np.array([p.is_overseas for p in ps])
 
-    def __call__(self, xis: np.ndarray) -> np.ndarray:
-        xis = np.sort(xis, axis=1)
-        value = self.bat[xis] @ self.slot_balls + self.bonus[xis].sum(axis=1)
+    def record(self, xis: np.ndarray) -> np.ndarray:
+        """Batting and bowling runs, for XIs with their players in ascending order."""
+        value = self.bat[xis] @ self.slot_balls
         by_rank = self.bowl_order[np.sort(self.bowl_rank[xis], axis=1)]
         done = np.cumsum(self.quota[by_rank], axis=1)
         before = done - self.quota[by_rank]
         overs = np.clip(self.total_overs - before, 0, self.quota[by_rank])
         value += 6 * (overs * self.bowl[by_rank]).sum(axis=1)
-        value += 6 * _FILL_IN_VALUE * np.maximum(self.total_overs - done[:, -1], 0)
-        for flag, need in self.rules:
+        return value + 6 * _FILL_IN_VALUE * np.maximum(self.total_overs - done[:, -1], 0)
+
+    def __call__(self, xis: np.ndarray) -> np.ndarray:
+        xis = np.sort(xis, axis=1)
+        value = self.record(xis) + self.bonus[xis].sum(axis=1)
+        for _, flag, need in self.rules:
             value -= 1e3 * np.maximum(need - flag[xis].sum(axis=1), 0)
         value -= 1e6 * np.maximum(self.overseas[xis].sum(axis=1) - self.max_overseas, 0)
         return value
@@ -298,6 +331,48 @@ def suggest_batting_order(xi: list[PlayerOption]) -> list[str]:
     return [p.player_id for p in sorted(xi, key=_batting_key)]
 
 
+def swap_in(xi: list[PlayerOption], player_out: str, newcomer: PlayerOption) -> list[PlayerOption]:
+    """An XI in batting order with one player swapped. The newcomer bats where he usually
+    does, as in every XI the optimiser weighs; the others stay in their order."""
+    rest = [p for p in xi if p.player_id != player_out]
+    place = sum(_batting_key(p) < _batting_key(newcomer) for p in rest)
+    return [*rest[:place], newcomer, *rest[place:]]
+
+
+def swap_value(
+    squad: list[PlayerOption],
+    xi: list[str],
+    player_out: str,
+    player_in: str,
+    total_overs: int = 20,
+    max_overs_per_bowler: int | None = None,
+) -> SwapValue:
+    """Why the optimiser may not make a swap that the simulator likes, or the reverse.
+
+    Its score for an XI is the simulated win chance plus the objective's runs at
+    `win_per_run`. This is the second part of the change, split in two.
+    """
+    objective = _Objective(squad, 11, total_overs, max_overs_per_bowler)
+    index = {p.player_id: i for i, p in enumerate(objective.players)}
+    now = np.sort([index[i] for i in xi])
+    then = np.sort([index[player_in if i == player_out else i] for i in xi])
+    short_of = next(
+        (
+            f"{int(flag[then].sum())} {name}, not {need}"
+            for name, flag, need in objective.rules
+            if flag[then].sum() < min(need, flag[now].sum())
+        ),
+        None,
+    )
+    before, after = objective.record(np.array([now, then]))
+    bonus = objective.bonus
+    return SwapValue(
+        record=_WIN_PER_RUN * float(after - before),
+        selection=_WIN_PER_RUN * float(bonus[then].sum() - bonus[now].sum()),
+        short_of=short_of,
+    )
+
+
 def suggest_bowling_plan(
     xi: list[PlayerOption],
     total_overs: int = 20,
@@ -337,12 +412,13 @@ def refine_by_simulation(
     evaluate_fn,
     objective: _Objective,
     n_trials: int = 30,
-) -> tuple[list[PlayerOption], list[list[PlayerOption]]]:
+    likely: _Objective | None = None,
+) -> tuple[list[PlayerOption], list[list[PlayerOption]], list[tuple[str, str]]]:
     """Improve `start` one bench swap at a time against a simulated opponent.
 
-    Each step simulates the `n_trials` swaps the objective likes best (at most two per
-    incoming player, so the bench gets a hearing) on the same draws as the current XI,
-    and scores them by
+    Each step simulates the `n_trials` swaps that `likely` (the objective on this pitch;
+    default the objective itself) likes best, at most two per incoming player, so the bench
+    gets a hearing. They meet the same draws as the current XI, and are scored by
 
         win chance + win_per_run x objective
 
@@ -352,9 +428,12 @@ def refine_by_simulation(
     (evaluate_fn.final) before the swap is made. Steps stop when it does not, or after
     `search_seconds` on a slow host.
 
-    Returns the XI and the close alternatives met in the last step.
+    Returns the XI, the close alternatives met in the last step, and for each bench player
+    whom the rules let in, the XI player to make way, closest to selection first: those
+    simulated in the last step, then the rest as `likely` ranks them.
     """
     confirm = getattr(evaluate_fn, "final", evaluate_fn)
+    likely = likely or objective
     index = {p.player_id: i for i, p in enumerate(objective.players)}
 
     def row(xi) -> np.ndarray:
@@ -363,18 +442,24 @@ def refine_by_simulation(
     def players(r) -> list[PlayerOption]:
         return [objective.players[i] for i in r]
 
+    def change(r, xi) -> tuple[str, str]:
+        """The player a swap brings in, and the one who makes way."""
+        incoming, outgoing = players([np.setdiff1d(r, xi)[0], np.setdiff1d(xi, r)[0]])
+        return incoming.player_id, outgoing.player_id
+
     def score(rows, sim, n) -> np.ndarray:
         wp = np.array([sim(players(r), n) for r in rows])
         return wp + _WIN_PER_RUN * objective(np.array(rows))
 
     xi, close = row(start), []
+    missed: dict[str, str] = {}
     stop_at = time.monotonic() + float(_OPT["search_seconds"])
     for _ in range(int(_OPT["max_swaps"])):
         if time.monotonic() > stop_at:
             break
         swaps = objective.swaps(xi)
-        value = objective(swaps)
-        here = float(objective(xi[None])[0])
+        value = likely(swaps)
+        here = float(likely(xi[None])[0])
         trials: list = []
         used = dict.fromkeys(range(len(index)), 0)
         for i in np.argsort(-value, kind="stable"):
@@ -389,6 +474,9 @@ def refine_by_simulation(
         total = score([xi, *trials], evaluate_fn, _OPT["search_sims"])
         order = np.argsort(-total[1:], kind="stable")
         close = [players(trials[i]) for i in order if total[1 + i] > total[0] - _CLOSE][:5]
+        missed = {}
+        for i in order:
+            missed.setdefault(*change(trials[i], xi))
         best = trials[order[0]]
         if total[1 + order[0]] <= total[0] + _MIN_GAIN:
             break
@@ -396,8 +484,14 @@ def refine_by_simulation(
         if new <= old + _MIN_GAIN:
             break
         xi = best
-        close = []
-    return players(xi), close
+        close, missed = [], {}
+    swaps = objective.swaps(xi)
+    value = likely(swaps)
+    allowed = value > float(likely(xi[None])[0]) - 100  # the others break a composition rule
+    for i in np.argsort(-value, kind="stable"):
+        if allowed[i]:
+            missed.setdefault(*change(swaps[i], xi))
+    return players(xi), close, list(missed.items())
 
 
 def compute_swap_matrix(
@@ -429,6 +523,7 @@ def select_xi(
     max_overs_per_bowler: int | None = None,
     n_candidates: int | None = None,
     swap_matrix: bool = True,
+    pitch_condition: str | None = None,
 ) -> SelectionResult:
     """
     The best XI by the objective, improved against the opponent when there is one.
@@ -441,13 +536,18 @@ def select_xi(
     optimizer.n_trials). swap_matrix=False skips the (bench x XI) swap table, which
     costs more simulations than the search itself; the result then has an empty
     swap_matrix.
+
+    pitch_condition: the preset evaluate_fn simulates (ml/simulate/pitch.py).
     """
     _check_squad(squad, max_overseas)
     n_trials = n_candidates or int(_OPT["n_trials"])
     objective = _Objective(squad, max_overseas, total_overs, max_overs_per_bowler)
+    suited = _on_pitch(squad, pitch_condition)
+    likely = _Objective(suited, max_overseas, total_overs, max_overs_per_bowler)
     candidates = generate_candidate_xis(
-        squad, 1 if evaluate_fn else 4, max_overseas, total_overs, max_overs_per_bowler
+        suited, 1 if evaluate_fn else 4, max_overseas, total_overs, max_overs_per_bowler
     )
+    missed: list[tuple[str, str]] = []
     if evaluate_fn is None:
 
         def evaluate_fn(xi, n_sims=1000):
@@ -459,7 +559,9 @@ def select_xi(
 
         best_xi, close = candidates[0], candidates[1:]
     else:
-        best_xi, close = refine_by_simulation(candidates[0], evaluate_fn, objective, n_trials)
+        best_xi, close, missed = refine_by_simulation(
+            candidates[0], evaluate_fn, objective, n_trials, likely
+        )
 
     attack = getattr(evaluate_fn, "attack", None)
     chosen = {p.player_id for p in best_xi}
@@ -475,4 +577,5 @@ def select_xi(
         swap_matrix=compute_swap_matrix(best_xi, bench, evaluate_fn)
         if bench and swap_matrix
         else {},
+        near_misses=missed,
     )

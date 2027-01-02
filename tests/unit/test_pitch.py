@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from ml.simulate.pitch import OUTCOME_CLASSES, apply_pitch_adjustment
+from ml.simulate.pitch import OUTCOME_CLASSES, apply_pitch_adjustment, runs_saved
 
 _IDX = {name: i for i, name in enumerate(OUTCOME_CLASSES)}
 _BASE = np.array([0.35, 0.25, 0.08, 0.01, 0.12, 0.06, 0.08, 0.03, 0.02])
@@ -63,3 +63,13 @@ def test_input_array_never_mutated():
     original = _BASE.copy()
     apply_pitch_adjustment(_BASE, "bowling_friendly")
     assert np.array_equal(_BASE, original)
+
+
+def test_runs_saved_is_what_the_preset_is_worth_to_a_bowler():
+    """The selector adds this to a bowler's value, so it must follow the preset."""
+    suited = runs_saved("spin_friendly", "leg", 6.23)
+    assert 0.15 < suited < 0.3  # about 5 runs over four overs
+    assert suited == pytest.approx(runs_saved("seam_friendly", "pace", 6.23))
+    assert -0.05 < runs_saved("spin_friendly", "pace", 6.23) < 0
+    for condition in (None, "auto", "balanced"):
+        assert runs_saved(condition, "leg", 6.23) == 0

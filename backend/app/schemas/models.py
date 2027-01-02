@@ -68,6 +68,8 @@ class RecommendRequest(BaseModel):
     # "bowl" = it bowls first, None = undecided (both orders simulated).
     toss_decision: TossDecision | None = None
     max_overseas: int = Field(4, ge=0, le=11)
+    # The opponent's XI is its 11 most-capped players of this many months.
+    opponent_months: int = Field(12, ge=3, le=36)
     # Accepted for backward compatibility; the optimiser's simulation budget
     # is fixed server-side (see routers/recommend.py), so this is ignored.
     n_sims: int = Field(5000, ge=MIN_SIMS, le=MAX_SIMS_SIMULATE)
@@ -88,6 +90,13 @@ class PlayerSummary(BaseModel):
     is_overseas: bool
 
 
+class NearMiss(BaseModel):
+    """A bench player, and the XI player who would make way for them."""
+
+    player_in: str
+    player_out: str
+
+
 class RecommendResponse(BaseModel):
     xi: list[PlayerSummary]
     win_prob: float
@@ -99,6 +108,11 @@ class RecommendResponse(BaseModel):
     bowling_plan: dict[str, int]
     tie_set: list[list[str]]
     swap_matrix: dict[str, dict[str, float]]
+    # The whole squad's player_ids in the order they usually bat.
+    usual_order: list[str] = Field(default_factory=list)
+    # One for each bench player whom the rules let in, closest to selection first. Empty
+    # when no opponent was simulated.
+    near_misses: list[NearMiss] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
 
@@ -214,6 +228,14 @@ class CompareRequest(BaseModel):
         return self
 
 
+class SwapValue(BaseModel):
+    """What the optimiser counts for a swap beside the simulation, on delta_wp's scale."""
+
+    record: float  # the players' batting and bowling records
+    selection: float  # how often the team has been picking them
+    short_of: str | None = None  # a composition rule it breaks, as in "4 batters, not 6"
+
+
 class CompareResponse(BaseModel):
     delta_wp: float
     ci_lower: float
@@ -227,6 +249,8 @@ class CompareResponse(BaseModel):
     model_team_a: MatchModelPrediction | None = None
     model_team_b: MatchModelPrediction | None = None
     model_delta_wp: float | None = None
+    # GET /match/compare only: POST /compare does not know the squad.
+    swap_value: SwapValue | None = None
 
 
 class PhaseRating(BaseModel):

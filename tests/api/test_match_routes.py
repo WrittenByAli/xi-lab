@@ -15,7 +15,11 @@ from starlette.applications import Starlette
 from starlette.routing import Mount
 
 from backend.app import middleware
+from backend.app.routers.recommend import squad_options
+from backend.app.schemas.models import PlayerIn
+from backend.app.services.selection import selection_fields
 from ml.models.match.predict import artifact_dir
+from ml.optimize.selector import suggest_batting_order
 from tests.api.conftest import requires_model
 
 requires_outcome_model = pytest.mark.skipif(
@@ -105,11 +109,16 @@ def test_predict_get_without_xi_uses_the_11_most_capped(client, match):
 @requires_outcome_model
 def test_compare_get_matches_post(client, match):
     (team, squad), (opp, opp_squad) = match
-    xi = squad[:11]
+    fields = selection_fields(_ids(squad), "t20", "male")
+    options = squad_options([PlayerIn.model_validate(_js_player(p)) for p in squad], fields)
+    by_id = {p["player_id"]: p for p in squad}
+    order = suggest_batting_order(options[:11])
+    xi = [by_id[i] for i in order]
     bench = squad[11]
     slot = 4
-    swapped = list(xi)
-    swapped[slot] = bench
+    # The newcomer bats where he usually does, not where the other player did.
+    others = [p for p in options[:12] if p.player_id != order[slot]]
+    swapped = [by_id[i] for i in suggest_batting_order(others)]
     params = {
         "format": "t20",
         "gender": "male",
@@ -138,8 +147,15 @@ def test_compare_get_matches_post(client, match):
     got = client.get("/match/compare", params=params)
     want = client.post("/compare", json=body)
     assert got.status_code == want.status_code == 200, got.text
-    assert got.json() == want.json()
-    assert got.json()["n_sims"] == 500
+    answer, posted = got.json(), want.json()
+    value = answer.pop("swap_value")
+    assert posted.pop("swap_value") is None  # it does not know the squad
+    assert answer == posted
+    assert answer["n_sims"] == 500
+    # The optimiser's own account of the swap: small parts of a win chance.
+    assert set(value) == {"record", "selection", "short_of"}
+    assert -0.2 < value["record"] < 0.2
+    assert -0.1 < value["selection"] < 0.1
 
 
 @requires_model
@@ -162,6 +178,7 @@ def test_recommend_get_matches_post(client, match):
         "pitch_condition": "auto",
         "squad": [_js_player(p) for p in squad[:30]],
         "opponent_team": opp,
+        "opponent_months": MONTHS,
         "toss_decision": None,
         "max_overseas": 11,
     }
@@ -170,6 +187,13 @@ def test_recommend_get_matches_post(client, match):
     assert got.status_code == want.status_code == 200, got.text
     assert got.json() == want.json()
     assert got.json()["win_prob_kind"] == "simulated"
+    assert sorted(got.json()["usual_order"]) == sorted(p["player_id"] for p in body["squad"])
+    # Who came closest: a bench player for an XI player, closest first.
+    picked = {p["player_id"] for p in got.json()["xi"]}
+    squad = {p["player_id"] for p in body["squad"]}
+    for miss in got.json()["near_misses"]:
+        assert miss["player_in"] in squad - picked
+        assert miss["player_out"] in picked
 
 
 # ── errors: always a specific detail, never the bare "Not Found" ────────────

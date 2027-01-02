@@ -374,6 +374,15 @@ def player_meta_by_id() -> dict[str, dict]:
     return cached_file(("player_meta_by_id",), player_meta_path(), build, "Player reference data")
 
 
+def player_info(player_id: str, gender: str) -> dict:
+    """A player's reference data, or {} when there is none.
+
+    A few scorecard names stand for a man and for a woman ("SR Taylor"). The table's `gender`
+    says whose row it is, and the other player goes by the scorecard name."""
+    info = (optional(player_meta_by_id) or {}).get(player_id) or {}
+    return {} if info.get("gender") in {"male", "female"} - {gender} else info
+
+
 def lineups(fmt: str, gender: str) -> pd.DataFrame:
     return cached_file(
         ("lineups", fmt, gender),

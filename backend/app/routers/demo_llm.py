@@ -13,9 +13,9 @@ It is not a general-purpose model endpoint:
   the system message, and only the site's own tools.
 - This server picks the model and caps the reply length.
 - Each visitor gets `DEMO_LLM_VISITOR_PER_MINUTE` and `DEMO_LLM_VISITOR_PER_DAY`
-  requests, and the whole site `DEMO_LLM_PER_DAY`. One chat message takes about three
-  to six requests. A visitor is told plainly when the allowance is used up, and how to
-  go on with their own key.
+  requests, and the whole site `DEMO_LLM_PER_DAY`. Most chat messages take one or two
+  requests. A visitor is told plainly when the allowance is used up, and how to go on
+  with their own key.
 - Each provider model has its own allowance. When one is limited, for the minute or for
   the day, it rests until the provider says it is free again and the next model in
   `DEMO_LLM_MODELS` answers at once, so the visitor does not wait. When every model is
