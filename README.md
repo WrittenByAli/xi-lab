@@ -1,11 +1,46 @@
 # XI-Lab
 
-**Context-aware cricket team selection engine, for men's and women's cricket.**
+**Pick a cricket XI. Then let an AI agent argue with it.**
 
-Given a gender, ground, opponent, toss decision, pitch condition and available
-squad, XI-Lab recommends an XI, its batting order and bowling plan, and gives
-a calibrated win probability for the match-up. Squads can be built from a
-team's current roster or its all-time player pool.
+### Try it: **https://xi-lab-production-511621e9.up.railway.app/** (no sign-in, no AI key)
+
+[![The XI-Lab Selection Room in a floodlit 3D stadium: Pick the XI, then let an agent argue with it](docs/submission/screenshots/01-selection-room.png)](https://xi-lab-production-511621e9.up.railway.app/)
+
+## The Selection Room, an open agentic website
+
+Two agents run in the visitor's browser and use the page's own buttons as their tools:
+
+- The **selector** sets up a men's T20 match, runs the site's optimiser, explains the XI and gives a
+  calibrated forecast.
+- The **challenger** argues for the player who came closest to being picked, then has to prove it: 10,000 simulated
+  matches for each XI. When the swap makes no clear difference, it says so.
+
+Ask for `Pick India's XI against Pakistan on a spin friendly pitch, batting first`, then
+`Who missed out?`.
+
+![Asked who missed out, the challenger argues for Arshdeep Singh. The swap test finds it 3.5 points worse, so Ravi Bishnoi keeps the place](docs/submission/screenshots/03-meeting.png)
+
+- **The facts come from the site, not the model.** Every player, rating and forecast is read from the
+  page's own results. A figure that no result holds is caught before the visitor sees it, and a claim
+  that the ratings do not bear out is dropped.
+- **You stay in charge.** Publishing an XI cannot be undone, so the page always asks first. An agent
+  cannot skip that.
+- **Other agent sites can call it.** Their visitors get its public reads, never its writes
+  ([tried with another site](agentic/README.md#other-agent-sites)).
+- **The forecast is honest about what it knows.** It names a winner only when it is sure enough. On
+  2026 men's T20 matches it never trained on, those firm calls were right 81.0% of the time, on 38% of
+  matches. Across every match it was right 66.8% of the time ([how it was tested](#model-performance)).
+
+The code is in [`agentic/`](agentic/README.md), built to the
+[open agentic web](https://github.com/cognizant-ai-labs/agentic-web) spec. It is an entry for the
+Open Agentic Web Challenge; the entry text is in [docs/submission/](docs/submission/).
+
+## The engine behind it
+
+XI-Lab is a team-selection engine for men's and women's cricket. Given a squad, an opponent, the
+ground, the toss and the pitch, it recommends an XI with its batting order and bowling plan, and gives
+a calibrated win probability. The [full app](https://xi-lab-production-511621e9.up.railway.app/app/)
+has an XI builder, a match simulator, player ratings, comparisons and the model's results.
 
 > Data: [Cricsheet](https://cricsheet.org) (ODC-BY licence). Model estimates, not betting advice.
 
@@ -135,10 +170,8 @@ by actually vectorizing code that already *claimed* to be vectorized:
   evaluation (previously the one case that could exceed 120s and need to
   run in the background) now finishes in well under 20s.
 
-Typical end-to-end `/recommend` latency against the live API (real squad,
-real opponent, context-aware simulation), measured directly rather than
-estimated: ~7-9s for T20/ODI, ~13-18s for Test (its 90-over innings make
-it the slowest of the three formats).
+With an opponent, `/recommend` takes about 6 s on the development machine, and about 2 s on the live
+site, which simulates 8 swaps a step instead of 30 ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
 
 ---
 
@@ -307,6 +340,9 @@ probability vector, so argmax accuracy is not what it is used for.
 # Python: unit, leakage, ML stress, simulator and API tests
 PYTHONPATH=. python -m pytest -q
 
+# The Selection Room's agents, with a scripted model and a fake API: no key, no network
+node --test agentic/tests/*.test.mjs
+
 # Frontend (from frontend/)
 npm run test:unit        # vitest
 npm run test:e2e         # Playwright; needs the API on :8000 and Vite on :3000
@@ -315,22 +351,12 @@ npx oxlint src && npx tsc -b && npx vite build
 
 See [docs/FRONTEND_TESTING.md](docs/FRONTEND_TESTING.md) for the e2e setup.
 
-## Selection Room (agentic site)
-
-[`agentic/`](agentic/) is the XI-Lab Selection Room, an open agentic website
-built on this API. Two agents run in the visitor's browser, on a free
-shared model or the visitor's own key: a selector picks and explains a men's
-T20 XI, and a challenger tests the case for a player left out. Publishing an XI
-asks the visitor first.
-Other agent sites can call its public reads. See
-[agentic/README.md](agentic/README.md). The Hugging Face Space serves it at
-`/`, with the API at `/api` and this React app at `/app/`
-([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)). The Open Agentic Web Challenge
-entry text is in [docs/submission/](docs/submission/).
-
 ## Deployment
 
-Nothing deploys automatically. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+The live site is one container on Railway, built from
+[deploy/render/Dockerfile](deploy/render/Dockerfile): the Selection Room at `/`, the API at `/api`
+and the React app at `/app/`. Each merge to `master` redeploys it. See
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
 for images, environment variables ([.env.example](.env.example)), health
 checks (`/health`, `/ready`), the deployment checklist and rollback. The
 trained artifacts under `data/` are not in Git and there is no DVC remote yet,

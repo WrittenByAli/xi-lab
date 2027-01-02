@@ -1,9 +1,13 @@
 # Deploying XI-Lab
 
-Nothing in this repository deploys automatically to a hosting platform. CD
-(`.github/workflows/cd.yml`) only builds and pushes images to GHCR, and only
-on pushes to `master`. Every deployment step below is manual and needs the
-owner's approval.
+The live site, https://xi-lab-production-511621e9.up.railway.app/, is a Railway service
+connected to this repository. Each merge to `master` rebuilds it from
+`deploy/render/Dockerfile` (the service's `RAILWAY_DOCKERFILE_PATH` variable), which takes about a
+minute and empties the public log. So a merge to `master` is a deployment, and needs the owner's
+approval.
+
+Nothing else deploys automatically. CD (`.github/workflows/cd.yml`) only builds and pushes images to
+GHCR, on pushes to `master`, and the other hosts below are manual.
 
 ## Components
 
@@ -266,7 +270,8 @@ say) can try them without one (`backend/app/routers/demo_llm.py`):
 - Limits: `DEMO_LLM_VISITOR_PER_MINUTE` (20) and `DEMO_LLM_VISITOR_PER_DAY` (60)
   requests per visitor IP (the last `X-Forwarded-For` entry, which the host's proxy
   adds), and `DEMO_LLM_PER_DAY` (600) for the site. They are in memory and reset on a
-  restart. One chat message is three to six requests.
+  restart. Most chat messages are one or two requests; a longer meeting between the agents
+  takes more.
 - When the allowance is used up, the visitor reads that and how to go on: add their
   own key in ⚙ AI model settings. A visitor's own key always goes to their provider,
   never to this route.
