@@ -107,6 +107,19 @@ export function swapCard(t) {
   return card;
 }
 
+/** The track of a ring and, over it, the part that fills up (.ring-dial in styles.css). */
+function circles() {
+  const draw = (tag, values) => {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(values)) node.setAttribute(name, value);
+    return node;
+  };
+  const svg = draw("svg", { viewBox: "0 0 118 118", "aria-hidden": "true" });
+  const ring = { cx: 59, cy: 59, r: 53 };
+  svg.append(draw("circle", ring), draw("circle", { ...ring, pathLength: 100 }));
+  return svg;
+}
+
 /** The model's record on matches it never saw: two rings. */
 export function recordCard(r) {
   const card = el("div", "rcard rcard-record");
@@ -114,7 +127,7 @@ export function recordCard(r) {
     const d = el("div", "ring");
     d.style.setProperty("--v", String(parseFloat(value) / 100));
     const dial = el("div", "ring-dial");
-    dial.append(el("strong", "tnum", value));
+    dial.append(circles(), el("strong", "tnum", value));
     d.append(dial, el("span", "", label));
     return d;
   };

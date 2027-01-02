@@ -67,32 +67,19 @@ body::after {
 }
 @keyframes drift { to { transform: translate3d(-6rem, 5rem, 0) scale(1.12); } }
 
-/* The loading screen. Only transforms and opacity move, so it stays smooth while the page
-   behind it is busy. The same block is in frontend/index.html. */
-.loader { display: none; }
-.loading .loader, .loader.is-done { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 1.5rem; background: radial-gradient(60rem 40rem at 50% 42%, #241913, #0d0b09 70%); color: #efe8dc; }
-.loader.is-done { opacity: 0; pointer-events: none; transform: scale(1.12); transition: opacity 520ms ease, transform 700ms cubic-bezier(.3, 0, .6, 1); }
-.loader-ball { position: relative; width: 104px; height: 104px; animation: loader-bounce 640ms cubic-bezier(.3, 0, .6, 1) infinite alternate; }
-.loader-skin { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background: #8d1713; animation: loader-spin 1.9s linear infinite; }
-.loader-skin::before, .loader-skin::after { content: ""; position: absolute; top: -14%; bottom: -14%; width: 74%; border-radius: 50%; border: 3px dashed #f1e2c4; }
-.loader-skin::before { right: 54%; } .loader-skin::after { left: 54%; }
-.loader-shade { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 34% 27%, rgb(255 190 165 / .6), transparent 34%), radial-gradient(circle at 38% 32%, transparent 46%, rgb(20 2 2 / .78)); }
-.loader-shadow { width: 92px; height: 12px; margin-top: -.6rem; border-radius: 50%; background: radial-gradient(closest-side, rgb(0 0 0 / .8), transparent); animation: loader-shadow 640ms cubic-bezier(.3, 0, .6, 1) infinite alternate; }
-.loader-name { font: 500 2.5rem/1 Newsreader, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -.03em; }
-.loader-name i { color: #e07d5f; font-style: normal; }
-.loader-bar { width: min(17rem, 64vw); height: 3px; border-radius: 3px; overflow: hidden; background: rgb(239 232 220 / .14); }
-.loader-bar span { display: block; height: 100%; background: linear-gradient(90deg, #d06a4c, #f2b49a); transform: scaleX(.06); transform-origin: left; transition: transform 700ms cubic-bezier(.22, 1, .36, 1); }
-.loader-text { margin: 0; font: 500 13px/1.4 Inter, system-ui, "Segoe UI", sans-serif; letter-spacing: .02em; color: #cbc3b5; }
-/* Behind the loading screen the whole page is drawn once, small. The browser prepares each
-   kind of shadow, gradient and corner the first time it draws one; done here, a first visit
-   does not stall in the middle of a scroll. */
-.loading main { transform: scale(.2); transform-origin: 50% 0; }
-.loading .masthead { border-bottom-color: var(--rule); box-shadow: 0 10px 30px -18px rgb(0 0 0 / .8); transition: none; }
-.loading .read-ball { opacity: 1; }
-@keyframes loader-bounce { from { transform: translateY(0) scale(1.04, .96); } to { transform: translateY(-46px); } }
-@keyframes loader-shadow { to { transform: scale(.55); opacity: .4; } }
-@keyframes loader-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .loader * { animation: none !important; } .loader.is-done { transform: none; } }
+/* What a browser draws for the first time it has to prepare first, and some of it takes a
+   tenth of a second or more, in which nothing on the page moves. Measured in Chrome: a round
+   gradient (150 ms), a gradient alone on a rounded box (340 ms) or with a solid border round it
+   (200 ms), one that is stretched or has color-mix() in it or more than four stops (160 to
+   190 ms), a blurred inner shadow (95 ms). So a gradient here has a plain colour under it, a
+   see-through border or none, and few stops in plain colours. Light and shade run straight
+   across, and the light under the pointer is a picture (glow.png).
+
+   The loading screen's rules are in index.html, so that it can be drawn before this file is
+   here. The page behind it stays undrawn until it opens: the 3D scene needs the graphics
+   card to itself then. */
+.loading body > :not(.loader) { visibility: hidden; }
+.loading body::before, .loading body::after { display: none; }
 
 a { color: var(--oxblood-2); text-underline-offset: 3px; text-decoration-thickness: 1px; transition: color 150ms; }
 a:hover { color: #f0a084; }
@@ -151,10 +138,10 @@ code { color: var(--ink); background: var(--paper-3); padding: .08em .35em; bord
 .btn .arrow { display: inline-block; transition: transform 250ms var(--ease); }
 .btn:hover .arrow { transform: translateX(4px); }
 .btn-primary {
-  background: linear-gradient(180deg, var(--oxblood-2), var(--oxblood)); border-color: var(--oxblood);
+  background: linear-gradient(180deg, var(--oxblood-2), var(--oxblood)) border-box, var(--oxblood); border-color: transparent;
   color: var(--on-accent); box-shadow: 0 8px 24px -12px #d06a4caa;
 }
-.btn-primary:hover:not(:disabled) { color: var(--on-accent); border-color: var(--oxblood-2); box-shadow: 0 12px 30px -12px #e07d5fcc; }
+.btn-primary:hover:not(:disabled) { color: var(--on-accent); border-color: #ffd9c833; box-shadow: 0 12px 30px -12px #e07d5fcc; }
 /* A light sheen that sweeps across a primary button on hover. */
 .btn-primary::after {
   content: ""; position: absolute; inset: 0; z-index: -1;
@@ -165,7 +152,7 @@ code { color: var(--ink); background: var(--paper-3); padding: .08em .35em; bord
 .btn-ghost { background: transparent; }
 .btn-lg { min-height: 48px; padding: .7rem 1.35rem; font-size: 15px; border-radius: 10px; }
 .btn-quiet { min-height: 32px; padding: .3rem .75rem; font-size: 13px; background: transparent; }
-.btn-primary.btn-quiet { background: linear-gradient(180deg, var(--oxblood-2), var(--oxblood)); }
+.btn-primary.btn-quiet { background: linear-gradient(180deg, var(--oxblood-2), var(--oxblood)) border-box, var(--oxblood); }
 .btn-app { min-height: 36px; padding: .35rem .9rem; font-size: 13px; border-color: #d06a4c66; color: var(--oxblood-2); background: var(--oxblood-soft); }
 .btn-app:hover:not(:disabled) { color: var(--ink); border-color: var(--oxblood); background: #d06a4c33; }
 .btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
@@ -224,7 +211,7 @@ code { color: var(--ink); background: var(--paper-3); padding: .08em .35em; bord
 .steps span:not(.step-num) { color: var(--ink-2); font-size: 14px; }
 .step-num {
   flex: none; width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center;
-  background: radial-gradient(circle at 30% 30%, var(--oxblood-2), var(--oxblood)); color: var(--on-accent);
+  background: linear-gradient(145deg, var(--oxblood-2) 10%, var(--oxblood) 75%), var(--oxblood); color: var(--on-accent);
   font-family: var(--font-serif); font-weight: 600; box-shadow: 0 0 0 4px var(--oxblood-soft);
 }
 
@@ -325,7 +312,8 @@ section.wrap { padding: 3.6rem 0; border-top: 1px solid var(--rule); }
 .forecast-teams strong { font-family: var(--font-mono); font-size: 1.8rem; font-weight: 600; letter-spacing: -0.03em; }
 .forecast-teams > span:first-child strong { color: var(--oxblood-2); }
 .forecast-teams > span:last-child strong { color: var(--team-b); }
-.meter { --share: 50%; position: relative; height: 12px; border-radius: 6px; background: var(--team-b); overflow: hidden; }
+/* The first 6px are in the left side's colour, or the right side's shows round the corners. */
+.meter { --share: 50%; position: relative; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--oxblood) 6px, transparent 6px), var(--team-b); overflow: hidden; }
 .meter span { position: absolute; inset: 0 auto 0 0; width: var(--share); background: linear-gradient(90deg, var(--oxblood), var(--oxblood-2)); transition: width 900ms var(--ease); }
 .meter::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(100deg, transparent 35%, rgb(255 255 255 / .28) 50%, transparent 65%); transform: translateX(-100%); animation: shimmer 3.2s ease-in-out infinite; }
 @keyframes shimmer { 60%, 100% { transform: translateX(100%); } }
@@ -394,7 +382,8 @@ section.wrap { padding: 3.6rem 0; border-top: 1px solid var(--rule); }
 .stage { position: fixed; inset: 0; z-index: -2; background: var(--paper); opacity: 0; transition: opacity 1.4s ease; pointer-events: none; }
 .stage.is-up { opacity: 1; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.stage::before, .stage::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+/* They fade as the page scrolls: on layers of their own they are not drawn again each time. */
+.stage::before, .stage::after { content: ""; position: absolute; inset: 0; z-index: 1; will-change: opacity; }
 .stage::before {
   background:
     linear-gradient(90deg, rgb(12 10 8 / .93) 0%, rgb(12 10 8 / .84) 34%, rgb(12 10 8 / .3) 60%, transparent 80%),
@@ -413,6 +402,10 @@ section.wrap { padding: 3.6rem 0; border-top: 1px solid var(--rule); }
 .hero-copy, .steps, .nets { transition: opacity 500ms, transform 700ms var(--ease); }
 .is-playing .hero-copy, .is-playing .steps { opacity: .06; transform: scale(.985); pointer-events: none; }
 
+/* The small cricket balls: red, lit from the upper left, with two lines for the seam. */
+.btn-bowl i, .read-ball, .turn-ball i { background: linear-gradient(145deg, #f06a58, #8d1713 62%, #4a0907), #8d1713; }
+.btn-bowl i::before, .read-ball::before, .turn-ball i::before { content: ""; position: absolute; inset: 0 41%; border: solid #f1e2c4; border-width: 0 1px; }
+
 /* Bowl a ball. */
 .hero-grid { position: relative; }
 .nets {
@@ -421,7 +414,7 @@ section.wrap { padding: 3.6rem 0; border-top: 1px solid var(--rule); }
 }
 .nets .small { margin: 0; color: var(--ink-2); text-shadow: 0 1px 10px #000; }
 .btn-bowl { background: rgb(20 17 14 / .82); border-color: #e07d5f88; border-radius: 999px; padding-left: .8rem; }
-.btn-bowl i { width: 1.5rem; height: 1.5rem; border-radius: 50%; background: linear-gradient(90deg, transparent 44%, #f1e2c4 44% 47%, transparent 47% 53%, #f1e2c4 53% 56%, transparent 56%), radial-gradient(circle at 32% 28%, #f06a58, #8d1713 62%, #4a0907); transition: transform 900ms var(--ease); }
+.btn-bowl i { width: 1.5rem; height: 1.5rem; border-radius: 50%; position: relative; transition: transform 900ms var(--ease); }
 .btn-bowl:hover:not(:disabled) i { transform: rotate(420deg) scale(1.12); }
 .over { list-style: none; display: flex; gap: .4rem; margin: 0; padding: 0; }
 .over li {
@@ -446,10 +439,9 @@ section.wrap { padding: 3.6rem 0; border-top: 1px solid var(--rule); }
 
 /* The ball that rolls along the masthead as you read. */
 .read { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; }
-.read-line { position: absolute; inset: 0; background: linear-gradient(90deg, var(--oxblood), var(--oxblood-2)); transform-origin: left; transform: scaleX(0); }
+.read-line { position: absolute; inset: 0; background: var(--oxblood); transform-origin: left; transform: scaleX(0); }
 .read-ball {
   position: absolute; top: -5px; left: 0; width: 12px; height: 12px; border-radius: 50%; will-change: transform;
-  background: linear-gradient(90deg, transparent 40%, #f1e2c4 40% 46%, transparent 46% 54%, #f1e2c4 54% 60%, transparent 60%), radial-gradient(circle at 35% 30%, #f06a58, #8d1713 65%);
   box-shadow: 0 0 12px #e07d5f99; opacity: 0; transition: opacity 300ms;
 }
 .is-scrolled .read-ball { opacity: 1; }
@@ -464,11 +456,12 @@ section.wrap { padding: 3.6rem 0; border-top: 1px solid var(--rule); }
 .motion .section-head:not(.is-in) .eyebrow::before { width: 0; }
 .motion [data-reveal]:not(.is-in) { transform: perspective(1200px) translateY(46px) rotateX(9deg); }
 
-/* Cards that lean towards the pointer, with a light under it. */
+/* Cards that lean towards the pointer, with a light under it (glow.png, 23.4rem across). */
 [data-tilt] { transform-style: preserve-3d; will-change: auto; }
 [data-tilt]::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 300ms;
-  background: radial-gradient(18rem circle at var(--mx, 50%) var(--my, 50%), rgb(240 160 132 / .17), transparent 65%);
+  background: url(glow.png) no-repeat; background-size: 23.4rem 23.4rem;
+  background-position: calc(var(--mx, .5) * 100% + (var(--mx, .5) - .5) * 23.4rem) calc(var(--my, .5) * 100% + (var(--my, .5) - .5) * 23.4rem);
 }
 .steps li { position: relative; }
 .motion [data-reveal].is-in > [data-tilt].is-leaning, [data-tilt].is-leaning { transform: perspective(800px) rotateX(var(--rx, 0)) rotateY(var(--ry, 0)) translateZ(10px); transition: transform 120ms linear; border-color: #d06a4c66; }
@@ -492,12 +485,12 @@ section.wrap { padding: 3.6rem 0; border-top: 1px solid var(--rule); }
   position: absolute; inset: -9% 2% -2%; border-radius: 50%; transform: rotateX(38deg); transform-origin: 50% 60%;
   border: 2px solid rgb(239 232 220 / .6);
   background:
-    radial-gradient(ellipse 41% 41% at 50% 50%, transparent 98%, rgb(239 232 220 / .3) 98.6% 99.6%, transparent 100%),
     linear-gradient(#b0986a, #927a4d) 50% 50% / 5.5% 32% no-repeat,
     repeating-linear-gradient(90deg, #ffffff0a 0 7%, transparent 7% 14%),
-    radial-gradient(circle at 50% 40%, #37602c, #1c3417);
+    linear-gradient(#24431d, #37602c 40%, #1c3417);
   box-shadow: 0 34px 44px -18px rgb(0 0 0 / .8), 0 7px 0 #14240f;
 }
+.field3d-turf::before { content: ""; position: absolute; inset: 9%; border-radius: 50%; border: 1.5px solid rgb(239 232 220 / .3); }
 .field3d-xi { list-style: none; margin: 0; padding: 0; position: absolute; inset: 0; }
 .field3d-xi li { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -78%); }
 .token {
@@ -509,7 +502,7 @@ li:nth-child(n) > .token { animation-delay: calc(var(--i, 0) * 60ms + 80ms); }
 .token.role-bowl { --tone: var(--role-bowl); } .token.role-allround { --tone: var(--role-allround); } .token.role-keeper { --tone: var(--role-keeper); }
 .token-disc {
   width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font: 700 13px var(--font-mono); color: #17110c;
-  background: radial-gradient(circle at 34% 26%, #fff8, transparent 46%), var(--tone);
+  background: linear-gradient(145deg, #fff9, transparent 48%), var(--tone);
   box-shadow: 0 5px 0 -1px color-mix(in srgb, var(--tone) 48%, #000), 0 14px 12px -3px rgb(0 0 0 / .65); transition: box-shadow 250ms;
 }
 .token-name { padding: 1px 7px; border-radius: 99px; background: rgb(14 11 9 / .86); white-space: nowrap; margin-top: 5px; }
@@ -556,8 +549,10 @@ li:nth-child(n) > .token { animation-delay: calc(var(--i, 0) * 60ms + 80ms); }
 .rcard-record { grid-template-columns: 1fr 1fr; }
 .ring { display: grid; justify-items: center; gap: .5rem; text-align: center; color: var(--ink-2); font-size: 13.5px; }
 @property --turn { syntax: "<number>"; inherits: true; initial-value: 0; }
-.ring-dial { --turn: var(--v); width: 7.4rem; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(closest-side, #1a1714 78%, transparent 79%), conic-gradient(var(--pitch) calc(var(--turn) * 360deg), var(--paper-3) 0); animation: dial 1.5s var(--ease) backwards; }
-.ring:last-child .ring-dial { background: radial-gradient(closest-side, #1a1714 78%, transparent 79%), conic-gradient(var(--team-b) calc(var(--turn) * 360deg), var(--paper-3) 0); }
+.ring-dial { --turn: var(--v); position: relative; width: 7.4rem; aspect-ratio: 1; display: grid; place-items: center; animation: dial 1.5s var(--ease) backwards; }
+.ring-dial svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke: var(--paper-3); stroke-width: 11; }
+.ring-dial circle + circle { stroke: var(--pitch); stroke-dasharray: calc(var(--turn) * 100) 100; }
+.ring:last-child circle + circle { stroke: var(--team-b); }
 @keyframes dial { from { --turn: 0; } }
 .ring strong { font: 600 1.45rem var(--font-mono); letter-spacing: -.04em; color: var(--ink); }
 

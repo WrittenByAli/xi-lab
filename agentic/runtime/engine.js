@@ -134,6 +134,21 @@ export class Engine {
     this.actionPresentations = new Map();
     this.actionSubmissions = new Map();
     this.onActionConfirm = async () => false;
+    // XI-Lab edit: what the site can say by itself about its own actions' results, or null.
+    // Each function is optional, and one that throws counts as having nothing to say.
+    // results are [{name, result}], oldest first.
+    // - brief(agent, message): text added to what the front agent gets from the visitor, and
+    //   to a request it sends that agent. message is the visitor's, then the request.
+    // - direct({agent, request, results, replies}): what this agent would answer, from one
+    //   step's results, or "" to let its model go on. request is the visitor's message.
+    // - check({agent, request, text, messages}): "" when an answer that an agent wrote itself
+    //   may stand. Otherwise {ask, text}: what to tell the model so that it answers once more,
+    //   or "", and the answer if it does no better. messages is all that the model was given.
+    // - complete(text, results): the model's answer, with any result it left out.
+    // - fromResults(results, error): the answer when the agents fail or are too slow after
+    //   an action has succeeded, or "". error is undefined when the runtime only asks
+    //   whether there is one.
+    this.siteAnswers = null;
   }
 
   // Keep the fields the front agent sent up this turn for the next turns. As neuro-san's
@@ -609,7 +624,24 @@ export class Engine {
       agentCalls: 0,
       maxAgentCalls: 24,
       deadline: Date.now() + 90_000,
+      siteResults: [],
     };
+    const site = (name, ...args) => {
+      try {
+        return this.siteAnswers?.[name]?.(...args) || "";
+      } catch (error) {
+        console.warn(`The site's ${name} failed:`, error);
+        return "";
+      }
+    };
+    composition.siteBrief = (agent, request) => site("brief", agent, [userText, request].filter(Boolean).join("\n"));
+    composition.siteAnswer = (error) => composition.siteResults.length ? site("fromResults", composition.siteResults, error) : "";
+    // The visitor sent a form, or added to the message while the agents worked.
+    const changed = () => interaction || _turnControl?.accepted?.length || _turnControl?.pending?.length;
+    composition.siteDirect = (agent, results, replies) =>
+      changed() ? "" : site("direct", { agent, request: userText, results, replies });
+    composition.siteCheck = (agent, text, messages) =>
+      site("check", { agent, request: changed() ? "" : userText, text, messages }) || null;
     // The message's model calls, here and in partner networks, stop at its deadline.
     composition.clock = new DeadlineClock(composition);
     try {
@@ -628,8 +660,11 @@ export class Engine {
         composition,
       });
       const message = interactionMessage(userText, interaction);
-      const result = await runAgent(ctx, this.top.network.findFrontMan(), message, runSpan, ctx_chain(ctx, this.top));
+      const front = this.top.network.findFrontMan();
+      const briefed = [message, composition.siteBrief(front)].filter(Boolean).join("\n\n");
+      const result = await runAgent(ctx, front, briefed, runSpan, ctx_chain(ctx, this.top));
       _turnControl?.close();
+      result.text = site("complete", result.text, composition.siteResults) || result.text;
       result.turnId = runSpan;
       // The page is this network's client, so it gets the fields the front agent sends up.
       const upstream = this.upstreamSlyData(this.top.network, ctx.slyData);
@@ -647,6 +682,15 @@ export class Engine {
       return result;
     } catch (err) {
       _turnControl?.close();
+      // XI-Lab edit: the site's actions did what was asked, and only the model's words are
+      // missing. Answer with the site's own summary.
+      const text = composition.siteAnswer(err);
+      if (text) {
+        this.history.push({ role: "user", content: interactionMessage(userText, interaction) }, { role: "assistant", content: text });
+        if (this.history.length > 24) this.history = this.history.slice(-24);
+        this.trace.end(runSpan, { answerPreview: text.slice(0, 300), answeredBySite: String(err?.message || err) });
+        return { text, presentation: null, privateData: [], turnId: runSpan };
+      }
       this.trace.fail(runSpan, err);
       throw err;
     } finally {

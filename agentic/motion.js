@@ -2,10 +2,10 @@
 // works the same without it.
 //
 // - A 3D stadium (scene/stadium.js, built from frontend/src/scene/stadium.ts) sits behind
-//   the page. It runs in a worker (scene/worker.js), so drawing it does not hold up the
-//   page, and the loading screen (index.html) stays until it is ready. Scrolling flies the camera from section to section, "Bowl a ball" plays a
-//   delivery, and the scene answers to what the page does: a pick, an agent talking, a
-//   published XI.
+//   the page. It runs in a worker, which index.html starts as early as it can, so drawing it
+//   does not hold up the page. The loading screen (index.html) stays until it is ready.
+//   Scrolling flies the camera from section to section, "Bowl a ball" plays a delivery, and
+//   the scene answers to what the page does: a pick, an agent talking, a published XI.
 // - Blocks marked data-reveal come up the first time they scroll into view, headings turn
 //   up word by word, and cards marked data-tilt lean towards the pointer.
 //
@@ -67,7 +67,7 @@ export class Stage {
     if (!host) return;
     try {
       Stage.scene = await openStadium(host, {
-        worker: () => new Worker(new URL("./scene/worker.js", import.meta.url), { type: "module" }),
+        worker: Stage.worker,
         scene: () => import("./scene/stadium.js"),
         onStep: (step) => globalThis.xiLoader?.step(step),
         motion: reduced ? "fixed" : automated ? "step" : "full",
@@ -98,6 +98,13 @@ export class Stage {
     }
     new MutationObserver(() => Stage.scene?.busy(document.body.classList.contains("is-busy"))).observe(document.body, { attributeFilter: ["class"] });
     document.addEventListener("xi:published", () => Stage.scene?.cheer());
+  }
+
+  /** The scene's thread: the one index.html started, or a new one when there is none. */
+  static worker() {
+    const early = globalThis.xiScene;
+    globalThis.xiScene = null;
+    return early || new Worker(new URL("./scene/stadium.js", import.meta.url), { type: "module" });
   }
 
   /** Take the 3D scene away and leave the drawn ground. */
@@ -293,8 +300,8 @@ class Motion {
         card.classList.add("is-leaning");
         card.style.setProperty("--ry", `${(x - 0.5) * 11}deg`);
         card.style.setProperty("--rx", `${(0.5 - y) * 9}deg`);
-        card.style.setProperty("--mx", `${x * 100}%`);
-        card.style.setProperty("--my", `${y * 100}%`);
+        card.style.setProperty("--mx", String(x));
+        card.style.setProperty("--my", String(y));
       }),
       { passive: true },
     );

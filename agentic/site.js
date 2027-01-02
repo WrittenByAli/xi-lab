@@ -3,6 +3,8 @@
 // The page needs the mount markup from assistant-section.html.
 // reviewDetails() below reads the page object, which app.js exports.
 import { App } from "./app.js";
+import { brief, check } from "./site-actions.js";
+import { complete, direct, fromResults } from "./site-answer.js";
 
 /**
  * Boots the browser runtime in the page's assistant section.
@@ -47,6 +49,7 @@ export class AssistantMount {
         sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
       });
       AssistantMount.engine = booted.engine;
+      booted.engine.siteAnswers = { brief, check, complete, direct, fromResults };
       AssistantMount.defaultReview = booted.engine.onActionConfirm;
       booted.engine.onActionConfirm = AssistantMount.review;
       AssistantMount.defaultConsent = booted.engine.onConsent;

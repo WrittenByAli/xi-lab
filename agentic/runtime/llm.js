@@ -9,6 +9,59 @@ function hostOf(url) {
   try { return new URL(url).host; } catch { return url || "?"; }
 }
 
+// XI-Lab edit: how long a reply may take to begin before the request is sent again. The
+// site's own shared model may hold a request for 20 s, so this is longer.
+export const REPLY_START_MS = 30000;
+
+// XI-Lab edit: ask for short reasoning where the provider documents the option. The
+// agents' work is choosing a tool and quoting its result. Gemini 3.8 Flash reasons at
+// "medium" unless told otherwise, and with several calls in a turn a visitor's message ran
+// out of its 90 seconds. Google's OpenAI-style API takes "low" for every model from Gemini
+// 2.5 on (https://ai.google.dev/gemini-api/docs/openai#thinking), and Groq for gpt-oss.
+export function effortOptions(baseUrl, model) {
+  const host = hostOf(baseUrl);
+  const name = String(model || "").replace(/^models\//, "");
+  const short = host === "generativelanguage.googleapis.com" ? /^gemini-(?!1|2\.0)/.test(name)
+    : host === "api.groq.com" && name.includes("gpt-oss");
+  return short ? { reasoning_effort: "low" } : {};
+}
+
+// XI-Lab edit: one request's signal. It follows the message's own signal, and it also stops
+// the request when its reply has not begun in time, so that chat() can send it again.
+class ReplyWatch {
+  constructor(outer, limitMs) {
+    this.outer = outer;
+    this.limitMs = limitMs;
+    this.stalled = false;
+    this.timer = null;
+    this.controller = new AbortController();
+    this.signal = this.controller.signal;
+    this.follow = () => this.controller.abort(outer.reason);
+    if (outer?.aborted) this.follow();
+    else outer?.addEventListener("abort", this.follow, { once: true });
+  }
+
+  // The request is out: give its reply until the limit to begin.
+  start() {
+    this.stop();
+    if (!Number.isFinite(this.limitMs)) return;
+    this.timer = setTimeout(() => {
+      this.stalled = true;
+      this.controller.abort(new DOMException("The AI model did not begin its reply in time.", "TimeoutError"));
+    }, this.limitMs);
+  }
+
+  // The reply has begun, or the provider refused the request.
+  stop() {
+    clearTimeout(this.timer);
+  }
+
+  end() {
+    this.stop();
+    this.outer?.removeEventListener("abort", this.follow);
+  }
+}
+
 export function isMockResponse(configuredMock, routeKind, model) {
   return !!configuredMock || routeKind === "mock" || /neuro-san-mock/.test(model || "");
 }
@@ -96,6 +149,7 @@ export class LlmClient {
       body.tools = tools;
       body.tool_choice = "auto";
     }
+    Object.assign(body, effortOptions(this.baseUrl, model));
 
     try {
       if (this.baseUrl === "browser://mock") {
@@ -126,60 +180,82 @@ export class LlmClient {
       }
       // XI-Lab edit: a reply the provider stops mid-stream because the model wrote a tool
       // call it cannot parse (Groq's tool_use_failed, common with gpt-oss-20b) is asked
-      // for again, at most twice, while no text has reached the visitor.
-      for (let malformed = 0; ; malformed++) {
-        const resp = await this._fetchWithRetry(`${this.baseUrl}/chat/completions`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(body),
-          signal,
-        }, span, signal, waitHooks);
-        if (!resp.ok) {
-          const txt = await resp.text().catch(() => "");
-          // A publisher-funded router's plain-text refusal (its free allowance is used
-          // up, say) is written for the visitor, so show it as it is. The trace keeps the
-          // status, and an empty body falls back to the usual message.
-          if (this.publisherFunded && txt.trim() && (resp.headers.get("Content-Type") || "").startsWith("text/plain")) {
-            this.trace?.update(span, { httpStatus: resp.status });
-            throw new Error(txt.slice(0, 300));
-          }
-          // The visitor gets a short message that says what to do. The trace keeps the
-          // provider's reply, without the visitor's key if the provider repeats it.
-          const httpError = ProviderHttpError.fromReply(resp.status, txt, this.baseUrl, this.apiKey);
-          this.trace?.update(span, {
-            httpStatus: resp.status,
-            responseText: httpError.body,
-          });
-          throw httpError;
-        }
-
-        const routeKind = resp.headers.get("X-Nsdeploy-LLM-Route") || "";
-        const result = await this._readSse(resp, onContentDelta, span, signal);
-        if (result.streamError) {
-          const e = result.streamError;
-          this.trace?.update(span, { streamError: String(e.code || e.type || "error") });
-          if (e.code === "tool_use_failed" && !result.content) {
-            const call = noArgumentCall(e.failed_generation, tools);
-            if (call) {
-              this.trace?.end(span, { finishReason: "tool_calls", toolCalls: [call.function.name], recoveredToolCall: true });
-              return { content: "", toolCalls: [call], finishReason: "tool_calls", usage: null, model };
+      // for again, at most twice, while no text has reached the visitor. A request whose
+      // reply has not begun after REPLY_START_MS is sent again once, and that one may take
+      // as long as the message has left.
+      let malformed = 0;
+      let limitMs = this.replyStartMs ?? REPLY_START_MS;
+      for (;;) {
+        const watch = new ReplyWatch(signal, limitMs);
+        try {
+          const resp = await this._fetchWithRetry(`${this.baseUrl}/chat/completions`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify(body),
+            signal: watch.signal,
+          }, span, watch.signal, waitHooks, watch);
+          if (!resp.ok) {
+            const txt = await resp.text().catch(() => "");
+            // XI-Lab edit: an older model that refuses the reasoning option is asked
+            // without it.
+            if (resp.status === 400 && body.reasoning_effort && /reasoning|thinking/i.test(txt)) {
+              delete body.reasoning_effort;
+              continue;
             }
-            if (malformed < 2) continue;
+            // A publisher-funded router's plain-text refusal (its free allowance is used
+            // up, say) is written for the visitor, so show it as it is. The trace keeps the
+            // status, and an empty body falls back to the usual message.
+            if (this.publisherFunded && txt.trim() && (resp.headers.get("Content-Type") || "").startsWith("text/plain")) {
+              this.trace?.update(span, { httpStatus: resp.status });
+              throw new Error(txt.slice(0, 300));
+            }
+            // The visitor gets a short message that says what to do. The trace keeps the
+            // provider's reply, without the visitor's key if the provider repeats it.
+            const httpError = ProviderHttpError.fromReply(resp.status, txt, this.baseUrl, this.apiKey);
+            this.trace?.update(span, {
+              httpStatus: resp.status,
+              responseText: httpError.body,
+            });
+            throw httpError;
           }
-          throw new Error(streamErrorMessage(e, hostOf(this.baseUrl)));
+
+          const routeKind = resp.headers.get("X-Nsdeploy-LLM-Route") || "";
+          const result = await this._readSse(resp, onContentDelta, span, watch.signal, () => watch.stop());
+          if (result.streamError) {
+            const e = result.streamError;
+            this.trace?.update(span, { streamError: String(e.code || e.type || "error") });
+            if (e.code === "tool_use_failed" && !result.content) {
+              const call = noArgumentCall(e.failed_generation, tools);
+              if (call) {
+                this.trace?.end(span, { finishReason: "tool_calls", toolCalls: [call.function.name], recoveredToolCall: true });
+                return { content: "", toolCalls: [call], finishReason: "tool_calls", usage: null, model };
+              }
+              if (malformed < 2) {
+                malformed += 1;
+                continue;
+              }
+            }
+            throw new Error(streamErrorMessage(e, hostOf(this.baseUrl)));
+          }
+          const respMock = isMockResponse(this.mock, routeKind, result.model);
+          this.trace?.end(span, {
+            finishReason: result.finishReason,
+            contentChars: result.content.length,
+            toolCalls: result.toolCalls.map((t) => t.function.name),
+            usage: result.usage,
+            mock: respMock,
+            verifiedReal: !respMock && !!result.model,
+            respModel: result.model,
+            routeKind,
+          });
+          return result;
+        } catch (error) {
+          if (!watch.stalled || signal?.aborted) throw error;
+          limitMs = Infinity;
+          this.trace?.update(span, { askedAgain: true });
+        } finally {
+          watch.end();
         }
-        const respMock = isMockResponse(this.mock, routeKind, result.model);
-        this.trace?.end(span, {
-          finishReason: result.finishReason,
-          contentChars: result.content.length,
-          toolCalls: result.toolCalls.map((t) => t.function.name),
-          usage: result.usage,
-          mock: respMock,
-          verifiedReal: !respMock && !!result.model,
-          respModel: result.model,
-          routeKind,
-        });
-        return result;
       }
     } catch (err) {
       const friendlyError = ProviderError.friendly(err, this.baseUrl);
@@ -203,14 +279,17 @@ export class LlmClient {
   // the time the provider makes us wait is not the agents' time.
   // A request too large for the tier (HTTP 413) is sent once more without the chat's
   // earlier turns (dropEarlierTurns).
-  async _fetchWithRetry(url, init, span, signal, waitHooks) {
+  // watch, when given, times how long each request's reply takes to begin (ReplyWatch).
+  async _fetchWithRetry(url, init, span, signal, waitHooks, watch) {
     const MAX_RETRIES = 6;
     const MAX_TOTAL_WAIT_MS = 75000;
     const MAX_ONE_WAIT_MS = 60000;
     let waited = 0;
     let shrunk = false;
     for (let attempt = 0; ; attempt++) {
+      watch?.start();
       const resp = await fetch(url, init);
+      if (!resp.ok) watch?.stop();
       if (resp.status === 413 && !shrunk) {
         shrunk = true;
         const smaller = dropEarlierTurns(init?.body);
@@ -225,6 +304,9 @@ export class LlmClient {
       const text = await resp.clone().text().catch(() => "");
       const wait = retryWaitMs(resp.headers.get("retry-after"), text, attempt);
       if (wait == null || wait > MAX_ONE_WAIT_MS || waited + wait > MAX_TOTAL_WAIT_MS) return resp;
+      // The site can already answer by itself (Engine.siteAnswers): do not keep the
+      // visitor waiting longer than that answer may take.
+      if (waitHooks?.allows && !waitHooks.allows(wait)) return resp;
       this.trace?.update(span, { retry: attempt + 1, httpStatus: resp.status, waitMs: wait });
       waitHooks?.pause?.();
       const started = Date.now();
@@ -239,7 +321,8 @@ export class LlmClient {
     }
   }
 
-  async _readSse(resp, onContentDelta, span, signal) {
+  // onBegin is called once, when the first bytes of the reply arrive.
+  async _readSse(resp, onContentDelta, span, signal, onBegin) {
     const reader = resp.body.getReader();
     const cancel = () => reader.cancel(signal?.reason).catch(() => {});
     signal?.addEventListener("abort", cancel, { once: true });
@@ -297,6 +380,8 @@ export class LlmClient {
       for (;;) {
         const { value, done } = await reader.read();
         signal?.throwIfAborted();
+        onBegin?.();
+        onBegin = null;
         if (done) break;
         buf += dec.decode(value, { stream: true });
         let nl;

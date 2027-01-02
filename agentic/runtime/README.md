@@ -190,6 +190,32 @@ Edited files. Each one has a line near its top saying that it was changed:
   the provider's reason.
 - `runner.js` asks a model that answers with no text and no tool call once more to
   finish, and fails with a reason (`EMPTY_ANSWER`) if it answers with nothing again.
+- XI-Lab edit: `engine.js` has `siteAnswers`, five optional functions with which a site can
+  speak for its own actions. `runner.js` keeps each result this site's actions return in a
+  message (`composition.siteResults`). A function that throws counts as having nothing to
+  say, and without them nothing changes.
+  - `brief(agent, message)` returns text that is added to what the front agent gets from the
+    visitor and to a request it sends another agent of this site, so that no model call is
+    spent on reading the page. The stored chat does not hold it.
+  - `direct({agent, request, results, replies})` returns what that agent would answer, from
+    one step's results, or "" to let its model go on. The trace shows `site_answer`. It is not
+    asked when the visitor sent a form or wrote more while the agents worked.
+  - `check({agent, request, text, messages})` looks at an answer an agent of this site wrote
+    itself, with all that its model was given. It returns "" when the answer may stand, or
+    `{ask, text}`. `ask` goes back to the model, once, for a better answer, and the trace shows
+    `site_doubt`. `text` is the answer if `ask` is "", or if the model does no better or fails.
+  - `complete(text, results)` returns the model's answer with any result it left out.
+  - `fromResults(results, error)` returns the answer when the agents fail or are too slow
+    after an action has worked. Once it can, the agents have 30 seconds to begin theirs
+    (`ANSWER_START_MS`, `DeadlineClock.expectAnswer`). The limit is lifted while a tool runs
+    and when the answer begins, and a rate-limit wait that would pass it is not started. The
+    trace shows the error as `answeredBySite`.
+- `llm.js` sends a request again when its reply has not begun after 30 seconds
+  (`REPLY_START_MS`), once. The second may take as long as the message has left. A reply
+  that has begun is never cut off for being slow. The trace shows `askedAgain`.
+- `llm.js` asks for short reasoning (`reasoning_effort: "low"`) where the provider
+  documents it: Gemini 2.5 and later on Google's own API, and gpt-oss on Groq
+  (`effortOptions`). A model that refuses the option with HTTP 400 is asked without it.
 
 Private context. A value such as a booking code can go to the visitor without any model
 seeing it, as neuro-san's sly_data does. No model request ever holds sly_data.
