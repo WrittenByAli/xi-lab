@@ -19,6 +19,7 @@ const STEPS = {
   website_publish_xi: ["Waiting for you to confirm", "Publishing step finished"],
   website_list_teams: ["Looking up the teams", "Looked up the teams"],
   website_get_squad: ["Loading the squad", "Loaded the squad"],
+  website_compare_players: ["Putting the players side by side", "Compared the players"],
   website_forecast_match: ["Running the calibrated forecast", "Ran the forecast"],
   website_get_model_record: ["Opening the model's record", "Opened the model's record"],
   website_get_public_log: ["Reading the public log", "Read the public log"],
@@ -120,6 +121,7 @@ export class Meeting {
         Meeting.say(turn.steps.size ? "Weighing up what came back" : "Thinking it over");
       } else if (ev.phase === "update" && ev.streamChunk && turn.who === "selector") Meeting.draft(ev.streamChunk);
       else if (ev.phase === "update" && ev.waitMs) Meeting.wait(ev.waitMs);
+      else if (ev.phase === "update" && ev.askedAgain) Meeting.say("The AI model is slow. Asking it again");
       return;
     }
     if (ev.kind === "tool") {

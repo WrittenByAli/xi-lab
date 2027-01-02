@@ -140,7 +140,10 @@ export function bowlCost(rating) {
 }
 
 export const RATINGS_NOTE =
-  "bat: relative batting rating, higher is better. bowl_cost (say \"bowling cost\"): the average of a bowler's economy and balls per wicket, lower is better; about 8 to 12 is elite, 15 to 20 a typical specialist bowler, 50 or more little or no bowling.";
+  "bat: relative batting rating, higher is better. bowl_cost (say \"bowling cost\"), for those who bowl: the average of economy and balls per wicket, lower is better; about 8 to 12 is elite, 15 to 20 a typical specialist, 50 or more barely bowls.";
+
+/** Roles that do not bowl. Their bowling rating is only the average they were shrunk to. */
+const BATS_ONLY = ["pure_bat", "keeper_bat"];
 
 /** A player as the agents and the page see it: no ids, no internal fields. */
 export function playerView(p) {
@@ -149,9 +152,65 @@ export function playerView(p) {
     role: p.role,
     keeper: !!p.is_keeper,
     bat_rating: p.bat_rating === undefined ? null : Math.round(p.bat_rating * 10) / 10,
-    bowl_cost: bowlCost(p.bowl_rating),
+    bowl_cost: BATS_ONLY.includes(p.role) ? null : bowlCost(p.bowl_rating),
     rated: p.rated !== false,
     recent_matches: p.recent_matches ?? null,
+  };
+}
+
+/**
+ * Two players' ratings in words, with the comparison written out: a small model once said
+ * that 94.1 is higher than 97.9.
+ *
+ * :param a, b: playerView() objects.
+ */
+export function ratingsInWords(a, b) {
+  const said = [];
+  const unrated = [a, b].filter((p) => !p.rated).map((p) => p.name);
+  if (unrated.length) {
+    said.push(`${unrated.join(" and ")} ${unrated.length > 1 ? "have" : "has"} too little data for a rating, so ratings cannot separate them.`);
+  } else {
+    const [hi, lo] = a.bat_rating >= b.bat_rating ? [a, b] : [b, a];
+    said.push(
+      hi.bat_rating === lo.bat_rating
+        ? `Their batting ratings are level at ${hi.bat_rating}.`
+        : `${hi.name} has the higher batting rating, ${hi.bat_rating} to ${lo.bat_rating}.`,
+    );
+    const bowlers = [a, b].filter((p) => !BATS_ONLY.includes(p.role)).sort((x, y) => x.bowl_cost - y.bowl_cost);
+    if (bowlers.length === 1) said.push(`Only ${bowlers[0].name} bowls (bowling cost ${bowlers[0].bowl_cost}, where lower is better).`);
+    if (bowlers.length === 2) {
+      const [best, other] = bowlers;
+      said.push(
+        best.bowl_cost === other.bowl_cost
+          ? `Their bowling costs are level at ${best.bowl_cost}.`
+          : `${best.name} has the better bowling cost, ${best.bowl_cost} to ${other.bowl_cost} (lower is better).`,
+      );
+    }
+  }
+  const keepers = [a, b].filter((p) => p.keeper).map((p) => p.name);
+  if (keepers.length) said.push(keepers.length === 2 ? "Both keep wicket." : `${keepers[0]} keeps wicket.`);
+  return said.join(" ");
+}
+
+/** One player's ratings in words. */
+export function ratingInWords(p) {
+  if (!p.rated) return "too little data for a rating";
+  const bowls = p.bowl_cost !== null && `bowling cost ${p.bowl_cost} (lower is better)`;
+  return [`batting rating ${p.bat_rating}`, bowls, p.keeper && "keeps wicket"].filter(Boolean).join(", ");
+}
+
+/**
+ * Put two players side by side.
+ *
+ * :param a, b: playerView() objects, each with `place`, where the player stands on the page.
+ */
+export function compareTwo(a, b) {
+  return {
+    ok: true,
+    summary:
+      `${ratingsInWords(a, b)} ${a.name} is ${a.place}; ${b.name} is ${b.place}. ` +
+      "When it picks an XI, the optimiser also weighs bowling, keeping and where each player usually bats.",
+    note: "Ratings come from recent men's T20 matches.",
   };
 }
 
@@ -239,6 +298,9 @@ export function readForecast(model, team1, team2) {
   };
 }
 
+/** Both win chances and the call, as the page's own answers and the agents give them. */
+export const chancesIn = (f) => `**${f.team} ${f.win_chance}, ${f.opponent} ${f.opponent_win_chance}.** ${f.reading}`;
+
 /**
  * Ask the calibrated match model about two XIs.
  *
@@ -291,6 +353,7 @@ export function recommend(team, squad, opponent, pitch, toss, { signal } = {}) {
       pitch_condition: pitch,
       squad: squad.slice(0, 30).map(playerIn),
       opponent_team: opponent,
+      opponent_months: SQUAD_MONTHS,
       toss_decision: toss === "undecided" ? null : toss,
       max_overseas: 11,
     },
@@ -303,7 +366,8 @@ export function recommend(team, squad, opponent, pitch, toss, { signal } = {}) {
  * difference with its 95% range, and the calibrated model's change.
  */
 export async function compareXIs(xiA, xiB, opponentXI, team, opponent, pitch, toss, { signal } = {}) {
-  const slot = xiB.findIndex((p, i) => p !== xiA[i]);
+  const outgoing = xiB.find((p) => !xiA.includes(p));
+  const incoming = xiA.find((p) => !xiB.includes(p));
   const r = await getOrPost(
     "/match/compare",
     {
@@ -315,8 +379,8 @@ export async function compareXIs(xiA, xiB, opponentXI, team, opponent, pitch, to
       pitch_condition: pitch,
       toss_decision: tossParam(toss),
       xi: xiB.map((p) => p.player_id),
-      out: xiB[slot].player_id,
-      in: xiA[slot].player_id,
+      out: outgoing.player_id,
+      in: incoming.player_id,
       n_sims: 10000,
     },
     "/compare",
@@ -342,7 +406,36 @@ export async function compareXIs(xiA, xiB, opponentXI, team, opponent, pitch, to
     model_change_points: r.model_delta_wp == null ? null : round1(r.model_delta_wp),
     model_win_chance_after: r.model_team_a ? pct(r.model_team_a.team1_win_prob) : null,
     simulations: r.n_sims,
+    ...(r.swap_value && accountOf(r.swap_value, round1(r.delta_wp), team, incoming.name, outgoing.name)),
     warnings: r.warnings || [],
+  };
+}
+
+/** Points a swap must gain in all for the optimiser to make it: min_gain in params.yaml. */
+const WORTH_A_SWAP = 0.5;
+const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
+
+/**
+ * Why the optimiser makes a swap, or not. Beside the simulation it counts the players'
+ * records and how often the team has been picking them, so a swap that the simulator likes
+ * can still lose.
+ *
+ * :param value: swap_value of GET /match/compare.
+ * :param simulated: The simulator's change, in points.
+ * :return: {reason, worth_it}
+ */
+function accountOf(value, simulated, team, incoming, outgoing) {
+  const stays = `so ${outgoing} keeps the place.`;
+  if (value.short_of) return { reason: `It would leave the XI with ${value.short_of}, ${stays}`, worth_it: false };
+  const [record, selection] = [round1(value.record), round1(value.selection)];
+  // Added up from the rounded figures, so that the sum shown is right.
+  const total = Math.round((simulated + record + selection) * 10) / 10;
+  const worth_it = total >= WORTH_A_SWAP;
+  return {
+    reason:
+      `The optimiser also counts the players' records (${signed(record)}) and how often ${team} have picked them lately (${signed(selection)}): ` +
+      `${signed(total)} in all, ${worth_it ? "so the swap is worth making." : stays}`,
+    worth_it,
   };
 }
 
@@ -357,14 +450,14 @@ export function modelRecord() {
         const hold = cp.holdout_2026 || {};
         const firm = cp.cutoff != null && hold.accuracy != null;
         const overall = r.accuracy == null ? null : pct(r.accuracy);
-        // The 95% ranges are written into the headline: left as separate fields, a model once
+        // The 95% ranges are written into the summary: left as separate fields, a model once
         // turned them into its own (wrong) "±" figure.
         const range = (ci) => (Array.isArray(ci) && ci.length === 2 ? ` (95% range ${pct(ci[0])} to ${pct(ci[1])})` : "");
         const overallText = `${overall ?? "an unknown share"}${overall ? range(r.accuracy_ci95) : ""}`;
         return {
           format: "men's T20",
           // Firm calls lead: they are the winners the site names. Overall accuracy stays beside them.
-          headline: firm
+          summary: firm
             ? `When the model names a winner it was right ${pct(hold.accuracy)}${range(hold.accuracy_ci95)} of the time on held-out matches it never trained on. It named one in ${pct(hold.coverage)} of them; the rest were too close to call. Across every held-out match it was right ${overallText} of the time.`
             : `On held-out matches it never trained on, the model was right ${overallText} of the time. It makes no firm calls for this format.`,
           firm_call_accuracy: hold.accuracy == null ? null : pct(hold.accuracy),
@@ -427,11 +520,12 @@ export async function forecastMatch({ team, opponent, toss = "undecided" }, { si
   if (a.length < 11) return tooFew(match.team);
   if (b.length < 11) return tooFew(match.opponent);
   const forecast = await predict(a.slice(0, 11), b.slice(0, 11), match.team, match.opponent, toss, { signal });
+  const first = toss === "undecided" ? "" : `, with ${match.team} ${toss === "bat" ? "batting" : "bowling"} first`;
   return {
     ok: true,
+    summary: `${chancesIn(forecast)} This uses each side's 11 most-capped players of the last ${SQUAD_MONTHS} months${first}.`,
     ...forecast,
     toss: toss,
-    xi_basis: `Each side's 11 most-capped players in the last ${SQUAD_MONTHS} months, not a picked XI.`,
     note: "An estimate from a calibrated model, not a certainty, and not betting advice.",
   };
 }
@@ -471,6 +565,7 @@ export async function suggestXI({ team, opponent, pitch = "auto", toss = "undeci
     opponent: match.opponent,
     pitch,
     toss,
+    summary: chancesIn(forecast),
     xi_in_batting_order: xi.map((p) => ({ ...playerView(p), overs: (result.bowling_plan || {})[p.player_id] || 0 })),
     forecast,
     opponent_basis: `${match.opponent}'s 11 most-capped players in the last ${SQUAD_MONTHS} months.`,

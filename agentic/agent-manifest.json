@@ -85,6 +85,7 @@
       "publish_xi",
       "list_teams",
       "get_squad",
+      "compare_players",
       "forecast_match",
       "get_model_record",
       "get_public_log",

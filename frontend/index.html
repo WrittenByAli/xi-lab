@@ -13,35 +13,35 @@
     </script>
     <style>
       /* The loading screen. Only transforms and opacity move, so it stays smooth while the page
-         behind it is busy. The same block is in agentic/styles.css. */
+         behind it is busy, and it is made of plain shapes and straight gradients, which a browser
+         can draw at once: a round gradient or a dashed circle takes it a tenth of a second or more
+         the first time. The same block is in agentic/index.html. */
       .loader { display: none; }
-      .loading .loader, .loader.is-done { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 1.5rem; background: radial-gradient(60rem 40rem at 50% 42%, #241913, #0d0b09 70%); color: #efe8dc; }
-      .loader.is-done { opacity: 0; pointer-events: none; transform: scale(1.12); transition: opacity 520ms ease, transform 700ms cubic-bezier(.3, 0, .6, 1); }
+      .loading .loader, .loader.is-done { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 1.5rem; background: linear-gradient(90deg, #0d0b09, #0d0b0900 30% 70%, #0d0b09), linear-gradient(#0d0b09 6%, #241913 42%, #0d0b09 80%); color: #efe8dc; }
+      .loader.is-done { opacity: 0; pointer-events: none; transition: opacity 520ms ease; }
       .loader-ball { position: relative; width: 104px; height: 104px; animation: loader-bounce 640ms cubic-bezier(.3, 0, .6, 1) infinite alternate; }
-      .loader-skin { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background: #8d1713; animation: loader-spin 1.9s linear infinite; }
-      .loader-skin::before, .loader-skin::after { content: ""; position: absolute; top: -14%; bottom: -14%; width: 74%; border-radius: 50%; border: 3px dashed #f1e2c4; }
-      .loader-skin::before { right: 54%; } .loader-skin::after { left: 54%; }
-      .loader-shade { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 34% 27%, rgb(255 190 165 / .6), transparent 34%), radial-gradient(circle at 38% 32%, transparent 46%, rgb(20 2 2 / .78)); }
-      .loader-shadow { width: 92px; height: 12px; margin-top: -.6rem; border-radius: 50%; background: radial-gradient(closest-side, rgb(0 0 0 / .8), transparent); animation: loader-shadow 640ms cubic-bezier(.3, 0, .6, 1) infinite alternate; }
+      .loader-ball svg { position: absolute; inset: 0; }
+      .loader-ball svg:first-child { animation: loader-spin 1.9s linear infinite; }
+      .loader-shadow { width: 84px; height: 9px; margin-top: -.5rem; border-radius: 50%; background: rgb(0 0 0 / .55); animation: loader-shadow 640ms cubic-bezier(.3, 0, .6, 1) infinite alternate; }
       .loader-name { font: 500 2.5rem/1 Newsreader, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -.03em; }
       .loader-name i { color: #e07d5f; font-style: normal; }
-      .loader-bar { width: min(17rem, 64vw); height: 3px; border-radius: 3px; overflow: hidden; background: rgb(239 232 220 / .14); }
-      .loader-bar span { display: block; height: 100%; background: linear-gradient(90deg, #d06a4c, #f2b49a); transform: scaleX(.06); transform-origin: left; transition: transform 700ms cubic-bezier(.22, 1, .36, 1); }
+      .loader-bar { width: min(17rem, 64vw); height: 3px; overflow: hidden; background: rgb(239 232 220 / .14); }
+      .loader-bar span { display: block; height: 100%; background: #e07d5f; transform: scaleX(.06); transform-origin: left; transition: transform 700ms cubic-bezier(.22, 1, .36, 1); }
       .loader-text { margin: 0; font: 500 13px/1.4 Inter, system-ui, "Segoe UI", sans-serif; letter-spacing: .02em; color: #cbc3b5; }
-      /* Behind the loading screen the whole page is drawn once, small. The browser prepares each
-         kind of shadow, gradient and corner the first time it draws one; done here, a first visit
-         does not stall in the middle of a scroll. */
-      .loading #main { transform: scale(.2); transform-origin: 50% 0; }
-      .loading .shell > header { box-shadow: 0 10px 30px -18px rgba(0, 0, 0, .55) !important; transition: none; }
       @keyframes loader-bounce { from { transform: translateY(0) scale(1.04, .96); } to { transform: translateY(-46px); } }
       @keyframes loader-shadow { to { transform: scale(.55); opacity: .4; } }
       @keyframes loader-spin { to { transform: rotate(360deg); } }
-      @media (prefers-reduced-motion: reduce) { .loader * { animation: none !important; } .loader.is-done { transform: none; } }
+      @media (prefers-reduced-motion: reduce) { .loader * { animation: none !important; } }
+      /* The page behind it stays undrawn until it opens: the 3D scene needs the graphics card to
+         itself then. */
+      .loading #root { visibility: hidden; }
     </style>
     <script>
       /* Show the loading screen at once, and take it away when the ground is ready. Never for
-         longer than six seconds: after that the page opens and the 3D scene follows when it can.
-         Automated browsers (tests, checkers) skip it, unless ?motion=1 asks for everything. */
+         longer than four and a half seconds: after that the page opens and the 3D scene follows
+         when it can. Automated browsers (tests, checkers) skip it, unless ?motion=1 asks for
+         everything. vite.config.ts makes the scene's thread start here too, and puts the
+         stylesheet below the loading screen, which then need not wait for it. */
       (function () {
         var root = document.documentElement, bar = .06, over = false
         var say = { build: [.38, 'Seating the crowd'], light: [.62, 'Switching on the floodlights'], draw: [.9, 'The players walk out'] }
@@ -67,7 +67,7 @@
         }
         if (navigator.webdriver && !/[?&]motion=1/.test(location.search)) return
         root.classList.add('loading')
-        setTimeout(window.xiLoader.done, 6000)
+        setTimeout(window.xiLoader.done, 4500)
       })()
     </script>
     <meta name="description" content="XI-Lab: cricket XI selection, match simulation and model results built on ball-by-ball Cricsheet data." />
@@ -84,7 +84,10 @@
   </head>
   <body>
     <div id="loader" class="loader" role="status">
-      <div class="loader-ball" aria-hidden="true"><div class="loader-skin"></div><div class="loader-shade"></div></div>
+      <div class="loader-ball" aria-hidden="true">
+        <svg viewBox="0 0 104 104"><circle cx="52" cy="52" r="52" fill="#9c1d17"/><path d="M33 4Q56 52 33 100M71 4Q48 52 71 100" fill="none" stroke="#f1e2c4" stroke-width="3.4" stroke-dasharray="6.5 5"/><path d="M52 0v104" stroke="#f1e2c4" stroke-width="1.5" opacity=".55"/></svg>
+        <svg viewBox="0 0 104 104"><path d="M74 5A52 52 0 1 1 5 74A58 58 0 0 0 74 5" fill="#250403" opacity=".36"/><path d="M89 15A52 52 0 1 1 15 89A62 62 0 0 0 89 15" fill="#250403" opacity=".4"/><ellipse cx="34" cy="25" rx="15" ry="8.5" transform="rotate(-38 34 25)" fill="#ffd3c4" opacity=".42"/></svg>
+      </div>
       <div class="loader-shadow" aria-hidden="true"></div>
       <div class="loader-name" aria-hidden="true">XI<i>·</i>Lab</div>
       <div class="loader-bar" aria-hidden="true"><span></span></div>

@@ -4,7 +4,7 @@
 // Run from the repository root: node --test "agentic/tests/*.test.mjs"
 import assert from "node:assert/strict";
 import test from "node:test";
-import { LlmClient, retryWaitMs } from "../runtime/llm.js";
+import { LlmClient, effortOptions, retryWaitMs } from "../runtime/llm.js";
 import { DeadlineClock, rateLimitWaitHooks } from "../runtime/runner.js";
 import { boundHistory } from "../runtime/engine.js";
 
@@ -142,11 +142,11 @@ test("a short presentation tail is kept and a long one dropped", () => {
 });
 
 test("a whole bounded chat fits in one free-tier request", () => {
-  // Six maximal messages plus the selector's system prompt and tools (under 20,000
+  // Six maximal messages plus the selector's system prompt and tools (under 14,000
   // characters, checked in selection_room.test.mjs) stay under about 8,000 tokens.
   const history = Array.from({ length: 24 }, () => ({ role: "assistant", content: "w".repeat(9000) }));
   const chars = boundHistory(history).reduce((n, m) => n + m.content.length, 0);
-  assert.ok(chars + 20000 < 8000 * 4, String(chars));
+  assert.ok(chars + 14000 < 8000 * 4, String(chars));
 });
 
 test("a request too large for the tier is sent once more without the earlier turns", async () => {
@@ -299,4 +299,116 @@ test("when the shared model's allowance is used up, the visitor reads how to go 
   } finally {
     globalThis.fetch = original;
   }
+});
+
+/** Answer each request with the next function in `replies`, given the request. */
+async function withReplies(replies, fn) {
+  const original = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = (_url, init) => {
+    sent.push(JSON.parse(init.body));
+    return replies[Math.min(sent.length, replies.length) - 1](init);
+  };
+  try {
+    await fn(sent);
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+const HELLO = 'data: {"model":"m","choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":"stop"}]}';
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** A provider that takes the request and says nothing. */
+const silence = (init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true }));
+const ask = (client, signal) => client.chat({ model: "m", messages: [{ role: "user", content: "hi" }], signal });
+
+test("a request whose reply has not begun is sent once more, and that one may take its time", async () => {
+  const updates = [];
+  const client = new LlmClient({ baseUrl: "https://example.test", apiKey: "k", trace: { start: () => "s", update: (_s, u) => updates.push(u), end() {}, fail() {} } });
+  client.replyStartMs = 30;
+  const late = async () => {
+    await wait(90);
+    return sse([HELLO, "data: [DONE]"]);
+  };
+  await withReplies([silence, late], async (sent) => {
+    assert.equal((await ask(client)).content, "Hello");
+    assert.equal(sent.length, 2);
+    assert.deepEqual(updates.filter((u) => u.askedAgain), [{ askedAgain: true }]);
+  });
+  // Silent both times: it ends when the message does, with that reason.
+  const message = new AbortController();
+  setTimeout(() => message.abort(new DOMException("90 seconds are up", "TimeoutError")), 90);
+  await withReplies([silence], async (sent) => {
+    await assert.rejects(ask(client, message.signal), /90 seconds are up/);
+    assert.equal(sent.length, 2);
+  });
+});
+
+test("a reply that has begun is not cut off for being slow", async () => {
+  const client = new LlmClient({ baseUrl: "https://example.test", apiKey: "k" });
+  client.replyStartMs = 30;
+  const slow = async () => {
+    const bytes = new TextEncoder();
+    const stream = new ReadableStream({
+      async start(c) {
+        c.enqueue(bytes.encode(`${START}\n\n`));
+        await wait(90);
+        c.enqueue(bytes.encode(`${HELLO}\n\ndata: [DONE]\n\n`));
+        c.close();
+      },
+    });
+    return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+  };
+  await withReplies([slow], async (sent) => {
+    assert.equal((await ask(client)).content, "Hello");
+    assert.equal(sent.length, 1);
+  });
+});
+
+test("models are asked to reason briefly only where the provider documents it", async () => {
+  const google = "https://generativelanguage.googleapis.com/v1beta/openai";
+  const groq = "https://api.groq.com/openai/v1";
+  for (const [url, model, low] of [
+    [google, "models/gemini-3.8-flash", true],
+    [google, "gemini-2.5-flash", true],
+    [google, "gemini-2.0-flash", false],
+    [groq, "openai/gpt-oss-120b", true],
+    [groq, "qwen/qwen3.8-27b", false],
+    ["https://openrouter.ai/api/v1", "google/gemini-3.8-flash", false],
+  ]) {
+    assert.deepEqual(effortOptions(url, model), low ? { reasoning_effort: "low" } : {}, `${url} ${model}`);
+  }
+  // A model that turns the option down is asked again without it.
+  const client = new LlmClient({ baseUrl: google, apiKey: "k" });
+  const refusal = async () => new Response('{"error":{"message":"Thinking level is not supported for this model"}}', { status: 400 });
+  await withReplies([refusal, async () => sse([HELLO, "data: [DONE]"])], async (sent) => {
+    const res = await client.chat({ model: "gemini-2.5-flash", messages: [{ role: "user", content: "hi" }] });
+    assert.equal(res.content, "Hello");
+    assert.deepEqual(sent.map((b) => b.reasoning_effort), ["low", undefined]);
+  });
+});
+
+test("once the page can answer, the agents have a limit, and a long rate-limit wait is not begun", async () => {
+  const composition = { deadline: Date.now() + 90_000 };
+  const clock = new DeadlineClock(composition);
+  composition.clock = clock;
+  const hooks = rateLimitWaitHooks(composition);
+  assert.equal(hooks.allows(60_000), true);
+  clock.expectAnswer(10_000);
+  assert.equal(hooks.allows(2_000), true);
+  assert.equal(hooks.allows(20_000), false);
+  const provider = new FakeProvider([{ status: 429, body: "Please try again in 20s" }]);
+  const client = new LlmClient({ baseUrl: "https://example.test", apiKey: "k" });
+  const resp = await withFetch(provider, () => client._fetchWithRetry("https://example.test", {}, null, undefined, hooks));
+  assert.equal(resp.status, 429);
+  assert.equal(provider.calls, 1);
+  // Lifted while a tool runs or once the answer has begun.
+  clock.expectAnswer(20);
+  clock.expectAnswer(null);
+  await wait(40);
+  assert.equal(clock.signal.aborted, false);
+  clock.expectAnswer(20);
+  await wait(40);
+  assert.equal(clock.signal.aborted, true);
+  assert.equal(clock.signal.reason.name, "TimeoutError");
+  clock.end();
 });

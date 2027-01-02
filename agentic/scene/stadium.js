@@ -12997,7 +12997,8 @@ async function ab(e, t) {
 		}
 	};
 }
-function ob() {
+// src/scene/stadium.room.ts
+"WorkerGlobalScope" in globalThis && function() {
 	let e = self, t = null, n = [], r = (n) => {
 		!t || "open" in n || ("bowl" in n ? t.bowl(n.outcome).then((t) => {
 			e.postMessage({
@@ -13020,5 +13021,5 @@ function ob() {
 			e.postMessage({ fail: t instanceof Error ? t.message : String(t) });
 		}
 	};
-}
-export { ab as createStadium, ob as serveStadium };
+}();
+export { ab as createStadium };

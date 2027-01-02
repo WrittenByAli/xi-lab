@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { ActionRegistry } from "../runtime/actions.js";
+import { Engine } from "../runtime/engine.js";
 import { AgentNetwork, validateNetwork } from "../runtime/kernel.js";
 import { buildToolTable, dispatchToolCall, runAgent } from "../runtime/runner.js";
 import { TraceBus } from "../runtime/trace.js";
@@ -14,7 +15,8 @@ import { ScriptedModel } from "./scripted_model.mjs";
 const NETWORK_NAME = "selection_room";
 const BASE = "http://localhost:8080";
 // Most characters one model call may send: the system prompt and every tool definition.
-const CALL_BUDGET = 20000;
+// Every visitor without a key shares one free daily allowance, so each call must stay small.
+const CALL_BUDGET = 12000;
 
 /**
  * A stand-in for the XI-Lab API. It answers the routes the page uses with fixed data and
@@ -80,6 +82,9 @@ class FakeApi {
         // Batting order differs from the list order, as it does in the real API.
         batting_order: [...xi].reverse().map((p) => p.player_id),
         bowling_plan: Object.fromEntries(xi.slice(6).map((p) => [p.player_id, 4])),
+        near_misses: [[11, 1], [12, 2]].map(([i, o]) => ({ player_in: body.squad[i].player_id, player_out: body.squad[o].player_id })),
+        // The reverse of the squad list, with the 13th player batting at the top.
+        usual_order: [body.squad[12], ...body.squad.filter((_, i) => i !== 12).reverse()].map((p) => p.player_id),
         warnings: [],
       });
     }
@@ -99,7 +104,7 @@ class FakeApi {
       });
     }
     if (path === "/compare") {
-      return FakeApi.json({ delta_wp: -0.05, ci_lower: -0.055, ci_upper: -0.044, n_sims: 10000, warnings: [], model_delta_wp: -0.037, model_team_a: { team1_win_prob: 0.773 } });
+      return FakeApi.json({ delta_wp: -0.05, ci_lower: -0.055, ci_upper: -0.044, n_sims: 10000, warnings: [], model_delta_wp: -0.037, model_team_a: { team1_win_prob: 0.773 }, swap_value: FakeApi.swapValue });
     }
     if (path === "/results") {
       return FakeApi.json({ test_matches: 1043, accuracy: 0.6194, accuracy_ci95: [0.5896, 0.65], brier_score: 0.2195, baseline_brier: 0.25, test_period: "2026", confident_picks: { cutoff: 0.78, rule: "r", holdout_2026: { n: 249, accuracy: 0.8554, accuracy_ci95: [0.8063, 0.8937], coverage: 0.2387 } } });
@@ -114,6 +119,8 @@ class FakeApi {
   }
 
   static getRoutes = false;
+  /** GET /match/compare's swap_value; POST /compare has none. */
+  static swapValue = null;
 
   static posts(path) {
     return FakeApi.requests.filter((r) => r.method === "POST" && r.url.endsWith(path));
@@ -121,10 +128,13 @@ class FakeApi {
 }
 
 globalThis.fetch = FakeApi.fetch;
-const { registerActions } = await import("../site-actions.js");
+const { agentPick, agentState, agentSwap, besidePageXI, brief, check, checkedCase, registerActions } = await import("../site-actions.js");
 const { App } = await import("../app.js");
 // site.js boots the runtime only in a browser. Here it gives the dialog's words.
 const { AssistantMount } = await import("../site.js");
+const { complete, direct, fromResults, invented, withoutInvented } = await import("../site-answer.js");
+const { compareTwo, playerView } = await import("../xi-api.js");
+const { namedIn, namesMatching } = await import("../names.js");
 const bridgeModule = await import("../bridge/bridge-actions.js");
 
 class SelectionRoomTest {
@@ -158,6 +168,26 @@ class SelectionRoomTest {
       llm: model,
       confirmWebsiteActions: confirm,
     };
+  }
+
+  /** The engine as the page boots it, with a scripted model. */
+  static async engine(model) {
+    const loaded = await SelectionRoomTest.load();
+    const engine = new Engine({ originUrl: BASE });
+    await registerActions({ register: engine.actions.register.bind(engine.actions, SelectionRoomTest.scope()) });
+    engine.top = { network: loaded.network, base: BASE, bundleUrl: null, integrity: null, manifest: loaded.manifest, llm: model };
+    engine.siteAnswers = { brief, check, complete, direct, fromResults };
+    return engine;
+  }
+
+  /** A fresh page on which some players have real names, as messages use them. */
+  static async namedPage() {
+    const page = await SelectionRoomTest.freshPage();
+    const names = { 1: "Tilak Varma", 2: "Ishan Kishan", 4: "Axar Patel", 11: "Naman Dhir", 12: "Rinku Singh", 13: "Suryakumar Yadav" };
+    for (const p of [...page.squad, ...page.opponentSquad]) p.name = p.name.replace(/^\w+ Player/, "Reserve");
+    for (const [i, name] of Object.entries(names)) page.squad[i].name = name;
+    page.opponentSquad[2].name = "Babar Azam";
+    return page;
   }
 
   static async tool(loaded, ctx, name, agent = loaded.network.findFrontMan()) {
@@ -269,10 +299,15 @@ test("pick_xi shows the XI in batting order with overs and the calibrated foreca
   // The fake optimiser bats its list in reverse.
   assert.equal(xi[0].name, "India Player 11");
   assert.equal(xi[10].name, "India Player 1");
-  assert.deepEqual(xi.map((p) => p.overs), [4, 4, 4, 4, 4, 0, 0, 0, 0, 0, 0]);
-  assert.equal(state.forecast.win_chance, "81%");
-  assert.equal(state.forecast.firm_call, "India");
-  assert.equal(state.bench.length, 3);
+  // The answer is ready in words, and the bench stays out of it.
+  assert.equal(
+    state.summary,
+    "**India 81%, Pakistan 19%.** Firm call: India.\n\nKeeper: India Player 1. Top three: India Player 11, India Player 10, India Player 9.\n\n"
+      + `Overs: ${xi.slice(0, 5).map((p) => `${p.name} 4`).join(", ")}.`,
+  );
+  assert.equal(state.bench, undefined);
+  assert.equal(page.getState().forecast.firm_call, "India");
+  assert.equal(page.getState().bench.length, 3);
   // The forecast used the picked XI against Pakistan's 11 most-capped players.
   const predict = FakeApi.posts("/predict").at(-1).body;
   assert.deepEqual(predict.team1.map((p) => p.name), xi.map((p) => p.name));
@@ -280,7 +315,7 @@ test("pick_xi shows the XI in batting order with overs and the calibrated foreca
   assert.equal(predict.team1_name, "India");
 });
 
-test("test_swap changes nothing; apply_swap keeps the batting slot and needs a keeper", async () => {
+test("test_swap changes nothing; apply_swap bats the newcomer in the usual place and needs a keeper", async () => {
   const page = App.page;
   const before = JSON.stringify(page.getState());
   const tested = await page.testSwap("India Player 2", "India Player 12");
@@ -300,12 +335,41 @@ test("test_swap changes nothing; apply_swap keeps the batting slot and needs a k
     assert.equal(refused.ok, false);
     assert.match(refused.reason, reason);
   }
-  const slot = after.xi.findIndex((p) => p.name === "India Player 2");
+  const names = (state) => state.xi.map((p) => p.name);
   const swapped = await page.applySwap("India Player 2", "India Player 13");
   assert.equal(swapped.ok, true);
-  assert.equal(swapped.xi[slot].name, "India Player 13");
+  assert.deepEqual(names(swapped), ["India Player 13", ...names(after).filter((n) => n !== "India Player 2")]);
   assert.equal(swapped.bowling_plan, "unknown after a manual swap");
   assert.equal(swapped.version, after.version + 1);
+  // Someone with no usual place on record takes the leaving player's.
+  page.usualOrder = [];
+  const plain = await page.applySwap("India Player 4", "India Player 14");
+  assert.deepEqual(names(plain), names(swapped).map((n) => (n === "India Player 4" ? "India Player 14" : n)));
+});
+
+test("a swap test says what the optimiser counts beside the simulation", async (t) => {
+  t.after(() => (FakeApi.swapValue = null));
+  const page = await SelectionRoomTest.freshPage();
+  await page.pickXI();
+  const tested = async (value) => {
+    FakeApi.swapValue = value;
+    const result = await page.testSwap("India Player 2", "India Player 12");
+    return { ...result, closing: agentSwap(result).summary.split("to 77.3%. ")[1] };
+  };
+  // The simulator said -5 points.
+  const kept = await tested({ record: 0.0041, selection: -0.0396, short_of: null });
+  assert.equal(kept.worth_it, false);
+  assert.equal(kept.reason, "The optimiser also counts the players' records (+0.4) and how often India have picked them lately (-4): -8.6 in all, so India Player 2 keeps the place.");
+  assert.equal(kept.closing, kept.reason);
+  const made = await tested({ record: 0.03, selection: 0.025, short_of: null });
+  assert.equal(made.worth_it, true);
+  assert.match(made.closing, /\+0\.5 in all, so the swap is worth making\. Ask for this swap to put India Player 12 in\.$/);
+  const broken = await tested({ record: 0.1, selection: 0, short_of: "4 front-line bowlers, not 5" });
+  assert.equal(broken.closing, "It would leave the XI with 4 front-line bowlers, not 5, so India Player 2 keeps the place.");
+  // POST /compare does not know the squad, so the simulation alone decides.
+  const posted = await tested(null);
+  assert.equal(posted.reason, undefined);
+  assert.equal(posted.closing, "So India Player 2 keeps the place.");
 });
 
 test("publish_xi is hidden without a confirmation, and declining sends nothing", async () => {
@@ -451,7 +515,7 @@ test("the bridge's reads work with no page", async () => {
   assert.equal(forecast.ok, true);
   assert.equal(forecast.team, "Pakistan");
   assert.equal(forecast.moment, "after the toss");
-  assert.match(forecast.xi_basis, /most-capped/);
+  assert.equal(forecast.summary, "**Pakistan 81%, Australia 19%.** Firm call: Pakistan. This uses each side's 11 most-capped players of the last 18 months, with Pakistan bowling first.");
   const suggestion = await shared.get("suggest_xi").execute({ team: "India", opponent: "Australia", pitch: "auto", toss: "undecided" }, {});
   assert.equal(suggestion.ok, true);
   assert.equal(suggestion.xi_in_batting_order.length, 11);
@@ -460,9 +524,9 @@ test("the bridge's reads work with no page", async () => {
   assert.equal(record.accuracy, "61.9%");
   // The record leads with firm calls, but never leaves out the overall figure.
   const keys = Object.keys(record).filter((k) => k !== "ok");
-  assert.deepEqual(keys.slice(0, 3), ["format", "headline", "firm_call_accuracy"]);
-  assert.match(record.headline, /^When the model names a winner it was right 85\.5% \(95% range [\d.]+% to [\d.]+%\) of the time/);
-  assert.match(record.headline, /Across every held-out match it was right 61\.9% \(95% range 59% to 65%\) of the time\.$/);
+  assert.deepEqual(keys.slice(0, 3), ["format", "summary", "firm_call_accuracy"]);
+  assert.match(record.summary, /^When the model names a winner it was right 85\.5% \(95% range [\d.]+% to [\d.]+%\) of the time/);
+  assert.match(record.summary, /Across every held-out match it was right 61\.9% \(95% range 59% to 65%\) of the time\.$/);
   const unknown = await shared.get("get_squad").execute({ team: "Nowhere" }, {});
   assert.equal(unknown.ok, false);
   const log = await shared.get("get_public_log").execute({}, {});
@@ -516,7 +580,6 @@ test("asking for Afghanistan explains Cricsheet's withheld matches", async () =>
 });
 
 test("the agents get a compact view of the page, and list_teams sends names only", async () => {
-  const { agentState } = await import("../site-actions.js");
   const player = (name, extra = {}) => ({ name, role: "pure_bat", bat_rating: 80, bowl_cost: 10, rated: true, form: [1, 2, 3], ...extra });
   const empty = agentState({ ok: true, version: 3, team: "India", opponent: "Australia", pitch: "auto", toss: "undecided", xi: [], bench: [player("A"), player("B")], teams: ["x"], pitches: ["y"] });
   assert.deepEqual(empty.xi_in_batting_order, []);
@@ -530,11 +593,11 @@ test("the agents get a compact view of the page, and list_teams sends names only
     bench: [player("B")], bowling_plan: { total: 20 },
     forecast: { win_chance: 0.6, opponent_win_chance: 0.4, firm_call: null, reading: "r", moment: "m", firm_call_record: "f", curve: [1, 2, 3], warnings: [] },
   });
-  assert.deepEqual(full.xi_in_batting_order[0], { name: "K", role: "pure_bat", bat: 80, bowl_cost: 10, overs: 0, keeper: true });
+  assert.deepEqual(full.xi_in_batting_order[0], { name: "K", role: "batter", bat: 80, bowl_cost: 10, keeper: true });
   assert.equal(full.xi_in_batting_order[1].unrated, true);
   assert.deepEqual(full.top_three, ["K", "U"]);
   assert.equal(full.keeper, "K");
-  assert.deepEqual(full.bench[0], { name: "B", role: "pure_bat", bat: 80, bowl_cost: 10 });
+  assert.deepEqual(full.bench[0], { name: "B", role: "batter", bat: 80, bowl_cost: 10 });
   assert.equal(full.forecast.curve, undefined);
   assert.equal(full.forecast.warnings, undefined);
   assert.match(full.ratings, /bowl_cost .*lower is better/);
@@ -547,7 +610,7 @@ test("the agents get a compact view of the page, and list_teams sends names only
   assert.equal(swap.bench_player_in, "B");
   assert.equal(swap.xi_player_out, "K");
   assert.equal(swap.out, undefined);
-  assert.equal(swap.summary, "B (from the bench) for K (in the XI): swap looks better. Simulator +1.3 points (95% range 0.8 to 1.8) over 10000 paired matches; calibrated model 0 points, to 26.8%.");
+  assert.equal(swap.summary, "B (from the bench) for K (in the XI): swap looks better. Simulator +1.3 points (95% range 0.8 to 1.8) over 10000 paired matches; calibrated model 0 points, to 26.8%. Ask for this swap to put B in.");
   const teams = await SelectionRoomTest.bridgeDefinitions().get("list_teams").execute({}, {});
   assert.equal(teams.ok, true);
   assert.ok(teams.teams.length > 0 && teams.teams.every((t) => typeof t === "string"), JSON.stringify(teams));
@@ -566,4 +629,494 @@ test("an empty answer is asked for once more, and a second one fails with a reas
   const silent = new ScriptedModel([{ text: " " }, { text: "" }]);
   const ctx2 = SelectionRoomTest.context(loaded, await SelectionRoomTest.registry(), silent, async () => true);
   await assert.rejects(runAgent(ctx2, ctx2.frontMan, "Hello", null, []), /empty answer twice/);
+});
+
+test("the page answers by itself when the model fails after the XI is picked", async () => {
+  await SelectionRoomTest.freshPage();
+  // The script has no second reply, so the model fails when asked to write the answer.
+  const engine = await SelectionRoomTest.engine(new ScriptedModel([{ tool: "website_pick_xi", arguments: {} }]));
+  const turn = await engine.runTurn("Pick the XI and explain it");
+  assert.equal(App.page.xi.length, 11);
+  assert.match(turn.text, /^\*\*India 81%, Pakistan 19%\.\*\*/);
+  assert.match(turn.text, /Keeper: India Player 1\. Top three: India Player 11, India Player 10, India Player 9\./);
+  assert.match(turn.text, /the page's own summary/);
+  // The next message builds on it.
+  assert.deepEqual(engine.history.map((m) => m.role), ["user", "assistant"]);
+  assert.equal(engine.history[1].content, turn.text);
+  // Nothing of the page's own to show: the visitor sees what went wrong.
+  const failing = await SelectionRoomTest.engine(new ScriptedModel([]));
+  await assert.rejects(failing.runTurn("Pick the XI and explain it"), /ran out of steps/);
+});
+
+test("a model that goes quiet after the pick is given 30 seconds, not the message's 90", { timeout: 20_000 }, async (t) => {
+  await SelectionRoomTest.freshPage();
+  let quiet;
+  const went = new Promise((resolve) => { quiet = resolve; });
+  const model = new ScriptedModel([{ tool: "website_pick_xi", arguments: {} }]);
+  const first = model.chat.bind(model);
+  model.chat = (request) => {
+    if (!model.calls.length) return first(request);
+    quiet();
+    return new Promise((_, reject) => request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true }));
+  };
+  const engine = await SelectionRoomTest.engine(model);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const turn = engine.runTurn("Pick the XI and explain it");
+  await went;
+  t.mock.timers.tick(30_000);
+  assert.match((await turn).text, /too slow to write this up/);
+});
+
+test("the page's own words cover each result, and only the last XI counts", async () => {
+  const forecast = { win_chance: "81%", opponent_win_chance: "19%", reading: "Firm call: India." };
+  const picked = (team, before) => agentPick({
+    team, opponent: "Pakistan", forecast, overs: {}, bowling_plan: "from the optimiser", bench: [],
+    xi: ["A", "B", "C", "D"].map((name) => ({ name, role: "pure_bat", bat_rating: 1, overs: name === "D" ? 4 : 0 })),
+  }, before);
+  const two = fromResults([{ name: "pick_xi", result: picked("India") }, { name: "apply_swap", result: picked("Australia", "D is in for E.") }]);
+  assert.match(two, /^D is in for E\.\n\n\*\*Australia 81%, Pakistan 19%\.\*\* Firm call: India\.\n\nKeeper: none on record\. Top three: A, B, C\.\n\nOvers: D 4\.\n\nAsk who missed out/);
+  assert.ok(!two.includes("India 81%"));
+  const shared = SelectionRoomTest.bridgeDefinitions();
+  for (const [name, args, words] of [
+    ["forecast_match", { team: "India", opponent: "Pakistan", toss: "undecided" }, /^\*\*India 81%, Pakistan 19%\.\*\* Firm call: India\. This uses each side's 11 most-capped players of the last 18 months\.$/],
+    ["get_model_record", {}, /^When the model names a winner/],
+    ["get_public_log", {}, /^(The newest published XIs:\n\n- |No XI has been published)/],
+  ]) {
+    assert.match(fromResults([{ name, result: await shared.get(name).execute(args, {}) }]), words, name);
+  }
+  // Looking at the page or a list of teams answers nothing by itself.
+  assert.equal(fromResults([{ name: "get_selection_state", result: {} }, { name: "list_teams", result: {} }]), "");
+  assert.equal(fromResults([]), "");
+});
+
+test("a simple request takes one model call, and the page answers it", async () => {
+  await SelectionRoomTest.freshPage();
+  const ask = async (text, steps) => {
+    const model = new ScriptedModel(steps);
+    const engine = await SelectionRoomTest.engine(model);
+    return { model, turn: await engine.runTurn(text), engine };
+  };
+  const pick = { tool: "website_pick_xi", arguments: { team: "India", opponent: "Pakistan", pitch: "spin_friendly", toss: "bat" } };
+  const plain = await ask("Pick India's XI against Pakistan on a spin friendly pitch, batting first.", [pick]);
+  assert.equal(plain.model.calls.length, 1);
+  assert.match(plain.turn.text, /^\*\*India 81%, Pakistan 19%\.\*\*.*Ask who missed out to hear the challenger's case\.$/s);
+  assert.ok(!plain.turn.text.includes("own summary"));
+  assert.equal(plain.engine.history[1].content, plain.turn.text);
+  // Anything more goes back to the model.
+  const more = await ask("Pick India's XI against Pakistan and tell me who keeps wicket", [pick, { text: "India 81%, Pakistan 19%, a firm call. India Player 1 keeps." }]);
+  assert.equal(more.model.calls.length, 2);
+  assert.equal(more.turn.text, "India 81%, Pakistan 19%, a firm call. India Player 1 keeps.");
+  // So does a refusal: nothing was picked.
+  const refused = await ask("Pick Mars XI against Pakistan", [{ tool: "website_pick_xi", arguments: { team: "Mars", opponent: "Pakistan" } }, { text: "There is no Mars team." }]);
+  assert.equal(refused.turn.text, "There is no Mars team.");
+});
+
+test("only a request that a result answers in full is answered at once", () => {
+  const pick = { team: "India", opponent: "South Africa", pitch: "spin_friendly", toss: "bat", summary: "S" };
+  const forecast = { team: "India", opponent: "Pakistan", summary: "S" };
+  const compared = { summary: "Ishan Kishan has the higher batting rating, 109.4 to 107.2. Sanju Samson keeps wicket." };
+  const said = (request, name, result) => direct({ request, results: [{ name, result }], replies: [{ name: `website_${name}`, content: "{}" }] });
+  for (const [name, result, yes, no] of [
+    ["pick_xi", pick, [
+      "Pick India's XI against South Africa on a spin friendly pitch, batting first.", "pick india xi vs south africa", "Please pick the best XI for India against South Africa", "Pick the XI", "Pick an XI.",
+    ], [
+      "Pick India's XI against Pakistan", "Pick England's XI against South Africa", "Pick India's XI against South Africa, bowling first", "Pick India's XI against South Africa on a seam friendly pitch",
+      "Pick India's XI against South Africa without Bumrah", "Pick India's women's XI against South Africa", "Pick India's XI against South Africa. Who missed out?", "Elige el XI de India contra South Africa", "Pick India's 2011 XI against South Africa",
+    ]],
+    ["forecast_match", forecast, ["Who wins India v Pakistan, and is it a firm call?", "Who will win, India or Pakistan?", "who's going to win pakistan vs india", "Will India beat Pakistan?"], [
+      "Who will win, India or Pakistan in Lahore?", "Who will win India v Pakistan in 2028?", "Who will win India v Pakistan if Bumrah is out?", "Who should I bet on, India or Pakistan?", "Who will win, India or Nepal?",
+    ]],
+    ["compare_players", compared, ["Why is Ishan Kishan ahead of Sanju Samson?", "Is Kishan better than Samson?", "Who is better, Ishan Kishan or Sanju Samson?"], ["Is Kishan better than Pant?", "Is Kishan better than Samson in Australia?", "Why is Kishan better than Samson?"]],
+    ["apply_swap", pick, ["Make that swap", "make the swap."], ["Make that swap and publish it"]],
+    ["get_model_record", { summary: "S" }, ["How accurate are your forecasts?", "How reliable is this forecast?"], ["How accurate are your forecasts for women's cricket?"]],
+  ]) {
+    for (const request of yes) assert.ok(said(request, name, result), request);
+    for (const request of no) assert.equal(said(request, name, result), "", request);
+  }
+  // Two tools in a step, a failed one, or a result with no words: the model goes on.
+  const one = { name: "website_forecast_match", content: "{}" };
+  const ok = [{ name: "forecast_match", result: forecast }];
+  const request = "Will India beat Pakistan?";
+  assert.ok(direct({ request, results: ok, replies: [one] }));
+  assert.equal(direct({ request, results: ok, replies: [one, one] }), "");
+  assert.equal(direct({ request, results: ok, replies: [{ ...one, error: new Error("x") }] }), "");
+  assert.equal(direct({ request, results: [], replies: [one] }), "");
+});
+
+test("a debate takes two model calls: the challenger makes its case with the test", async () => {
+  const page = await SelectionRoomTest.freshPage();
+  await page.pickXI();
+  const test12 = { out: "India Player 2", in: "India Player 12" };
+  const model = new ScriptedModel([
+    { tool: "challenger", arguments: { request: "Who missed out?" } },
+    { tool: "website_test_swap", arguments: { ...test12, case: "India Player 12 is a pure batter rated 89. He averages 54.3 this year. He would lengthen the top 3." } },
+  ]);
+  const turn = await (await SelectionRoomTest.engine(model)).runTurn("Who is the unluckiest player to miss out? Test the swap.");
+  assert.equal(model.calls.length, 2);
+  // The challenger is told of the page, so it need not read it, and of who came closest.
+  const asked = model.calls[1].messages.at(-1).content;
+  assert.match(asked, /^Who missed out\?\n\nThe page now: \{/);
+  const told = JSON.parse(asked.slice(asked.indexOf("{")));
+  assert.equal(told.xi_in_batting_order.length, 11);
+  assert.equal(told.bench.length, 3);
+  const closest = "India Player 12 for India Player 2. India Player 2 has the higher batting rating, 99 to 89. India Player 12 keeps wicket.";
+  assert.equal(told.argue_for, closest);
+  assert.equal(told.closest_calls, undefined);
+  assert.deepEqual(agentState(page.getState()).closest_calls, [closest, "India Player 13 for India Player 3. India Player 3 has the higher batting rating, 98 to 88."]);
+  assert.deepEqual(model.toolNames(1), ["website_test_swap"]);
+  // Its invented average is gone, and the page gives the ratings and the result.
+  assert.equal(
+    turn.text,
+    "**The case for India Player 12.** India Player 12 is a pure batter rated 89. He would lengthen the top 3.\n\n"
+      + "India Player 2 has the higher batting rating, 99 to 89. India Player 12 keeps wicket.\n\n"
+      + "India Player 12 (from the bench) for India Player 2 (in the XI): swap looks worse. Simulator -5 points (95% range -5.5 to -4.4) over 10000 paired matches; calibrated model -3.7 points, to 77.3%. So India Player 2 keeps the place.",
+  );
+  // A rating that the challenger quotes is not said twice.
+  const ratings = "A has the higher batting rating, 99 to 89. B keeps wicket.";
+  const quoted = direct({
+    agent: "challenger", request: "", replies: [{ name: "website_test_swap", content: "{}" }],
+    results: [{ name: "test_swap", result: { bench_player_in: "B", case: "A has the higher batting rating, 99 to 89. B is fresh.", ratings, summary: "S" } }],
+  });
+  assert.equal(quoted, "**The case for B.** A has the higher batting rating, 99 to 89. B is fresh.\n\nB keeps wicket.\n\nS");
+  // A swap leaves only the calls that still stand.
+  await page.applySwap("India Player 2", "India Player 12");
+  assert.deepEqual(page.getState().closest_calls.map((m) => [m.in, m.out]), [["India Player 13", "India Player 3"]]);
+});
+
+test("the agents are told where the players stand whom a message names", async () => {
+  const page = await SelectionRoomTest.namedPage();
+  const note = (message) => brief("selector", message).replace(/^\(From the page, not the visitor: (.*)\)$/, "$1");
+  assert.equal(brief("selector", "Is Axar any good?"), "(From the page, not the visitor: Axar Patel is in India's squad: batting rating 96, bowling cost 12.4 (lower is better).)");
+  await page.pickXI();
+  assert.equal(note("Who missed out?"), "");
+  assert.equal(note("Why isn't Suryakumar Yadav in the team?"), "Suryakumar Yadav is on the bench: batting rating 87.");
+  assert.match(
+    note("Is Rinku better than Babar Azam or Axar?"),
+    /^Rinku Singh is on the bench: batting rating 88\. Babar Azam is in Pakistan's squad: batting rating 98\. Axar Patel is in the XI, batting at \d+: batting rating 96, bowling cost 12\.4 \(lower is better\)\.$/,
+  );
+  // Two players are put side by side, so that no model has to compare their figures.
+  assert.match(note("Should Rinku open or Axar?"), /^Axar Patel has the higher batting rating, 96 to 88\. Only Axar Patel bowls .* Rinku Singh is on the bench; Axar Patel is in the XI/);
+  // Someone in neither squad cannot be picked. Nobody else is reported that way.
+  const absent = "Virat Kohli has played no T20 match for India or Pakistan in the last 18 months of the data, so cannot be picked.";
+  for (const message of ["Why isn't Virat Kohli in India's team?", "why isnt virat kohli in the team", "What about Virat Kohli?"]) assert.equal(note(message), absent, message);
+  for (const message of ["Is Virat Kohli better than MS Dhoni?", "Why isn't the Indian captain in the team?", "Why is Australia not playing?"]) assert.equal(note(message), "", message);
+
+  // What the site means by its own terms goes with the message too.
+  assert.match(note("What does a firm call mean?"), /^A firm call needs one side at 78% or more\. On held-out 2026 matches such calls were right 85\.5%/);
+  assert.match(note("Should Tilak Varma open?"), /^Tilak Varma is in the XI, .* The XI bats in the order of each player's usual place, .* The order cannot be changed/);
+  assert.match(note("How does the optimiser work?"), /^The optimiser builds an XI from/);
+  assert.match(note("How up to date is your data?"), /to 2026-12-21\. Nothing here is live\.$/);
+  assert.equal(note("Pick India's XI against Pakistan on a spin friendly pitch, batting first."), "");
+
+  // The challenger is told which swap the question is about.
+  const about = (message) => {
+    const told = brief("challenger", message);
+    return JSON.parse(told.slice(told.indexOf("{"))).argue_for?.split(".")[0];
+  };
+  // Nobody named: the optimiser's closest call, so that no model has to choose.
+  assert.equal(about("Who missed out?"), "Naman Dhir for Tilak Varma");
+  assert.equal(about("Why isn't Virat Kohli in the team?"), undefined);
+  assert.equal(about("Why isn't Rinku Singh in the team?"), "Rinku Singh for Ishan Kishan");
+  assert.equal(about("Why isn't Rinku Singh in for Axar Patel?"), "Rinku Singh for Axar Patel");
+  assert.equal(about("Who could replace Tilak Varma?"), "Naman Dhir for Tilak Varma");
+  // Asked for someone else, it goes past those already named or tested.
+  assert.equal(about("Who missed out besides Naman Dhir?"), "Rinku Singh for Ishan Kishan");
+  await page.testSwap("Tilak Varma", "Naman Dhir");
+  assert.equal(about("Who else is unlucky to miss out? Test the swap."), "Rinku Singh for Ishan Kishan");
+  await page.testSwap("Ishan Kishan", "Rinku Singh");
+  assert.equal(about("Anyone else?"), undefined);
+
+  // The note reaches the model with the message, and is not kept in the chat.
+  const model = new ScriptedModel([{ text: "On the bench." }, { text: "As I said." }]);
+  const engine = await SelectionRoomTest.engine(model);
+  await engine.runTurn("Where is Rinku?");
+  await engine.runTurn("Sure?");
+  assert.equal(model.calls[0].messages.at(-1).content, "Where is Rinku?\n\n(From the page, not the visitor: Rinku Singh is on the bench: batting rating 88.)");
+  assert.ok(!JSON.stringify(model.calls[1].messages).includes("From the page, not the visitor"));
+});
+
+test("two players are compared in the page's words, even when the model calls nothing", async () => {
+  // Regression: a small model wrote ratings of its own making, and that a batter kept wicket.
+  await SelectionRoomTest.namedPage();
+  const ask = async (text, steps) => {
+    const model = new ScriptedModel(steps);
+    return { model, turn: await (await SelectionRoomTest.engine(model)).runTurn(text) };
+  };
+  const made = { text: "Babar Azam has the higher batting rating: 93.5 to 92.0. Only Babar Azam keeps." };
+  const plain = await ask("Is Babar Azam better than Tilak Varma?", [made]);
+  assert.equal(plain.model.calls.length, 1);
+  const words = "Tilak Varma has the higher batting rating, 99 to 98. Babar Azam is in Pakistan's squad; Tilak Varma is in India's squad. When it picks an XI, the optimiser also weighs bowling, keeping and where each player usually bats.";
+  assert.equal(plain.turn.text, words);
+  // The model reads the same comparison, and may use it when more is asked.
+  const more = await ask("Is Babar Azam better than Tilak Varma, and why?", [{ text: "No: Tilak Varma is rated 99 to 98." }]);
+  assert.ok(more.model.calls[0].messages.at(-1).content.includes(words));
+  assert.equal(more.turn.text, "No: Tilak Varma is rated 99 to 98.");
+});
+
+test("a simple request that the model answers from memory is sent back to it, once", async () => {
+  await SelectionRoomTest.freshPage();
+  const ask = async (text, steps) => {
+    const model = new ScriptedModel(steps);
+    return { model, turn: await (await SelectionRoomTest.engine(model)).runTurn(text) };
+  };
+  const forecast = { tool: "website_forecast_match", arguments: { team: "India", opponent: "Pakistan" } };
+  const wins = await ask("Who wins India v Pakistan?", [{ text: "India are strong favourites." }, forecast]);
+  assert.equal(wins.model.calls.length, 2);
+  assert.equal(wins.model.calls[1].messages.at(-1).content, "(You called no tool. Call website_forecast_match, then answer.)");
+  assert.match(wins.turn.text, /^\*\*India 81%, Pakistan 19%\.\*\*/);
+  const twice = await ask("Who wins India v Pakistan?", [{ text: "India will win." }, { text: "India, I think." }]);
+  assert.equal(twice.turn.text, "India, I think.");
+  // No action has these teams, so the model is right to say so without one.
+  for (const request of ["Pick India women's XI against Australia", "Who wins Afghanistan v India?"]) {
+    const none = await ask(request, [{ text: "I cannot do that." }]);
+    assert.equal(none.turn.text, "I cannot do that.", request);
+  }
+});
+
+test("a figure that the model was never given does not reach the visitor", async () => {
+  const found = (text, given) => invented(text, given);
+  assert.deepEqual(found("Babar Azam is rated 93.5 to 92.0, and costs 9.7.", '{"bat":93.5,"bowl_cost":12.1}'), ["92.0", "9.7"]);
+  // Rounded, grouped or with a decimal comma it is the same figure. Formats and years are none.
+  assert.deepEqual(found("About 77%, over 10,000 matches, or 76,9 %. A T20 is 20 overs, not 50, in 2026. 95% range.", "76.9% over 10000 matches"), []);
+  assert.equal(withoutInvented("Yes, rated 93.5. He hit 47 sixes.\n\n- He opens.\n- He averages 61.5.", "93.5"), "Yes, rated 93.5.\n\n- He opens.");
+
+  await SelectionRoomTest.namedPage();
+  const ask = async (steps) => {
+    const model = new ScriptedModel(steps);
+    return { model, turn: await (await SelectionRoomTest.engine(model)).runTurn("Tell me about Axar Patel") };
+  };
+  const right = "Axar Patel has a batting rating of 96.";
+  const better = await ask([{ text: `${right} He averages 31.4.` }, { text: right }]);
+  assert.match(better.model.calls[1].messages.at(-1).content, /^\(No result gives 31\.4\. Call the tool that does, or answer without/);
+  assert.equal(better.turn.text, right);
+  // It may repeat the figure, have nothing else to say, or fail: the visitor never reads it.
+  const again = await ask([{ text: `${right} He averages 31.4.` }, { text: `${right} His average is 31.4.` }]);
+  assert.equal(again.turn.text, right);
+  const nothing = await ask([{ text: "He averages 31.4." }, { text: "He averages 31.4." }]);
+  assert.match(nothing.turn.text, /^XI-Lab's data has no figure for that\./);
+  const failed = await ask([{ text: `${right} He averages 31.4.` }]);
+  assert.equal(failed.turn.text, right);
+});
+
+test("a fault in the site's own words never costs the visitor the answer", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  await SelectionRoomTest.freshPage();
+  const engine = await SelectionRoomTest.engine(new ScriptedModel([{ tool: "website_pick_xi", arguments: {} }, { text: "Here it is." }]));
+  const broken = () => {
+    throw new Error("broken");
+  };
+  engine.siteAnswers = { brief: broken, check: broken, direct: broken, complete: broken, fromResults: broken };
+  assert.equal((await engine.runTurn("Pick India's XI")).text, "Here it is.");
+});
+
+test("a tested swap is told in the page's words, whoever tested it", async () => {
+  const page = await SelectionRoomTest.freshPage();
+  await page.pickXI();
+  const challenger = { tool: "challenger", arguments: { request: "Who missed out?" } };
+  const tested = { tool: "website_test_swap", arguments: { out: "India Player 2", in: "India Player 12" } };
+  const ask = async (request, steps) => {
+    const model = new ScriptedModel(steps);
+    return { model, turn: await (await SelectionRoomTest.engine(model)).runTurn(request) };
+  };
+  const words = /^\*\*The case for India Player 12\.\*\* India Player 2 has the higher batting rating, 99 to 89\. India Player 12 keeps wicket\.\n\nIndia Player 12 \(from the bench\) for India Player 2 \(in the XI\): swap looks worse\. Simulator -5 points/;
+  // The challenger gives no case.
+  const silent = await ask("Who missed out?", [challenger, tested]);
+  assert.equal(silent.model.calls.length, 2);
+  assert.match(silent.turn.text, words);
+  // It argues without a test, and is sent back to make one.
+  const untested = await ask("Who missed out?", [challenger, { text: "India Player 12 is unlucky." }, tested]);
+  assert.match(untested.model.calls[2].messages.at(-1).content, /^\(You tested nothing\. Call website_test_swap/);
+  assert.match(untested.turn.text, words);
+  // Regression: it did so twice, the selector made the test, and then said that the player
+  // in the XI had missed out.
+  const argued = { text: "India Player 12 is unlucky." };
+  const selector = await ask("Who is the unluckiest player to miss out? Test the swap.", [challenger, argued, argued, tested]);
+  assert.match(selector.turn.text, words);
+  // Asked for something else too, or about the order, the selector goes on.
+  for (const request of ["Who missed out? Then publish the XI.", "Why not play India Player 2 lower down?"]) {
+    const more = await ask(request, [challenger, tested, { text: "India Player 12 missed out: -5 points. Ready to publish?" }]);
+    assert.equal(more.model.calls.length, 3, request);
+    assert.match(more.turn.text, /Ready to publish/);
+  }
+});
+
+test("an argument keeps only what the ratings bear out", () => {
+  const view = (role, bat, bowl, is_keeper) => playerView({ name: role, role, bat_rating: bat, bowl_rating: bowl, is_keeper });
+  const allrounder = view("bat_allrounder", 113.6, -17.2, false);
+  const keeper = view("keeper_bat", 104.1, -70, true);
+  assert.equal(checkedCase("Rated 113.6 to 104.1. He has hit 47 sixes.\nHe can bowl 4 overs.", allrounder, keeper), "Rated 113.6 to 104.1. He can bowl 4 overs.");
+  assert.equal(checkedCase("He lengthens the batting. He is a backup keeper.", allrounder, keeper), "He lengthens the batting.");
+  assert.equal(checkedCase("She keeps wicket. She adds an all-round option. She adds batting depth.", keeper, allrounder), "She keeps wicket.");
+  const bowler = view("pure_bowl", 62.6, -12.7, false);
+  assert.equal(checkedCase("He concedes less when he bowls. He bats well too.", bowler, view("bowl_allrounder", 63.4, -13.9, false)), "He concedes less when he bowls.");
+  assert.equal(checkedCase("His bowling is a threat. He is fresh.", view("pure_bowl", 62.6, -14.1, false), bowler), "He is fresh.");
+  // Nobody told it how a player bowls, and an all-rounder is no specialist.
+  assert.equal(checkedCase("A specialist bowler adds depth. He is a leg-spinner. He suits a spin friendly pitch.", allrounder, keeper), "He suits a spin friendly pitch.");
+  assert.equal(checkedCase("He is a specialist bowler.", bowler, keeper), "He is a specialist bowler.");
+  // A role is no claim: this one bowls at a higher cost and is rated lower with the bat.
+  const other = view("bat_allrounder", 90, -30, false);
+  assert.equal(checkedCase("He is a batting all-rounder. He is a better batter. He adds an all-round option.", other, allrounder), "He is a batting all-rounder.");
+  assert.equal(checkedCase("He averages 61.5.", allrounder, keeper), "");
+  assert.equal(checkedCase(undefined, allrounder, keeper), "");
+});
+
+test("a result the model left out is added in the page's words", () => {
+  const forecast = { name: "forecast_match", result: { summary: "**India 76.9%, Pakistan 23.1%.** Firm call: India. This uses each side's 11 most-capped players of the last 18 months. The page shows India 80.9%, because that is for the XI picked there." } };
+  const short = complete("India have a 76.9 % chance, a firm call.", [forecast]);
+  assert.equal(short, "India have a 76.9 % chance, a firm call.\n\nThe page shows India 80.9%, because that is for the XI picked there.");
+  assert.equal(complete(short, [forecast]), short);
+  assert.match(complete("India are favourites.", [forecast]), /\*\*India 76\.9%, Pakistan 23\.1%\.\*\* The page shows/);
+  const close = { name: "forecast_match", result: { summary: "**A 55%, B 45%.** Too close for a firm call: neither side reaches 70%." } };
+  assert.equal(complete("A 55%, B 45%: too close to call.", [close]), "A 55%, B 45%: too close to call.");
+  assert.match(complete("A 55%, B 45%.", [close]), /Too close for a firm call/);
+  // Words without figures, such as who keeps wicket, are the model's choice.
+  const pick = { name: "pick_xi", result: { summary: "**A 55%, B 45%.** Firm call: A.\n\nKeeper: K. Top three: X, Y, Z.\n\nOvers: D 4." } };
+  assert.equal(complete("A are at 55%.", [pick]), "A are at 55%.");
+  assert.equal(complete("K keeps.", [{ name: "get_selection_state", result: {} }]), "K keeps.");
+});
+
+test("players are found by the names people use, and two are compared in the page's words", async () => {
+  const squad = [["Kusal Mendis", "BKG Mendis"], ["Kamindu Mendis", "PHKD Mendis"], ["JJ Bumrah", "JJ Bumrah"], ["Kusal Perera", "MDKJ Perera"]].map(([name, player_id]) => ({ name, player_id }));
+  const found = (name) => namesMatching(name, squad).map((p) => p.name);
+  assert.deepEqual(found("kusal mendis"), ["Kusal Mendis"]);
+  assert.deepEqual(found("Mendis"), ["Kusal Mendis", "Kamindu Mendis"]);
+  assert.deepEqual(found("PHKD Mendis"), ["Kamindu Mendis"]);
+  assert.deepEqual(found("Jasprit Bumrah"), ["JJ Bumrah"]);
+  assert.deepEqual(found("Nobody"), []);
+  // Names are spelt more than one way, and some are longer than the data's.
+  const spelt = (name, ...names) => namesMatching(name, names.map((n) => ({ name: n, player_id: n }))).map((p) => p.name);
+  assert.deepEqual(spelt("Vaibhav Sooryavanshi", "Vaibhav Suryavanshi", "Shubman Gill"), ["Vaibhav Suryavanshi"]);
+  assert.deepEqual(spelt("Mohammad Wasim Jr", "Mohammad Wasim", "Mohammad Haris"), ["Mohammad Wasim"]);
+  assert.deepEqual(spelt("Will O'Rourke", "W O'Rourke"), ["W O'Rourke"]);
+  assert.deepEqual(spelt("Rohit Sharma", "Abhishek Sharma", "Jitesh Sharma"), []);
+
+  const players = ["Abhishek Sharma", "Suryakumar Yadav", "Kuldeep Yadav", "Will Jacks", "Quinton de Kock", "Travis Head"].map((name) => ({ name, player_id: name }));
+  const named = (message) => {
+    const { found: [...who], unclear, unknown } = namedIn(message, players);
+    return [who.map((p) => p.name), unclear.map(([name]) => name), unknown];
+  };
+  assert.deepEqual(named("Is Abhishek better than Suryakumar Yadav?"), [["Abhishek Sharma", "Suryakumar Yadav"], [], []]);
+  assert.deepEqual(named("drop abhishek for will jacks"), [["Abhishek Sharma", "Will Jacks"], [], []]);
+  assert.deepEqual(named("Quinton de Kock's rating, and Head's?"), [["Quinton de Kock", "Travis Head"], [], []]);
+  assert.deepEqual(named("What about Yadav?"), [[], ["Yadav"], []]);
+  assert.deepEqual(named("Why isn't Rohit Sharma in the team?"), [[], [], ["Rohit Sharma"]]);
+  assert.deepEqual(named("why isnt rohit sharma in the team"), [[], [], ["Rohit Sharma"]]);
+  for (const message of ["Who is the unluckiest player to miss out?", "Unluckiest player in the XI?", "Pick an XI on a spin friendly pitch, batting first.", "Will it turn?"]) {
+    assert.deepEqual(named(message), [[], [], []], message);
+  }
+
+  const view = (name, role, bat, bowl, place, extra) => ({ ...playerView({ name, role, bat_rating: bat, bowl_rating: bowl, ...extra }), place });
+  const both = compareTwo(view("A", "bat_allrounder", 97.9, -19, "in the XI, batting at 1"), view("S", "keeper_bat", 94.1, -70, "on the bench", { is_keeper: true }));
+  assert.equal(both.summary, "A has the higher batting rating, 97.9 to 94.1. Only A bowls (bowling cost 19, where lower is better). S keeps wicket. A is in the XI, batting at 1; S is on the bench. When it picks an XI, the optimiser also weighs bowling, keeping and where each player usually bats.");
+  const unrated = compareTwo(view("A", "pure_bat", 90, -70, "on the bench"), view("N", "pure_bat", 50, -70, "on the bench", { rated: false }));
+  assert.match(unrated.summary, /^N has too little data for a rating/);
+
+  const page = await SelectionRoomTest.freshPage();
+  const same = await page.comparePlayers({ player: "India Player 2", other: "Pakistan Player 2" });
+  assert.match(same.summary, /batting ratings are level at 99.*Pakistan Player 2 is in Pakistan's squad\./);
+  const vague = await page.comparePlayers({ player: "Player", other: "India Player 2" });
+  assert.equal(vague.ok, false);
+  assert.match(vague.reason, /could be India Player 1 or India Player 2/);
+  const unknown = await page.comparePlayers({ player: "Zed", other: "India Player 2" });
+  assert.match(unknown.reason, /No Zed in the recent India or Pakistan squad/);
+});
+
+test("a swap takes a loose name, and asks when it could be two players", async () => {
+  const page = await SelectionRoomTest.freshPage();
+  await page.pickXI();
+  const xi = page.xi.map((p) => p.name);
+  const vague = await page.testSwap("India Player", "India Player 12");
+  assert.equal(vague.ok, false);
+  assert.match(vague.reason, /"India Player" could be .* or .*Ask the visitor which one/);
+  // A name that is not there is answered with the names that are, never with a tool's name.
+  const nobody = [await page.testSwap("Zed", "India Player 12"), await page.testSwap("India Player 2", "Zed")];
+  assert.match(nobody[0].reason, /^Zed is not in the XI, which is India Player /);
+  assert.match(nobody[1].reason, /^Zed is not in the India squad\. On the bench: .*India Player 12/);
+  assert.ok(nobody.every((r) => !r.reason.includes("website_")));
+  const ok = await page.testSwap("player 2", "INDIA PLAYER 12");
+  assert.deepEqual([ok.out, ok.in], ["India Player 2", "India Player 12"]);
+  // Given the wrong way round, it is still the same swap.
+  const turned = await page.testSwap("India Player 12", "India Player 2");
+  assert.deepEqual([turned.ok, turned.out, turned.in], [true, "India Player 2", "India Player 12"]);
+  assert.deepEqual(page.xi.map((p) => p.name), xi);
+});
+
+test("a forecast for the page's match says why it differs from the page", () => {
+  const state = { team: "India", opponent: "Pakistan", forecast: { win_chance: "81%" } };
+  const other = { ok: true, team: "Pakistan", opponent: "India", summary: "**Pakistan 40%, India 60%.**" };
+  assert.equal(besidePageXI(other, state).summary, "**Pakistan 40%, India 60%.** The page shows India 81%, because that is for the XI picked there.");
+  // Another match, no XI on the page, or a refusal: nothing to explain.
+  for (const [f, s] of [[{ ...other, opponent: "Australia" }, state], [other, { ...state, forecast: null }], [{ ok: false }, state]]) {
+    assert.equal(besidePageXI(f, s), f);
+  }
+});
+
+test("asking for the other side's XI turns the match round", async () => {
+  const page = await SelectionRoomTest.freshPage();
+  const res = await page.pickFor({ team: "Pakistan" });
+  assert.equal(res.ok, true, res.reason);
+  assert.deepEqual([page.team, page.opponent], ["Pakistan", "India"]);
+});
+
+test("the keeper named is the specialist, and a batter has no bowling cost", async () => {
+  const view = (name, role, is_keeper) => playerView({ name, role, is_keeper, bat_rating: 80, bowl_rating: -71.4 });
+  const state = { version: 1, team: "England", opponent: "India", pitch: "auto", toss: "bat", bench: [] };
+  const seen = agentState({ ...state, xi: [view("Part-timer", "bat_allrounder", true), view("Specialist", "keeper_bat", true)] });
+  assert.equal(seen.keeper, "Specialist");
+  assert.deepEqual(seen.xi_in_batting_order.map((p) => p.bowl_cost), [71.4, undefined]);
+  assert.equal(agentState({ ...state, xi: [view("B", "pure_bat", false)] }).keeper, "none on record");
+});
+
+test("the agents answer the question asked, and know what they cannot do", async () => {
+  const loaded = await SelectionRoomTest.load();
+  const front = loaded.network.getAgentSpec("selector").instructions;
+  for (const rule of [/Answer the question that was asked, first/, /Never write a tool name/, /Afghanistan/, /website_compare_players/, /order cannot be changed or tested here/, /summary is the answer/, /Never answer with a list of the bench/]) {
+    assert.match(front, rule);
+  }
+  // The page draws every result itself, so the agents have no widgets to fill in.
+  assert.ok(!JSON.stringify(loaded.config).includes("render_cruse"));
+});
+
+const SITE = new URL("../", import.meta.url);
+const pageFile = (path) => readFile(new URL(path, SITE), "utf8");
+
+test("the page names every script it loads, so that they come side by side", async () => {
+  const found = new Set();
+  const visit = async (file) => {
+    if (found.has(file)) return;
+    found.add(file);
+    const imports = /^\s*(?:import\s+(?:[\w*$\s,{}]+?\s+from\s+)?|export\s+(?:\*(?:\s+as\s+\w+)?|\{[^}]*\})\s+from\s+)["'](\.[^"']+)["']/gm;
+    for (const [, path] of (await pageFile(file)).matchAll(imports)) await visit(new URL(path, new URL(file, SITE)).href.slice(SITE.href.length));
+  };
+  // site.js imports the last two when it runs.
+  for (const entry of ["app.js", "site.js", "motion.js", "runtime/index.js", "meeting.js"]) await visit(entry);
+  const named = [...(await pageFile("index.html")).matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map((m) => m[1]);
+  assert.deepEqual(named.toSorted(), [...found].toSorted());
+});
+
+test("the loading screen waits for no other file, and both pages have the same one", async () => {
+  const [room, app] = await Promise.all(["index.html", "../frontend/index.html"].map(pageFile));
+  const loader = room.indexOf('<div id="loader"');
+  assert.ok(room.indexOf(".loader {") > 0 && room.indexOf(".loader {") < loader, "its rules come before it");
+  assert.ok([...room.matchAll(/<link rel="stylesheet"/g)].every((m) => m.index > loader), "the stylesheets come after it");
+  // The scene's thread, which the page starts itself.
+  assert.match(await pageFile(room.match(/new Worker\('([^']+)'/)[1]), /WorkerGlobalScope/);
+  const between = (html, from, to) => html.slice(html.indexOf(from), html.indexOf(to)).replace(/\s+/g, " ");
+  for (const [from, to] of [[".loader {", "@media (prefers-reduced-motion: reduce) { .loader"], ['<div id="loader"', "Rolling the pitch"]]) {
+    assert.equal(between(room, from, to), between(app, from, to));
+  }
+});
+
+test("the app counts the same months of matches, so both halves of the site give one forecast", async () => {
+  const months = (text) => Number(text.match(/export const SQUAD_MONTHS = (\d+)/)[1]);
+  assert.equal(months(await pageFile("../frontend/src/lib/api.ts")), months(await pageFile("xi-api.js")));
+});
+
+test("the styles keep to what a browser can draw at once", async () => {
+  const css = (await Promise.all(["styles.css", "assistant.css"].map(pageFile))).join("\n").replace(/\/\*[\s\S]*?\*\//g, "");
+  // Two round glows lie behind the page, only where there is no 3D stadium.
+  assert.equal(css.match(/(?:radial|conic)-gradient\(/g).length, 2);
+  for (const when of [".loading", ".has-stage"]) assert.ok(css.includes(`${when} body::before, ${when} body::after { display: none; }`), when);
+  assert.doesNotMatch(css, /gradient\([^;]*color-mix/);
+  assert.doesNotMatch(css, /backdrop-filter:/);
 });

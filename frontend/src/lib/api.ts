@@ -1,5 +1,9 @@
 const BASE = '/api'
 
+/** Months of matches a squad comes from. The Selection Room counts the same (agentic/xi-api.js),
+ *  so a match gets one forecast on the whole site. */
+export const SQUAD_MONTHS = 18
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     headers: { 'Content-Type': 'application/json' },
@@ -256,6 +260,7 @@ export const api = {
         format,
         gender,
         opponent_team: opponentTeam || null,
+        opponent_months: SQUAD_MONTHS,
         venue: ctx.venue || null,
         pitch_condition: ctx.pitchCondition ?? 'auto',
         toss_decision: ctx.tossDecision ?? null,
@@ -304,7 +309,7 @@ export const api = {
   listTeams: (format = 't20', gender: Gender = 'male', limit = 50) =>
     request<TeamSummary[]>(`/teams?format=${format}&gender=${gender}&limit=${limit}`),
 
-  getSquad: (team: string, format = 't20', gender: Gender = 'male', allTime = false, months = 12) =>
+  getSquad: (team: string, format = 't20', gender: Gender = 'male', allTime = false, months = SQUAD_MONTHS) =>
     request<TeamSquad>(
       `/teams/${encodeURIComponent(team)}/squad?format=${format}&gender=${gender}` +
         (allTime ? '&all_time=true' : `&months=${months}`)

@@ -88,8 +88,10 @@ export function sharedReads(extra = {}) {
       inputSchema: none,
       execute: async (args, context) => {
         const entries = await api("/publish?limit=10", undefined, { signal: context?.signal });
+        const newest = entries.slice(0, 5).map((e) => `- ${e.team} v ${e.opponent}, ${e.published_at.slice(0, 10)}`);
         return {
           ok: true,
+          summary: newest.length ? `The newest published XIs:\n\n${newest.join("\n")}` : "No XI has been published yet.",
           entries: entries.map((e) => ({
             published_at: e.published_at,
             team: e.team,

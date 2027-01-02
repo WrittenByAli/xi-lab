@@ -118,6 +118,7 @@ def parse_match(path: Path, *, require_gender: str | None = None) -> dict[str, l
     innings_rows: list[dict] = []
     ball_rows: list[dict] = []
     lineup_rows: list[dict] = []
+    keepers: set[str] = set()  # everyone credited with a stumping, in either innings
 
     for innings_idx, innings_data in enumerate(deliveries_data, start=1):
         batting_team = innings_data.get("team", "")
@@ -134,7 +135,6 @@ def parse_match(path: Path, *, require_gender: str | None = None) -> dict[str, l
         legal_balls = 0
         batting_order: list[str] = []  # order of appearance
         bowler_overs: dict[str, float] = {}
-        is_keeper_set: set[str] = set()
 
         innings_ball_rows: list[dict] = []
 
@@ -166,7 +166,7 @@ def parse_match(path: Path, *, require_gender: str | None = None) -> dict[str, l
                 # Keep-track of stumpings → keeper inference
                 if wicket_kind == "stumped":
                     for fielder in wicket_info.get("fielders", []):
-                        is_keeper_set.add(fielder.get("name", ""))
+                        keepers.add(fielder.get("name", ""))
 
                 rrr = None
                 if target_runs and legal_balls < (
@@ -251,7 +251,7 @@ def parse_match(path: Path, *, require_gender: str | None = None) -> dict[str, l
                     "player_id": pid,
                     "bat_position_actual": pos if pos <= 11 else None,
                     "overs_bowled": None,
-                    "is_keeper_inferred": pid in is_keeper_set,
+                    "is_keeper_inferred": False,
                 }
             )
         for pid, overs in bowler_overs.items():
@@ -279,6 +279,10 @@ def parse_match(path: Path, *, require_gender: str | None = None) -> dict[str, l
                         "is_keeper_inferred": False,
                     }
                 )
+
+    # A keeper stumps the other side's batters, so this waits until both sides have batted.
+    for row in lineup_rows:
+        row["is_keeper_inferred"] = row["player_id"] in keepers
 
     return {
         "match": [match_row],

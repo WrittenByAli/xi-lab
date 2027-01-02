@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections import Counter
 from typing import Any
 
 import pandas as pd
@@ -138,20 +139,19 @@ def get_squad(
         scope = "match history" if all_time else f"recent {gender} {format} data"
         raise HTTPException(404, f"Team '{team}' not found in {scope}")
 
-    meta = artifacts.optional(artifacts.player_meta_by_id) or {}
     ratings = load_ratings(gender, format)
     appearances = recent.groupby("player_id")["match_id"].nunique()
 
     squad = []
     for pid, app_count in appearances.items():
         pid = str(pid)
-        info = meta.get(pid)
+        info = artifacts.player_info(pid, gender)
         player: dict[str, Any] = {
             "player_id": pid,
-            "name": _clean_str(info.get("name"), pid) if info else pid,
-            "bat_hand": _clean_str(info.get("bat_hand"), "R") if info else "R",
-            "bowl_type": _clean_str(info.get("bowl_type"), "none") if info else "none",
-            "is_keeper": bool(info.get("is_keeper", False)) if info else False,
+            "name": _clean_str(info.get("name"), pid),
+            "bat_hand": _clean_str(info.get("bat_hand"), "unknown"),  # as in training
+            "bowl_type": _clean_str(info.get("bowl_type"), "unknown"),
+            "is_keeper": bool(info.get("is_keeper", False)),
             "role": "pure_bat",
             "bat_rating": UNRATED_BAT,
             "bowl_rating": UNRATED_BOWL,  # see PlayerIn.bowl_rating for why
@@ -165,8 +165,11 @@ def get_squad(
                 player["bat_rating"] = round(bat, 4)
                 player["bowl_rating"] = round(bowl, 4)
                 player["rated"] = True
+        player["role"] = _role_for(player)
         player["recent_matches"] = int(app_count)
         squad.append(player)
+
+    _tell_namesakes_apart(squad)
 
     # Most recent appearances first; ties broken by id so the "top 11" used
     # as an opponent XI is deterministic across runs.
@@ -180,6 +183,34 @@ def get_squad(
         "squad_size": len(squad),
         "players": squad,
     }
+
+
+def _role_for(player: dict[str, Any]) -> str:
+    """The role, agreeing with the keeper flag.
+
+    Roles were stored with the trained ratings. A keeper flag corrected since then in
+    player_meta.csv would otherwise leave, say, a "keeper_bat" who does not keep.
+    """
+    role = str(player["role"])
+    bowls = player["bowl_type"] not in ("none", "unknown")
+    if player["is_keeper"] and (role == "pure_bat" or (role == "bat_allrounder" and not bowls)):
+        return "keeper_bat"
+    if role == "keeper_bat" and not player["is_keeper"]:
+        return "bat_allrounder" if bowls else "pure_bat"
+    return role
+
+
+def _tell_namesakes_apart(squad: list[dict[str, Any]]) -> None:
+    """Add the scorecard name to players who share a display name, since people and the
+    Selection Room's agents pick players by name."""
+    counts = Counter(p["name"] for p in squad)
+    for p in squad:
+        if counts[p["name"]] > 1:
+            p["name"] = with_scorecard_name(p["name"], p["player_id"])
+
+
+def with_scorecard_name(name: str, player_id: str) -> str:
+    return name if name == player_id else f"{name} ({player_id})"
 
 
 def _clean_str(val, default: str) -> str:

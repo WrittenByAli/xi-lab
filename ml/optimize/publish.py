@@ -46,10 +46,6 @@ ROOT = Path(__file__).resolve().parents[2]
 PARAMS = yaml.safe_load((ROOT / "params.yaml").read_text())
 
 
-def _load_player_meta() -> dict:
-    return artifacts.player_meta_by_id()
-
-
 def _load_ratings(gender: str = "male", fmt: str = "t20") -> dict:
     return load_ratings(gender, fmt)
 
@@ -131,13 +127,12 @@ def main():
     squad_ids = list(dict.fromkeys(s.strip() for s in args.squad.split(",") if s.strip()))
     if len(squad_ids) < 11:
         parser.error(f"--squad needs at least 11 distinct player ids, got {len(squad_ids)}")
-    meta = _load_player_meta()
     ratings = _load_ratings(args.gender, args.format)
 
     fields = selection_fields(squad_ids, args.format, args.gender)
     squad = []
     for pid in squad_ids:
-        info = meta.get(pid, {})
+        info = artifacts.player_info(pid, args.gender)
         rating = ratings.get(pid, {})
         squad.append(
             PlayerOption(
@@ -148,8 +143,8 @@ def main():
                 bowl_rating=float(rating.get("bowl_rating", UNRATED_BOWL)),
                 is_keeper=bool(info.get("is_keeper", False)),
                 is_overseas=False,
-                bat_hand=str(info.get("bat_hand", "R")),
-                bowl_type=str(info.get("bowl_type", "none")),
+                bat_hand=str(info.get("bat_hand", "unknown")),
+                bowl_type=str(info.get("bowl_type", "unknown")),
                 **fields.get(pid, {}),
             )
         )
@@ -172,6 +167,7 @@ def main():
         max_overseas=args.max_overseas,
         total_overs=cfg["overs"],
         max_overs_per_bowler=cfg["max_bowler_overs"],
+        pitch_condition=args.pitch_condition,
     )
 
     # The winning XI is evaluated once more on independent draws with the

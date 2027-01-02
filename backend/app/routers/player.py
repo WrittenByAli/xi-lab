@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import pandas as pd
 from fastapi import APIRouter, HTTPException, Path, Query
 
 from backend.app.schemas.models import PlayerProfile
-from backend.app.services.selection import _safe_str, get_player_profile, load_player_meta
+from backend.app.services.selection import (
+    _safe_str,
+    get_player_profile,
+    load_player_meta,
+    load_ratings,
+)
 
 router = APIRouter()
 
@@ -18,8 +24,12 @@ def search_players(
     meta = load_player_meta()
     # regex=False: `q` is user input. As a regex, "((" raised re.error (500)
     # and a crafted pattern could backtrack catastrophically.
-    mask = meta["name"].str.contains(q, case=False, na=False, regex=False)
-    results = meta[mask].head(limit)
+    found = meta[meta["name"].str.contains(q, case=False, na=False, regex=False)]
+    # Players with ratings first. The table has some ids that no match uses, and one of them
+    # must not stand in for the rated player of the same name.
+    rated = found["player_id"].isin({*load_ratings("male"), *load_ratings("female")})
+    others = found[~rated & ~found["name"].isin(found.loc[rated, "name"])]
+    results = pd.concat([found[rated], others]).head(limit)
     return [
         {
             "player_id": row["player_id"],

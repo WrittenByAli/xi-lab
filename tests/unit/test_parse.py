@@ -7,6 +7,7 @@ Each fixture was verified by hand against a published scorecard.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -121,3 +122,20 @@ class TestGenderFilter:
 
     def test_mismatched_gender_returns_none(self, path: Path):
         assert parse_match(path, require_gender="male") is None
+
+
+def test_a_stumping_marks_the_fielding_sides_keeper(tmp_path):
+    """The keeper stumps the other side's batters. Only the batting side used to be checked,
+    so no player was ever marked."""
+    path = next(p for p in fixture_paths() if json.loads(p.read_text())["info"]["teams"])
+    match = json.loads(path.read_text(encoding="utf-8"))
+    first, second = match["innings"][:2]
+    keeper = second["overs"][0]["deliveries"][0]["batter"]  # of the side that fields first
+    ball = first["overs"][0]["deliveries"][0]
+    ball["wickets"] = [
+        {"kind": "stumped", "player_out": ball["batter"], "fielders": [{"name": keeper}]}
+    ]
+    edited = tmp_path / path.name
+    edited.write_text(json.dumps(match), encoding="utf-8")
+    marked = {r["player_id"] for r in parse_match(edited)["lineup"] if r["is_keeper_inferred"]}
+    assert marked == {keeper}

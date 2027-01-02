@@ -16,9 +16,9 @@ For you, the entrant. The challenge page says the video "must include the Entran
 | 2 | `02_title.wav` | This is XI-Lab. An open agentic website, where one AI agent picks the team, and another one argues with it. | The camera flies into the ground; the two agents as captains on the pitch |
 | 3 | `03_how.wav` | Open it in your browser. No sign-in. No AI key. Just tell it the match. | The live site opens, loading screen first |
 | 4 | `04_pick.wav` | Pakistan against India, on a pitch that suits spin. The selector sets up the page and runs the site's own optimiser. So the eleven comes from real match data, not a chatbot's memory. | Typing the request; the XI fills in on the live site |
-| 5 | `05_forecast.wav` | Then, an honest forecast. India are ahead, but not by enough. So it says: too close to call. | The calibrated forecast: Pakistan 41.8%, India 58.2% |
+| 5 | `05_forecast.wav` | Then, an honest forecast. India are ahead, but not by enough. So it says: too close to call. | The calibrated forecast: Pakistan 43.1%, India 56.9% |
 | 6 | `06_challenge.wav` | Now ask who was unlucky to miss out. A second agent, the challenger, makes the case. Then it has to prove it. | Asking who missed out; the two players side by side |
-| 7 | `07_sim.wav` | Ten thousand simulated matches, for each eleven. This swap would cost nearly two points, so the pick stands. When a swap makes no clear difference, it says so. | 10,000 simulated matches; the result, 1.9 points lower |
+| 7 | `07_sim.wav` | Ten thousand simulated matches, for each eleven. This swap would cost a fifth of a point. That is no clear difference, and it says so. The pick stands. | 10,000 simulated matches; the result, 0.2 points lower: "no clear difference" |
 | 8 | `08_publish.wav` | Agents can act here, but you stay in charge. Ask it to publish, and everything stops. Nothing goes public, unless you say yes. | The publish dialog on the live site; "Keep it private" |
 | 9 | `13_engine.wav` | Behind every pick: two million balls, from nine thousand men's T20 matches. Each player is rated by who they faced. | Batters and bowlers linked by real match-ups |
 | 10 | `09_proof.wav` | Can you trust it? On a thousand matches it never trained on, its firm calls, nearly four in ten, were right 81% of the time. Across every match, it was 67%. | 1,043 matches, 395 firm calls, 81.0% right |

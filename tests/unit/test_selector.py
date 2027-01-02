@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from itertools import combinations
 
+from ml.optimize import selector as sel
 from ml.optimize.selector import PlayerOption, _norm_bat, _norm_bowl, generate_candidate_xis
 
 
@@ -425,3 +426,129 @@ def test_plan_shows_the_attack_that_was_simulated():
     evaluate_fn.attack = lambda xi: ["W0", "W1", "W2", "W3", "W4"]
     res = select_xi(_squad16(), evaluate_fn=evaluate_fn, swap_matrix=False)
     assert res.bowling_plan == {f"W{i}": 4 for i in range(5)}
+
+
+def _two_attacks() -> list[PlayerOption]:
+    """Five spinners and five seamers of the same quality."""
+    squad = [p for p in _squad16() if p.role != "pure_bowl"]
+    for i in range(5):
+        for kind in ("leg", "pace"):
+            bowler = _bowler(f"{kind}{i}", -14.0 - i / 10)
+            bowler.bowl_type = kind
+            squad.append(bowler)
+    return squad
+
+
+@pytest.mark.parametrize(("pitch", "suited"), [("spin_friendly", "leg"), ("seam_friendly", "pace")])
+def test_the_pitch_decides_who_bowls(pitch, suited):
+    """Regression: the search ranked swaps without the pitch, so on a seam-friendly pitch it
+    never tried a seamer for a spinner, and left 5 points of win chance on the bench."""
+    xi = select_xi(_two_attacks(), pitch_condition=pitch).xi
+    bowlers = [p.bowl_type for p in xi if p.role == "pure_bowl"]
+    assert bowlers == [suited] * 5
+
+    # The same with the simulator, on a small host's short search.
+    def evaluate_fn(xi, n_sims=1000):
+        return 0.5 + 0.02 * sum(p.bowl_type == suited for p in xi)
+
+    res = select_xi(
+        _two_attacks(),
+        evaluate_fn=evaluate_fn,
+        n_candidates=8,
+        swap_matrix=False,
+        pitch_condition=pitch,
+    )
+    assert sum(p.bowl_type == suited for p in res.xi) == 5
+
+
+@pytest.mark.parametrize(
+    "pitch", [None, "auto", "balanced", "batting_friendly", "bowling_friendly"]
+)
+def test_a_pitch_that_suits_all_bowlers_alike_changes_no_one(pitch):
+    squad = _two_attacks()
+    assert sel._on_pitch(squad, pitch) is squad
+
+
+# 30 trials simulate the whole bench. With 2, the objective alone places the rest of it.
+@pytest.mark.parametrize("trials", [30, 2])
+def test_near_misses_give_each_bench_player_a_swap_closest_first(trials):
+    liking = {"B0": 0.004, "B1": 0.002, "W5": 0.001}  # too little to change the XI
+
+    def evaluate_fn(xi, n_sims=1000):
+        return 0.5 + sum(v for k, v in liking.items() if any(p.player_id == k for p in xi))
+
+    res = select_xi(_squad16(), evaluate_fn=evaluate_fn, n_candidates=trials, swap_matrix=False)
+    picked = {p.player_id for p in res.xi}
+    bench = {p.player_id for p in _squad16()} - picked
+    # Everyone on the bench once, and always for someone in the XI.
+    assert sorted(i for i, _ in res.near_misses) == sorted(bench)
+    assert all(o in picked for _, o in res.near_misses)
+    if trials == 2:
+        return
+    # Best first, by the same score the search uses.
+    objective = sel._Objective(_squad16(), 4)
+    index = {p.player_id: i for i, p in enumerate(objective.players)}
+
+    def total(ids):
+        xi = [p for p in _squad16() if p.player_id in ids]
+        row = np.sort([index[i] for i in ids])[None]
+        return evaluate_fn(xi) + sel._WIN_PER_RUN * float(objective(row)[0])
+
+    scores = [total(picked - {o} | {i}) for i, o in res.near_misses]
+    assert scores == sorted(scores, reverse=True)
+
+
+def test_near_misses_need_an_opponent():
+    assert select_xi(_squad16()).near_misses == []
+
+
+def _regular(pid: str, pos: float, overs: float = 0.0, **extra) -> PlayerOption:
+    """A player with a record: where he usually bats, and his overs a match."""
+    role = "pure_bowl" if overs else "pure_bat"
+    record = {"bat_value": 1.2, "bowl_value": -1.0, "trust": 0.5, **extra}
+    return PlayerOption(
+        pid, pid, role, 100.0, -13.0, pid == "P3", bat_pos=pos, overs=overs, **record
+    )
+
+
+def _regular_squad() -> list[PlayerOption]:
+    xi = [_regular(f"P{i}", float(i), overs=4.0 if i > 6 else 0.0) for i in range(1, 12)]
+    return [*xi, _regular("N", 4.5, bat_value=1.3, trust=0.1)]
+
+
+def test_a_newcomer_bats_where_he_usually_does():
+    *xi, newcomer = _regular_squad()
+    order = [p.player_id for p in sel.swap_in(xi, "P1", newcomer)]
+    assert order == ["P2", "P3", "P4", "N", *(f"P{i}" for i in range(5, 12))]
+
+
+def test_swap_value_explains_the_objective():
+    squad = _regular_squad()
+    xi = [f"P{i}" for i in range(1, 12)]
+    value = sel.swap_value(squad, xi, "P5", "N")
+    # A better batter whom the team has hardly picked.
+    assert value.record > 0
+    assert value.selection == pytest.approx(sel._WIN_PER_RUN * sel._TRUST_RUNS * (0.1 - 0.5))
+    assert value.short_of is None
+    # The two parts are all that the objective changes by.
+    objective = sel._Objective(squad, 11)
+    index = {p.player_id: i for i, p in enumerate(objective.players)}
+    now, then = objective(
+        np.array([[index[i] for i in ids] for ids in (xi, [*xi[:4], "N", *xi[5:]])])
+    )
+    assert value.record + value.selection == pytest.approx(sel._WIN_PER_RUN * (then - now))
+
+
+@pytest.mark.parametrize(
+    ("player_out", "newcomer", "rule"),
+    [
+        ("P7", _regular("N", 4.5), "4 bowlers, not 5"),
+        ("P7", _regular("N", 4.5, overs=1.5), "4 front-line bowlers, not 5"),
+        ("P3", _regular("N", 4.5), "0 wicketkeepers, not 1"),
+        ("P7", _regular("N", 4.5, overs=3.0), None),
+    ],
+)
+def test_swap_value_names_the_rule_a_swap_breaks(player_out, newcomer, rule):
+    squad = [*_regular_squad()[:11], newcomer]
+    xi = [p.player_id for p in squad[:11]]
+    assert sel.swap_value(squad, xi, player_out, "N").short_of == rule

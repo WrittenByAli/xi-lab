@@ -46,7 +46,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validat
 
 from backend.app import config
 from backend.app.middleware import SlidingWindowLimiter
-from backend.app.routers.teams import _clean_str
+from backend.app.routers.teams import _clean_str, with_scorecard_name
 from backend.app.schemas.models import Format, Gender, PitchCondition, TossDecision
 from backend.app.services import artifacts
 
@@ -137,20 +137,28 @@ class PublishRequest(BaseModel):
 
 def _roster(fmt: str, gender: str) -> dict[str, frozenset[str]]:
     """team -> names of everyone who has played for it, named as
-    /teams/{team}/squad names them (player_meta name, else the player id).
+    /teams/{team}/squad names them (player_meta name, else the player id; with the
+    player id added for two who share a name).
     Raises ArtifactUnavailableError (-> 503) without line-up data: an XI
     that can't be checked is not published."""
 
     def build(path: Path) -> dict[str, frozenset[str]]:
         lineups = artifacts.lineups(fmt, gender)
-        meta = artifacts.optional(artifacts.player_meta_by_id) or {}
-        out: dict[str, set[str]] = {}
+        out: dict[str, dict[str, list[str]]] = {}
         for team, pid in lineups[["team", "player_id"]].drop_duplicates().itertuples(index=False):
             pid = str(pid)
-            info = meta.get(pid)
-            name = _clean_str(info.get("name"), pid) if info else pid
-            out.setdefault(str(team), set()).add(name)
-        return {team: frozenset(names) for team, names in out.items()}
+            name = _clean_str(artifacts.player_info(pid, gender).get("name"), pid)
+            out.setdefault(str(team), {}).setdefault(name, []).append(pid)
+        return {
+            team: frozenset(names)
+            | {
+                with_scorecard_name(n, p)
+                for n, pids in names.items()
+                if len(pids) > 1
+                for p in pids
+            }
+            for team, names in out.items()
+        }
 
     return artifacts.cached_file(
         ("publish_roster", fmt, gender),

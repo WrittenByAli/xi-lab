@@ -137,6 +137,7 @@ Best XI from a squad.
 | `squad` | 11-30 `PlayerIn`, no duplicates |
 | `max_overseas` | 0-11 (default 4) |
 | `opponent_team` | team name as in `/teams`, ≤100 chars, optional |
+| `opponent_months` | 3-36 (default 12): the opponent is its 11 most-capped players over that many months |
 | `venue`, `pitch_condition`, `toss_decision` | used only with an opponent |
 | `n_sims` | 100-50,000. Only the final reported win probability uses it (capped at 5,000); the search budget is fixed server-side. |
 
@@ -151,17 +152,25 @@ the balls his position usually faces; bowling counts the best 20 overs from genu
 rate is shrunk by its sample size (`ml/optimize/player_value.py`), and recently picked players get
 a small bonus.
 - **With an opponent** (T20 men only): starting from the best XI by that objective, single bench
-  swaps are simulated against the opponent's 11 most-capped players from the last 12 months, on
-  common random numbers. A swap is kept only when a second, independent set of simulations agrees
-  it adds at least `min_gain`. No new step starts after `search_seconds`. The reported `win_prob`
-  is estimated on independent draws, and `win_prob_kind` is `"simulated"`.
+  swaps are simulated against the opponent's 11 most-capped players from the last
+  `opponent_months`, on common random numbers. Each XI scores its simulated win chance plus
+  `win_per_run` (0.005) for each run of the objective. A swap is kept only when a second,
+  independent set of simulations agrees that the score rises by at least `min_gain` (0.005). No new
+  step starts after `search_seconds`. The reported `win_prob` is estimated on independent draws,
+  and `win_prob_kind` is `"simulated"`.
+- **Pitch**: on a spin- or seam-friendly pitch, each bowler it suits is worth more, in the runs
+  the simulator's own preset saves (`runs_saved`, `ml/simulate/pitch.py`). That decides the
+  starting XI and which swaps are simulated. The simulator plays on the same pitch, so a swap's
+  score counts the pitch once. Without an opponent it decides the XI on its own.
 - **Without an opponent**: the best XI by the objective. `win_prob` is a 0-1 rating score, **not a
   probability**. `win_prob_kind` is `"rating_score"`, and a warning says so.
 
 Response: `xi[]`, `win_prob`, `win_prob_kind`, `batting_order[]`,
 `bowling_plan` (player_id to overs; fills the format's overs, at most
 overs/5 each), `tie_set[][]`, `swap_matrix` (bench id to {XI id: delta}),
-`warnings[]`.
+`usual_order[]` (the whole squad's ids in the order they usually bat),
+`near_misses[]` (`{player_in, player_out}`, one for each bench player the rules let in, closest to
+selection first; empty without an opponent), `warnings[]`.
 
 **Search budget.** Each step simulates up to `n_trials` swaps (30; `RECOMMEND_CANDIDATES` overrides
 it) at 1,000 simulations each, then checks the winner with 4,000 on fresh draws. At most five swaps
@@ -186,9 +195,16 @@ undecided). `xi` is repeated (`xi=id1&xi=id2...`).
 
 | Route | Extra query | Same as |
 |---|---|---|
-| `/match/recommend` | `pitch_condition` (default `auto`), `max_overseas` (0-11, default 4) | `POST /recommend` with `squad` = the team's squad cut to its 30 most-capped, `opponent_team` = `opponent` |
+| `/match/recommend` | `pitch_condition` (default `auto`), `max_overseas` (0-11, default 4) | `POST /recommend` with `squad` = the team's squad cut to its 30 most-capped, `opponent_team` = `opponent`, `opponent_months` = `months` |
 | `/match/predict` | `xi`: 0 or 11 player_ids of `team`'s squad; none = its 11 most-capped | `POST /predict` with `team1` = those players in that order, `team2` = the opponent's 11 most-capped, `team1_name`/`team2_name` set |
-| `/match/compare` | `xi` (11 ids, batting order), `out` (in `xi`), `in` (in the squad, not in `xi`), `pitch_condition`, `n_sims` (100-20,000, default 10,000) | `POST /compare` with `team1_b` = `xi`, `team1_a` = `xi` with `out` replaced by `in` in the same slot, `opponent` = the opponent's 11 most-capped, `team1_name`/`opponent_name` set |
+| `/match/compare` | `xi` (11 ids, batting order), `out` (in `xi`), `in` (in the squad, not in `xi`), `pitch_condition`, `n_sims` (100-20,000, default 10,000) | `POST /compare` with `team1_b` = `xi`, `team1_a` = `xi` with `in` for `out`, batting where `in` usually does, `opponent` = the opponent's 11 most-capped, `team1_name`/`opponent_name` set; plus `swap_value` |
+
+`swap_value` says what the optimiser counts for the swap beside the simulation, on
+`delta_wp`'s scale: `record` (the players' batting and bowling records), `selection` (how often
+the team has been picking them) and `short_of` (a composition rule the swap breaks, such as
+`"4 batters, not 6"`, or null). `delta_wp` + `record` + `selection` is the change in the
+optimiser's score, so it explains a swap that the simulation favours and the optimiser did not
+make. It is null on `POST /compare`, which does not know the squad.
 
 Errors: 404 `{"detail": "Unknown team 'X': no male t20 line-ups in the last 18
 months"}` (or `Unknown opponent ...`); 422 with a string detail for a wrong `xi`

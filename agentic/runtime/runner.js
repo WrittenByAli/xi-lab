@@ -110,6 +110,12 @@ export const EMPTY_ANSWER = "The AI model gave an empty answer twice. Try again,
 // What the visitor reads when a message's 90 seconds run out before its agents finish.
 export const OUT_OF_TIME = "The agents did not finish within the 90 seconds each message gets. Try again, or if your AI model is slow, choose a faster one in ⚙ AI model settings.";
 
+// XI-Lab edit: once the site's own actions have returned something the site can sum up
+// itself (Engine.siteAnswers), the agents have this long to begin their answer. Then
+// the site answers, so a visitor whose model is slow or stuck is not left with an error
+// under a finished result.
+export const ANSWER_START_MS = 30_000;
+
 // XI-Lab edit: while a model call waits out the provider's rate limit, the message's
 // clock stops and its deadline moves on by the wait, as for a dialog (Engine.askVisitor).
 // A free tier's per-minute limit would otherwise spend the 90 seconds on waiting.
@@ -117,6 +123,7 @@ export function rateLimitWaitHooks(composition) {
   const clock = composition?.clock;
   if (!clock) return null;
   return {
+    allows: (ms) => clock.allows(ms),
     pause: () => clock.pause(),
     resume: (ms) => {
       if (Number.isFinite(composition.deadline)) composition.deadline += ms;
@@ -138,7 +145,25 @@ export class DeadlineClock {
     this.timer = null;
     this.pausedAt = null;
     this.ended = false;
+    this.answerTimer = null;
+    this.answerBy = null;
     this.resume();
+  }
+
+  // XI-Lab edit: stop the agents unless their answer begins within ms; null lifts the
+  // limit, as while a tool runs or once the answer has begun. This is the time the visitor
+  // waits, so a pause for a rate limit does not move it.
+  expectAnswer(ms) {
+    clearTimeout(this.answerTimer);
+    this.answerBy = null;
+    if (ms === null || this.ended || this.signal.aborted) return;
+    this.answerBy = Date.now() + ms;
+    this.answerTimer = setTimeout(() => this.controller.abort(new DOMException(OUT_OF_TIME, "TimeoutError")), ms);
+  }
+
+  // Whether a wait of ms would end before the answer is due.
+  allows(ms) {
+    return this.answerBy === null || Date.now() + ms < this.answerBy;
   }
 
   // Run the clock to the deadline, or abort the signal if the deadline has passed.
@@ -168,6 +193,7 @@ export class DeadlineClock {
   end() {
     this.ended = true;
     this.stopTimer();
+    this.expectAnswer(null);
   }
 
   stopTimer() {
@@ -529,6 +555,7 @@ export async function executeToolCalls(ctx, calls, parentSpan, chain, { maxConcu
         toolKind: toolKind(call.entry),
         args: call.args,
       });
+      ctx.composition?.clock?.expectAnswer(null);
       try {
         const raw = call.entry
           ? await dispatchToolCall(callCtx, call.entry, call.args, span, chain)
@@ -545,6 +572,7 @@ export async function executeToolCalls(ctx, calls, parentSpan, chain, { maxConcu
         ctx.trace.end(span, { status: "error", error: message, resultPreview: content.slice(0, 240) });
         results[index] = { ...call, content, error, slyData: callCtx.slyData };
       }
+      if (ctx.composition?.siteAnswer?.()) ctx.composition.clock?.expectAnswer(ANSWER_START_MS);
     }
   };
 
@@ -592,6 +620,10 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
     const receipts = await ctx.actions.execute(plan, confirm, crypto.randomUUID());
     const receipt = receipts?.[0];
     if (!receipt) return { action: entry.ref, status: "cancelled", message: "Customer declined; nothing was submitted." };
+    // XI-Lab edit: keep what this site's actions returned, for Engine.siteAnswers.
+    if (ctx.isTop && receipt.status === "succeeded" && receipt.result?.ok !== false) {
+      ctx.composition?.siteResults?.push({ name: registered.name, result: receipt.result });
+    }
     // What the action wrote to sly_data stays in this network's sly_data. The model gets
     // the receipt without it, and the trace shows only the key names.
     if (receipt.slyData) {
@@ -604,7 +636,10 @@ export async function dispatchToolCall(ctx, entry, args, parentSpan, chain) {
   }
 
   if (entry.kind === "agent") {
-    const result = await runAgent(ctx, entry.ref, argsToText(args), parentSpan, chain);
+    // XI-Lab edit: the site may add what this agent would otherwise spend a step reading.
+    const asked = argsToText(args);
+    const request = [asked, ctx.isTop && ctx.composition?.siteBrief?.(entry.ref, asked)].filter(Boolean).join("\n\n");
+    const result = await runAgent(ctx, entry.ref, request, parentSpan, chain);
     if (result.presentation) ctx.presentationOutput?.children?.push(result.presentation);
     return result;
   }
@@ -824,13 +859,26 @@ export async function runAgentManual(ctx, agentName, userText, parentSpan, chain
     let finalText = "";
     let answered = false;
     let nudged = false;
+    let doubted = null; // an answer the site found fault with: {text, exchange}
     for (let step = 0; step < maxSteps; step++) {
       if (isTopFrontMan) {
         applyPendingSteering(ctx.turnControl, (text) => messages.push({ role: "user", content: text }));
       }
-      const onContentDelta = isTopFrontMan ? (t) => ctx.onAnswerDelta?.(t) : undefined;
-      const attempt = await runModelCallInTime(ctx.composition, isTopFrontMan ? ctx.turnControl : null, (signal) =>
-        llm.chat({ model, messages, tools: toolSchemas, origin, parentSpan: agentSpan, onContentDelta, signal, waitHooks: rateLimitWaitHooks(ctx.composition) }));
+      const onContentDelta = isTopFrontMan ? (t) => {
+        ctx.composition?.clock?.expectAnswer(null); // the answer has begun
+        ctx.onAnswerDelta?.(t);
+      } : undefined;
+      let attempt;
+      try {
+        attempt = await runModelCallInTime(ctx.composition, isTopFrontMan ? ctx.turnControl : null, (signal) =>
+          llm.chat({ model, messages, tools: toolSchemas, origin, parentSpan: agentSpan, onContentDelta, signal, waitHooks: rateLimitWaitHooks(ctx.composition) }));
+      } catch (error) {
+        if (!doubted) throw error;
+        finalText = doubted.text;
+        answered = true;
+        break;
+      }
+      if (doubted) ctx.composition.clock?.expectAnswer(null);
       if (attempt.interrupted) {
         step -= 1; // steering retries the same model step; it is not an agent step
         continue;
@@ -850,7 +898,19 @@ export async function runAgentManual(ctx, agentName, userText, parentSpan, chain
           messages.push({ role: "user", content: "(You gave no answer. Finish the request with your tools, then answer.)" });
           continue;
         }
-        finalText = res.content;
+        // XI-Lab edit: the site may find fault with an answer (Engine.siteAnswers), as when
+        // it has figures that the model was never given. The model gets one more try. What
+        // it was told about the first does not count as given.
+        const fault = ctx.isTop && ctx.composition?.siteCheck?.(agentName, res.content, messages.filter((m) => !doubted?.exchange.includes(m)));
+        if (fault?.ask && !doubted) {
+          const exchange = [{ role: "assistant", content: res.content }, { role: "user", content: fault.ask }];
+          doubted = { text: fault.text, exchange };
+          messages.push(...exchange);
+          trace.note("site_doubt", { parent: agentSpan, origin, agent: agentName, ask: fault.ask });
+          ctx.composition.clock?.expectAnswer(ANSWER_START_MS);
+          continue;
+        }
+        finalText = fault ? fault.text : res.content;
         answered = true;
         break;
       }
@@ -861,10 +921,19 @@ export async function runAgentManual(ctx, agentName, userText, parentSpan, chain
         catch { args = { request: tc.function.arguments }; }
         return { id: tc.id, name: tc.function.name, args, entry: toolByName.get(tc.function.name) };
       });
+      const seen = ctx.composition?.siteResults?.length || 0;
       const toolResults = await executeToolCalls(ctx, calls, agentSpan, chain);
       for (const result of toolResults) {
         messages.push({ role: "tool", tool_call_id: result.id, name: result.name, content: result.content });
         trace.note("tool_result", { parent: agentSpan, origin, tool: result.name, preview: result.content.slice(0, 200), type: ChatMessageType.AGENT_TOOL_RESULT });
+      }
+      // XI-Lab edit: when this step's results say all that is needed, the site answers for
+      // the agent (Engine.siteAnswers), instead of one more model call to reword them.
+      finalText = (ctx.isTop && ctx.composition?.siteDirect?.(agentName, ctx.composition.siteResults.slice(seen), toolResults)) || "";
+      if (finalText) {
+        trace.note("site_answer", { parent: agentSpan, origin, agent: agentName });
+        answered = true;
+        break;
       }
     }
     // A model that called tools on every step never answered. Fail, so the caller does

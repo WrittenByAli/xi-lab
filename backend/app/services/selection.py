@@ -113,9 +113,9 @@ def selection_fields(player_ids: list[str], fmt: str, gender: str) -> dict[str, 
 
 
 def get_player_profile(player_id: str, fmt: str = "t20", gender: str = "male") -> dict | None:
-    info = artifacts.player_meta_by_id().get(player_id)
-    if info is None:
+    if player_id not in artifacts.player_meta_by_id():
         return None
+    info = artifacts.player_info(player_id, gender)
 
     profile = {
         "player_id": player_id,

@@ -10,18 +10,22 @@ import {
   TOSSES,
   api,
   checkConditions,
+  compareTwo,
   compareXIs,
   listTeams,
   loadSquad,
   orderXI,
-
   playerView,
   predict,
+  ratingInWords,
+  ratingsInWords,
   recommend,
   refuse,
   resolveMatch,
+  resolveTeam,
 } from "./xi-api.js";
 import { fieldView, roleClass } from "./cards.js";
+import { namedIn, namesMatching } from "./names.js";
 
 const $ = (id) => document.getElementById(id);
 const PITCH_LABELS = {
@@ -32,7 +36,7 @@ const PITCH_LABELS = {
   spin_friendly: "Spin friendly",
   seam_friendly: "Seam friendly",
 };
-const ROLE_LABELS = {
+export const ROLE_LABELS = {
   pure_bat: "Batter",
   keeper_bat: "Keeper-batter",
   bat_allrounder: "Batting all-rounder",
@@ -72,6 +76,20 @@ function refusalFrom(error, what) {
   throw error;
 }
 
+/** A question about who was or was not picked. */
+const ABOUT_SELECTION =
+  /\b(?:what|how) about\b|\bwhy (?:not|no)\b|\b(?:why|where|should|is|isn['’]?t|not)\b.*\b(?:team|squad|side|xi|line-?up|bench|pick(?:ed)?|select(?:ed)?|drop(?:ped)?|left out|play(?:s|ing)?|miss(?:ed|ing)?|include[ds]?)\b/is;
+/** A question about someone other than the players it names. */
+const SOMEONE_ELSE = /\b(?:other than|besides|apart from|except|else|another|different)\b/i;
+
+/** The one player a name stands for, a refusal that lists the players it may mean, or `missing`. */
+function theOne(name, players, missing) {
+  const matches = namesMatching(name, players);
+  if (matches.length === 1) return { ok: true, player: matches[0] };
+  if (matches.length) return refuse(`"${name}" could be ${matches.slice(0, 5).map((p) => p.name).join(" or ")}. Ask the visitor which one`);
+  return missing && refuse(missing);
+}
+
 class SelectionRoom {
   teams = [];
   team = "";
@@ -82,6 +100,12 @@ class SelectionRoom {
   opponentSquad = [];
   xi = [];
   overs = null;
+  /** From the optimiser, whom each bench player would replace: [{player_in, player_out}] ids. */
+  nearMisses = [];
+  /** From the optimiser, the squad's ids in the order the players usually bat. */
+  usualOrder = [];
+  /** The bench players tested since this XI was picked. */
+  tested = new Set();
   forecast = null;
   lastSwapTest = null;
   lastPublished = null;
@@ -195,8 +219,11 @@ class SelectionRoom {
    */
   async pickFor(request = {}, options = {}) {
     await this.settled();
-    const { team, opponent, pitch, toss } = request;
+    const { team, pitch, toss } = request;
+    let { opponent } = request;
     const same = (name, current) => !name || name.trim().toLowerCase() === current.toLowerCase();
+    // "Pick Pakistan's XI" on India v Pakistan means Pakistan v India.
+    if (team && !opponent && same(team, this.opponent)) opponent = this.team;
     const sameMatch = same(team, this.team) && same(opponent, this.opponent);
     const context = {
       team: team || this.team,
@@ -234,6 +261,9 @@ class SelectionRoom {
       if (version !== this.version) return refuse("The match settings changed while the XI was being picked. Nothing changed.");
       this.xi = xi;
       this.overs = result.bowling_plan || {};
+      this.nearMisses = result.near_misses || [];
+      this.usualOrder = result.usual_order || [];
+      this.tested = new Set();
       this.forecast = forecast;
       this.lastSwapTest = null;
       this.version += 1;
@@ -245,19 +275,110 @@ class SelectionRoom {
     }
   }
 
+  /** Find a player by name in the two squads on the page, or in the named team's squad. */
+  async findPlayer(name, team) {
+    const squads = [[this.team, this.squad], [this.opponent, this.opponentSquad]];
+    if (team) {
+      const found = await resolveTeam(team);
+      if (!found.ok) return found;
+      const known = squads.find(([t]) => t === found.team);
+      squads.splice(0, 2, known || [found.team, await loadSquad(found.team)]);
+    }
+    for (const [side, squad] of squads) {
+      const found = theOne(name, squad);
+      if (found) return { ...found, team: side };
+    }
+    return refuse(`No ${name} in the recent ${squads.map(([t]) => t).join(" or ")} squad. If they play for another team, pass that team`);
+  }
+
+  /** Compare two players on their ratings, and say where each stands on this page. */
+  async comparePlayers({ player, other, team, other_team }) {
+    await this.settled();
+    try {
+      const a = await this.findPlayer(player, team);
+      if (!a.ok) return a;
+      const b = await this.findPlayer(other, other_team);
+      if (!b.ok) return b;
+      if (a.player === b.player) return refuse("Name two different players");
+      const seen = ({ player: p, team: side }) => ({ ...playerView(p), place: this.standing(p, side) });
+      return compareTwo(seen(a), seen(b));
+    } catch (error) {
+      return refusalFrom(error, "The page");
+    }
+  }
+
+  /** Where a player of one side stands on the page, as in "in the XI, batting at 2". */
+  standing(player, side = this.squad.includes(player) ? this.team : this.opponent) {
+    if (side !== this.team) return `in ${side}'s squad`;
+    const at = this.xi.indexOf(player);
+    return at >= 0 ? `in the XI, batting at ${at + 1}` : this.xi.length ? "on the bench" : `in ${side}'s squad`;
+  }
+
+  /**
+   * What the page knows about the players a message names.
+   *
+   * :return: {notes, compared, swap}. The notes say where each of them stands, with their
+   *   ratings. `compared` puts them side by side when there are two, and is "" otherwise.
+   *   The swap is the one to argue for, as in closestCalls(): the closest of all when the
+   *   message names nobody, and undefined when nobody it names fits one.
+   */
+  named(message) {
+    const { found, unclear, unknown } = namedIn(message, [...this.squad, ...this.opponentSquad]);
+    const seen = found.map((p) => ({ ...playerView(p), place: this.standing(p) }));
+    const compared = seen.length === 2 && !unclear.length ? compareTwo(...seen).summary : "";
+    const notes = compared ? [compared] : seen.map((p) => `${p.name} is ${p.place}: ${ratingInWords(p)}.`);
+    for (const [name, players] of unclear) notes.push(`"${name}" could be ${players.slice(0, 5).map((p) => p.name).join(" or ")}.`);
+    if (ABOUT_SELECTION.test(message)) {
+      // Nor is a team a player, or its nation: "the Indian captain", "Mumbai".
+      const start = (word) => word.slice(0, 4).toLowerCase();
+      const nations = new Set(this.teams.flatMap((t) => t.split(/\W+/).map(start)));
+      for (const name of unknown.filter((n) => !n.split(/\s+/).some((word) => nations.has(start(word))))) {
+        notes.push(`${name} has played no T20 match for ${this.team} or ${this.opponent} in the last ${SQUAD_MONTHS} months of the data, so cannot be picked.`);
+      }
+    }
+    const benched = found.find((p) => this.standing(p) === "on the bench");
+    const picked = found.find((p) => this.xi.includes(p));
+    const calls = this.closestCalls();
+    let swap;
+    if (SOMEONE_ELSE.test(message)) {
+      const fresh = calls.filter((c) => !this.tested.has(c.in) && !found.some((p) => p.name === c.in));
+      swap = fresh.find((c) => !picked || c.out === picked.name);
+    } else if (benched && picked) {
+      swap = this.swapOf(benched, picked);
+    } else if (benched || picked) {
+      swap = calls.find((c) => (benched ? c.in === benched.name : c.out === picked.name));
+    } else if (!notes.length) {
+      // "Who missed out?" names nobody. The optimiser knows who came closest.
+      swap = calls[0];
+    }
+    return { notes, compared, swap };
+  }
+
+  /**
+   * The XI with one player swapped. One of the two is in the XI and the other on the bench,
+   * so names given the wrong way round still mean one swap: models read "out" as "left out".
+   */
   swapped(outName, inName) {
     if (this.xi.length !== 11) return refuse("Pick an XI first");
-    const out = this.xi.findIndex((p) => p.name === outName);
-    const incoming = this.squad.find((p) => p.name === inName);
-    if (out < 0) return refuse(`${outName} is not in the XI. Use a name from xi in website_get_selection_state.`);
-    if (!incoming) return refuse(`${inName} is not in the ${this.team} squad. Use a name from bench in website_get_selection_state.`);
-    if (this.xi.includes(incoming)) return refuse(`${inName} is already in the XI`);
-    const xi = [...this.xi];
-    xi[out] = incoming;
+    const names = (players) => players.map((p) => p.name).join(", ");
+    const bench = this.squad.filter((p) => !this.xi.includes(p));
+    if (!theOne(outName, this.xi) && theOne(outName, bench)?.ok && theOne(inName, this.xi)?.ok) [outName, inName] = [inName, outName];
+    const out = theOne(outName, this.xi, `${outName} is not in the XI, which is ${names(this.xi)}`);
+    if (!out.ok) return out;
+    const into = theOne(inName, this.squad, `${inName} is not in the ${this.team} squad. On the bench: ${names(bench)}`);
+    if (!into.ok) return into;
+    const [leaving, incoming] = [out.player, into.player];
+    if (this.xi.includes(incoming)) return refuse(`${incoming.name} is already in the XI`);
+    // The newcomer bats where they usually do, as GET /match/compare has it. Without a
+    // usual place, they take the leaving player's.
+    const rest = this.xi.filter((p) => p !== leaving);
+    const rank = (p) => this.usualOrder.indexOf(p.player_id);
+    const place = rank(incoming) < 0 ? this.xi.indexOf(leaving) : rest.filter((p) => rank(p) < rank(incoming)).length;
+    const xi = [...rest.slice(0, place), incoming, ...rest.slice(place)];
     if (!xi.some((p) => p.is_keeper) && this.xi.some((p) => p.is_keeper)) {
       return refuse("That swap would leave the XI without a wicketkeeper");
     }
-    return { ok: true, xi };
+    return { ok: true, xi, out: leaving.name, in: incoming.name, leaving, incoming };
   }
 
   async testSwap(outName, inName) {
@@ -272,7 +393,9 @@ class SelectionRoom {
         signal: this.controller.signal,
       });
       if (version !== this.version) return refuse("The XI changed while the swap was being tested");
-      this.lastSwapTest = { out: outName, in: inName, ...result };
+      const ratings = ratingsInWords(playerView(swap.incoming), playerView(swap.leaving));
+      this.lastSwapTest = { out: swap.out, in: swap.in, ratings, ...result };
+      this.tested.add(swap.in);
       this.onChange();
       return { ok: true, ...this.lastSwapTest };
     } catch (error) {
@@ -298,7 +421,7 @@ class SelectionRoom {
       this.forecast = forecast;
       this.lastSwapTest = null;
       this.version += 1;
-      return { ok: true, ...this.getState() };
+      return { ok: true, out: swap.out, in: swap.in, ...this.getState() };
     } catch (error) {
       return refusalFrom(error, "The XI");
     } finally {
@@ -349,6 +472,20 @@ class SelectionRoom {
     return { ok: true, ...this.lastPublished, xi: entry.xi };
   }
 
+  /** A swap to talk about: both names, and how their ratings compare. */
+  swapOf(incoming, outgoing) {
+    return { in: incoming.name, out: outgoing.name, ratings: ratingsInWords(playerView(incoming), playerView(outgoing)) };
+  }
+
+  /** Whom each bench player would replace, closest to selection first. */
+  closestCalls() {
+    const find = (id, players) => players.find((p) => p.player_id === id);
+    return this.nearMisses
+      .map((m) => [find(m.player_in, this.squad.filter((p) => !this.xi.includes(p))), find(m.player_out, this.xi)])
+      .filter(([incoming, outgoing]) => incoming && outgoing)
+      .map(([incoming, outgoing]) => this.swapOf(incoming, outgoing));
+  }
+
   getState() {
     const xi = this.xi.map((p, i) => ({
       batting_position: i + 1,
@@ -368,6 +505,7 @@ class SelectionRoom {
       xi,
       bowling_plan: this.xi.length ? (this.overs ? "from the optimiser" : "unknown after a manual swap") : null,
       bench: this.squad.filter((p) => !this.xi.includes(p)).map(playerView),
+      closest_calls: this.closestCalls(),
       forecast: this.forecast,
       opponent_basis: this.team ? `${this.opponent}'s 11 most-capped players in the last ${SQUAD_MONTHS} months.` : null,
       last_swap_test: this.lastSwapTest,
@@ -581,7 +719,7 @@ class PageView {
     if (!p.rated) main.append(Object.assign(document.createElement("span"), { className: "badge caution", textContent: "unrated" }));
     const stats = document.createElement("span");
     stats.className = "player-stats tnum";
-    stats.textContent = `bat ${p.bat_rating} · bowl ${p.bowl_cost}${p.overs ? ` · ${p.overs} ov` : ""}`;
+    stats.textContent = [`bat ${p.bat_rating}`, p.bowl_cost === null ? "" : `bowl ${p.bowl_cost}`, p.overs ? `${p.overs} ov` : ""].filter(Boolean).join(" · ");
     li.append(num, main, stats);
     return li;
   }
@@ -620,7 +758,8 @@ class PageView {
         `Simulator: ${t.simulated_change_points > 0 ? "+" : ""}${t.simulated_change_points} points (95% range ${t.simulated_range_points.join(" to ")}) over ${t.simulations.toLocaleString("en")} paired matches.` +
         (t.model_change_points == null ? "" : ` Calibrated model: ${t.model_change_points > 0 ? "+" : ""}${t.model_change_points} points, to ${t.model_win_chance_after}.`),
     });
-    box.replaceChildren(head, detail);
+    const reason = Object.assign(document.createElement("p"), { className: "small", textContent: t.reason || "" });
+    box.replaceChildren(head, detail, ...(t.reason ? [reason] : []));
   }
 
   static async renderLog() {
